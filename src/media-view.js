@@ -35,7 +35,7 @@ export async function prepareFile(file) {
 
 /**
  * The gallery of a profile and its viewer.
- * host: { icon, html, getProject, treeId, personId, canAdd, canEdit, load(name), save(change), refresh }
+ * host: { icon, html, getProject, treeId, personId, canAdd, canEdit, load(name), save(change), refresh, changed }
  * save({ files, change }) keeps the files, applies change(project) → { project, orphans } and stores the tree.
  */
 export function createMedia(dialog, input, host) {
@@ -192,14 +192,15 @@ export function createMedia(dialog, input, host) {
     const list = items();
     if (!list.length) return dialog.close();
     shown = (shown + list.length) % list.length;
+    host.changed();
     const item = list[shown];
     const editable = host.canEdit();
     dialog.innerHTML = `
-      <div class="media-head">
+      <header class="editor-head">
         ${editable ? `<input id="media-title" type="text" maxlength="200" value="${html(item.title)}" placeholder="Ajouter un titre" aria-label="Titre">`
-          : `<h2>${html(fallbackLabel(item))}</h2>`}
+          : `<div class="editor-heading"><h2>${html(fallbackLabel(item))}</h2></div>`}
         <button class="icon-button" type="button" data-close aria-label="Fermer">${icon('x')}</button>
-      </div>
+      </header>
       <div class="media-stage">
         ${list.length > 1 ? `<button type="button" class="icon-button" data-step="-1" aria-label="Précédent">${icon('chevron-left')}</button>` : ''}
         <div class="media-view">${icon(item.image ? 'image' : 'file-text')}<p>${item.name ? 'Chargement…'
@@ -207,13 +208,13 @@ export function createMedia(dialog, input, host) {
         ${list.length > 1 ? `<button type="button" class="icon-button" data-step="1" aria-label="Suivant">${icon('chevron-right')}</button>` : ''}
       </div>
       <p class="media-error" role="alert"></p>
-      <div class="media-foot">
+      <footer class="editor-foot media-foot">
         <span>${list.length > 1 ? `${shown + 1} sur ${list.length}` : ''}</span>
         ${editable && item.image && list.findIndex(other => other.image) !== shown
           ? `<button type="button" class="secondary" data-first>${icon('star')} <span>Utiliser comme portrait</span></button>` : ''}
         <a class="secondary" data-download hidden>${icon('download')} <span>Télécharger</span></a>
         ${editable ? `<button type="button" class="danger" data-remove>${icon('trash-2')} <span>Supprimer</span></button>` : ''}
-      </div>`;
+      </footer>`;
     if (!item.name) return;
     const view = $('.media-view');
     url(item.name).then(source => {
@@ -250,11 +251,13 @@ export function createMedia(dialog, input, host) {
   }
 
   function open(index) {
+    if (!items()[index]) return false;
     shown = index;
     render();
     dialog.showModal();
     // Do not start by editing the title.
     $('[data-close]').focus();
+    return true;
   }
 
   // The title is saved when leaving its field, whatever the way out.
@@ -313,5 +316,5 @@ export function createMedia(dialog, input, host) {
     if (event.key === 'ArrowRight') step(1);
   });
 
-  return { markup, hydrate, showPortrait, loadPictures, open, choose, reset };
+  return { markup, hydrate, showPortrait, loadPictures, open, choose, reset, index: () => shown };
 }

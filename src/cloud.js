@@ -95,7 +95,7 @@ export async function currentAccount() {
 const keepCopy = (tree, gedcom) => writeTreeCopy(tree, gedcom).catch(() => {});
 
 // Sign-in links: Rameau opens its sign-in window on them (see auth-view.js).
-export function signInUrl(back = location.pathname + location.hash) {
+export function signInUrl(back = location.pathname + location.search + location.hash) {
   return `/api/auth/login?retour=${encodeURIComponent(back)}`;
 }
 

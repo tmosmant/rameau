@@ -16,7 +16,7 @@ const shortMonths = ['janv.', 'févr.', 'mars', 'avril', 'mai', 'juin', 'juil.',
 /**
  * The tools window: coming anniversaries, relationship between two people, checks of the tree, lists, figures and history.
  * host: { icon, html, getProject, lifespan, avatarTone, canEdit, openPerson, editPerson, showPath, loadIgnored, saveIgnored,
- *   sosaRoot, treeName, mergePeople(ids), account, loadHistory, loadChange, undoChange }
+ *   sosaRoot, treeName, changed() after another screen of the window, mergePeople(ids), account, loadHistory, loadChange, undoChange }
  */
 export function createTools(dialog, host) {
   const { icon, html } = host;
@@ -28,7 +28,7 @@ export function createTools(dialog, host) {
   let pair = { a: null, b: null };
   let cached = { project: null };
   let notice = '';
-  const lists = createLists(body, host, () => render());
+  const lists = createLists(body, host, () => render(), host.changed);
 
   const project = () => host.getProject();
   // Results are kept until the tree or the day changes.
@@ -153,6 +153,7 @@ export function createTools(dialog, host) {
   function pick(side, id) {
     pair[side] = id;
     render();
+    host.changed();
     const missing = !pair.b ? 'b' : !pair.a ? 'a' : '';
     if (missing) body.querySelector(`#kin-${missing}`).focus();
     else body.querySelector('[data-path]')?.focus({ preventScroll: true });
@@ -211,6 +212,9 @@ export function createTools(dialog, host) {
     // Only the people who can change the whole tree see its history.
     nav.innerHTML = Object.entries(tabs).filter(([id]) => id !== 'history' || host.canEdit()).map(([id, [label, symbol]]) =>
       `<button type="button" data-tab="${id}" aria-current="${id === tab}">${icon(symbol)} ${label}${count[id] ? ` <small>${count[id]}</small>` : ''}</button>`).join('');
+    // On a narrow screen the strip scrolls: bring the current tab into it.
+    const current = nav.querySelector('[aria-current="true"]');
+    if (current) nav.scrollLeft = current.offsetLeft - nav.offsetLeft - 24;
   }
   function render() {
     for (const side of ['a', 'b']) if (!person(pair[side])) pair[side] = null;
@@ -233,11 +237,15 @@ export function createTools(dialog, host) {
     shown = pageSize;
     if (tab === 'history') history.load();
     if (people) pair = { a: null, b: null, ...people };
-    render();
+    display();
+  }
+  function display() {
     if (!dialog.open) dialog.showModal();
+    render();
+    host.changed();
     body.scrollTop = 0;
     if (tab === 'kinship') body.querySelector(`#kin-${pair.a && !pair.b ? 'b' : 'a'}`).focus();
-    else nav.querySelector('[aria-current="true"]').focus({ preventScroll: true });
+    else nav.querySelector('[aria-current="true"]').focus({ preventScroll: true, focusVisible: false });
   }
 
   nav.addEventListener('click', event => {
@@ -268,10 +276,11 @@ export function createTools(dialog, host) {
     } else if (target.matches('[data-swap]')) {
       pair = { a: pair.b, b: pair.a };
       render();
+      host.changed();
       body.querySelector('[data-swap]').focus();
     } else if (target.matches('[data-path]')) {
       dialog.close();
-      host.showPath(results().relation.value.people, pair.a);
+      host.showPath(pair.a, pair.b);
     }
   });
   body.addEventListener('change', event => {
@@ -279,6 +288,7 @@ export function createTools(dialog, host) {
     filter = event.target.value;
     shown = pageSize;
     render();
+    host.changed();
     body.querySelector('[name="date-filter"]:checked').focus();
   });
   body.addEventListener('focusin', event => { if (event.target.matches('[data-side]')) event.target.select(); });
@@ -312,6 +322,19 @@ export function createTools(dialog, host) {
 
   return {
     open,
+    /** The screen of the window, as written in the address, and the way back to it. */
+    route: () => ({ name: 'tools', tab, ...tab === 'dates' ? { filter } : tab === 'kinship' ? { ...pair } : tab === 'lists' ? lists.route() : {} }),
+    show(item) {
+      notice = '';
+      tab = item.tab === 'history' && !host.canEdit() ? 'dates' : item.tab;
+      shown = pageSize;
+      lists.reset();
+      if (tab === 'dates') filter = item.filter ?? 'celebrate';
+      if (tab === 'kinship') pair = { a: item.a ?? null, b: item.b ?? null };
+      if (tab === 'lists') lists.show(item);
+      if (tab === 'history') history.load();
+      display();
+    },
     /** Redraws the window after the tree changed underneath it; the message is shown in the checks. */
     refresh(message = notice) {
       notice = message;

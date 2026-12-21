@@ -1,5 +1,5 @@
 // Fenêtres de connexion, d'inscription et de sécurité du compte.
-// host: { icon(name), html(text) }
+// host: { icon(name), html(text), back() → adresse où revenir, changed() → la fenêtre a changé d'écran }
 import { renderSVG } from 'uqr';
 import {
   addPasskey, changePassword, disableTotp, emailCodeUrl, enableTotp, minPasswordLength, normalizeEmail, passkeysSupported,
@@ -8,14 +8,14 @@ import {
 
 const authApps = 'Ente Auth, Google Authenticator, Microsoft Authenticator…';
 
-export function createAuth({ icon, html }) {
+export function createAuth({ icon, html, back, changed }) {
   const dialog = document.createElement('dialog');
   dialog.id = 'auth-dialog';
-  dialog.className = 'auth-dialog';
+  dialog.className = 'small-sheet auth-dialog';
   dialog.setAttribute('aria-labelledby', 'auth-title');
   const security = document.createElement('dialog');
   security.id = 'security-dialog';
-  security.className = 'auth-dialog security-dialog';
+  security.className = 'small-sheet auth-dialog security-dialog';
   security.setAttribute('aria-labelledby', 'security-title');
   document.body.append(dialog, security);
 
@@ -24,12 +24,17 @@ export function createAuth({ icon, html }) {
   let pendingToken = null;
   let busy = false;
   let afterSignup = false;
-  // Back to the same page and tree after signing in.
-  const back = () => location.pathname + location.hash;
-  const finish = () => location.assign(back());
+  // The page loads again, signed in. Assigning the current address would only follow its #.
+  const finish = () => {
+    const target = back();
+    if (target === location.pathname + location.search + location.hash) location.reload();
+    else location.replace(target);
+  };
 
-  const header = (title, id = 'auth-title', closer = 'data-close') => `<div class="dialog-header"><h2 id="${id}">${title}</h2>
-    <button class="icon-button" type="button" ${closer} aria-label="Fermer">${icon('x')}</button></div>`;
+  const header = (title, id = 'auth-title', closer = 'data-close') => `<header class="editor-head"><div class="editor-heading"><h2 id="${id}">${title}</h2></div>
+    <button class="icon-button" type="button" ${closer} aria-label="Fermer">${icon('x')}</button></header>`;
+  // A window is a fixed title over a body that scrolls.
+  const fill = (where, head, body) => { where.innerHTML = `${head}<div class="sheet-body">${body}</div>`; };
   const passwordField = (name, label, autocomplete, hint = '') => `<label class="auth-field"><span>${label}</span>
     <span class="auth-password"><input name="${name}" type="password" autocomplete="${autocomplete}" required ${autocomplete === 'new-password' ? `minlength="${minPasswordLength}"` : ''} maxlength="200">
     <button type="button" class="auth-reveal" data-reveal aria-label="Afficher le mot de passe" title="Afficher le mot de passe">${icon('eye')}</button></span>
@@ -40,18 +45,16 @@ export function createAuth({ icon, html }) {
 
   function render() {
     if (mode === 'code') {
-      dialog.innerHTML = `${header('Code de vérification')}
-        <p>Ton compte est protégé par une double authentification. Ouvre ton application (${authApps}) et saisis le code à 6 chiffres affiché pour Rameau.</p>
+      fill(dialog, header('Code de vérification'), `<p>Ton compte est protégé par une double authentification. Ouvre ton application (${authApps}) et saisis le code à 6 chiffres affiché pour Rameau.</p>
         <form class="auth-form" data-form="code" novalidate>
           <label class="auth-field"><span data-code-label>Code à 6 chiffres</span>
             <input name="code" class="auth-code" inputmode="numeric" autocomplete="one-time-code" maxlength="9" required placeholder="123 456"></label>
           ${error()}
           <button class="import auth-submit" type="submit">${icon('shield-check')} Valider</button>
         </form>
-        <p class="auth-alt"><button type="button" class="link-button" data-recovery>Téléphone perdu ? Utiliser un code de secours</button></p>`;
+        <p class="auth-alt"><button type="button" class="link-button" data-recovery>Téléphone perdu ? Utiliser un code de secours</button></p>`);
     } else if (mode === 'welcome') {
-      dialog.innerHTML = `${header('Bienvenue !')}
-        <p class="auth-lead">${icon('circle-check')} Ton compte est créé. Tes arbres seront enregistrés en ligne et te suivront sur tous tes appareils.</p>
+      fill(dialog, header('Bienvenue !'), `<p class="auth-lead">${icon('circle-check')} Ton compte est créé. Tes arbres seront enregistrés en ligne et te suivront sur tous tes appareils.</p>
         ${passkeysSupported() ? `<div class="auth-offer">
           <div>${icon('fingerprint')}<span><strong>Se connecter sans mot de passe</strong> Avec Touch ID, Face ID ou le code de ton ordinateur, grâce à une passkey.</span></div>
           <button type="button" class="secondary" data-add-passkey>Créer une passkey</button></div>` : ''}
@@ -59,13 +62,12 @@ export function createAuth({ icon, html }) {
           <div>${icon('mail-check')}<span><strong>Voir les arbres qu’on partage avec toi</strong> Confirme ton adresse une fois avec un code reçu par email.</span></div>
           <a class="secondary" href="${html(emailCodeUrl(back()))}">Confirmer</a></div>
         ${error()}
-        <div class="dialog-footer"><button type="button" class="import" data-finish>C’est parti</button></div>`;
+        <div class="auth-actions"><button type="button" class="import" data-finish>C’est parti</button></div>`);
     } else {
       const signup = mode === 'signup';
-      dialog.innerHTML = `${header(signup ? 'Créer un compte' : 'Se connecter')}
-        <div class="auth-tabs" role="tablist">
-          <button type="button" role="tab" aria-selected="${!signup}" data-mode="signin">J’ai un compte</button>
-          <button type="button" role="tab" aria-selected="${signup}" data-mode="signup">Je suis nouveau</button>
+      fill(dialog, header(signup ? 'Créer un compte' : 'Se connecter'), `<div class="mode-switch" role="group" aria-label="Compte">
+          <button type="button" aria-pressed="${!signup}" data-mode="signin">J’ai un compte</button>
+          <button type="button" aria-pressed="${signup}" data-mode="signup">Je suis nouveau</button>
         </div>
         <form class="auth-form" data-form="${mode}" novalidate>
           ${emailField()}
@@ -78,7 +80,7 @@ export function createAuth({ icon, html }) {
           <button type="button" class="secondary auth-passkey" data-passkey>${icon('fingerprint')} Avec une passkey (Touch ID, Face ID…)</button>` : ''}
         <p class="auth-alt">${signup
           ? 'Tes arbres sont enregistrés en ligne. Tu peux les partager avec ta famille.'
-          : `<a href="${html(emailCodeUrl(back()))}" data-email-code>Mot de passe oublié ? Recevoir un code par email</a>`}</p>`;
+          : `<a href="${html(emailCodeUrl(back()))}" data-email-code>Mot de passe oublié ? Recevoir un code par email</a>`}</p>`);
     }
   }
 
@@ -106,6 +108,7 @@ export function createAuth({ icon, html }) {
       if (failure.reason === 'exists') {
         mode = 'signin';
         render();
+        changed();
         showError(dialog, failure.message);
         dialog.querySelector('input[name="password"]')?.focus();
         return;
@@ -133,6 +136,7 @@ export function createAuth({ icon, html }) {
       email = dialog.querySelector('input[name="email"]')?.value ?? email;
       mode = target.dataset.mode;
       render();
+      changed();
       dialog.querySelector(email ? 'input[name="password"]' : 'input[name="email"]')?.focus();
     }
     if (target.hasAttribute('data-reveal')) reveal(target);
@@ -231,24 +235,22 @@ export function createAuth({ icon, html }) {
 
   function renderSecurity() {
     if (!state) {
-      security.innerHTML = `${header('Sécurité du compte', 'security-title')}<p>Chargement…</p>${error()}`;
+      fill(security, header('Sécurité du compte', 'security-title'), `<p>Chargement…</p>${error()}`);
       return;
     }
     const noticeLine = notice ? `<p class="tool-notice ${notice.error ? 'is-error' : ''}" role="status">${html(notice.text)}</p>` : '';
     if (recoveryCodes) {
-      security.innerHTML = `${header('Codes de secours', 'security-title', 'data-codes-done')}
-        <p class="auth-lead">${icon('key-round')} Garde ces codes en lieu sûr, par exemple imprimés ou dans ton gestionnaire de mots de passe. Chacun remplace une fois le code de ton application, si tu perds ton téléphone.</p>
+      fill(security, header('Codes de secours', 'security-title', 'data-codes-done'), `<p class="auth-lead">${icon('key-round')} Garde ces codes en lieu sûr, par exemple imprimés ou dans ton gestionnaire de mots de passe. Chacun remplace une fois le code de ton application, si tu perds ton téléphone.</p>
         <ol class="recovery-codes">${recoveryCodes.map(code => `<li><code>${html(code)}</code></li>`).join('')}</ol>
-        <div class="dialog-footer">
+        <div class="auth-actions">
           <button type="button" class="secondary" data-copy-codes>${icon('copy')} Copier</button>
           <button type="button" class="secondary" data-download-codes>${icon('download')} Télécharger</button>
           <button type="button" class="import" data-codes-done>C’est noté</button>
-        </div>`;
+        </div>`);
       return;
     }
     if (totpSetup) {
-      security.innerHTML = `${header('Double authentification', 'security-title', 'data-cancel-totp')}
-        <ol class="totp-steps">
+      fill(security, header('Double authentification', 'security-title', 'data-cancel-totp'), `<ol class="totp-steps">
           <li>Installe une application de codes si tu n’en as pas : ${authApps}</li>
           <li>Dans l’application, ajoute un compte et scanne ce QR code.
             <div class="totp-qr">${renderSVG(totpSetup.uri, { border: 1 })}</div>
@@ -258,16 +260,15 @@ export function createAuth({ icon, html }) {
         <form class="auth-form" data-form="totp-enable" novalidate>
           <input name="code" class="auth-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required placeholder="123 456" aria-label="Code à 6 chiffres">
           ${error()}
-          <div class="dialog-footer"><button type="button" class="secondary" data-cancel-totp>Annuler</button><button type="submit" class="import">Activer</button></div>
-        </form>`;
+          <div class="auth-actions"><button type="button" class="secondary" data-cancel-totp>Annuler</button><button type="submit" class="import">Activer</button></div>
+        </form>`);
       return;
     }
     const passkeys = state.passkeys.map(key => `<li><span><strong>${html(key.name)}</strong>
         <small>Ajoutée le ${dateText(key.createdAt)}${key.usedAt ? ` · utilisée le ${dateText(key.usedAt)}` : ''}</small></span>
         <button type="button" class="secondary" data-remove-passkey="${html(key.id)}">Retirer</button></li>`).join('');
     const needsCurrent = state.password && !state.resetAllowed;
-    security.innerHTML = `${header('Sécurité du compte', 'security-title')}
-      ${noticeLine}
+    fill(security, header('Sécurité du compte', 'security-title'), `${noticeLine}
       ${section(state.verified ? 'badge-check' : 'mail', 'Adresse email', `<p class="security-email"><strong>${html(state.email)}</strong>
         ${state.verified ? '<span class="security-ok">Confirmée</span>' : '<span class="security-warn">Pas encore confirmée</span>'}</p>
         ${state.verified ? '' : `<p>Confirme-la avec un code reçu par email pour voir les arbres que ta famille partage avec toi.</p>
@@ -295,7 +296,7 @@ export function createAuth({ icon, html }) {
           <button type="button" class="secondary" data-start-totp>${icon('smartphone')} Activer</button>`)}
       ${state.otherSessions ? section('monitor-smartphone', 'Appareils', `<p>Ton compte est ouvert sur ${state.otherSessions} autre${state.otherSessions > 1 ? 's' : ''} appareil${state.otherSessions > 1 ? 's' : ''}. Chaque appareil reste connecté un mois après sa dernière visite.</p>
         <button type="button" class="secondary" data-sign-out-others>${icon('log-out')} Déconnecter les autres appareils</button>`) : ''}
-      ${error()}`;
+      ${error()}`);
   }
 
   async function refresh(action) {
@@ -412,11 +413,14 @@ export function createAuth({ icon, html }) {
     if (state && (!state.password || state.resetAllowed)) security.querySelector('input[name="password"]')?.focus();
   }
 
-  /** Steps reached through a link (?compte=…), such as coming back from the email code. */
-  function handleReturn() {
+  /**
+   * Steps reached through a link (?compte=…), such as coming back from the email code.
+   * Takes the step out of the address, and returns what to run once the page is in place.
+   */
+  function readReturn() {
     const params = new URLSearchParams(location.search);
     const step = params.get('compte');
-    if (!step) return false;
+    if (!step) return null;
     params.delete('compte');
     const query = params.toString();
     history.replaceState(history.state, '', location.pathname + (query ? `?${query}` : '') + location.hash);
@@ -429,10 +433,8 @@ export function createAuth({ icon, html }) {
       'adresse-confirmee': () => openSecurity({ text: 'Adresse confirmée. Les arbres partagés avec toi sont dans le menu des arbres.' }),
       'autre-adresse': () => openSecurity({ text: 'Le code reçu correspond à une autre adresse que celle de ton compte. Rien n’a changé.', error: true }),
     };
-    if (!steps[step]) return false;
-    steps[step]();
-    return true;
+    return Object.hasOwn(steps, step) ? steps[step] : null;
   }
 
-  return { open, openSecurity, handleReturn };
+  return { dialog, security, open, openSecurity, readReturn, signingUp: () => mode === 'signup' };
 }

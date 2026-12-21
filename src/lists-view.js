@@ -12,8 +12,8 @@ const plural = (count, word, words = `${word}s`) => `${count.toLocaleString('fr-
 const decimal = (value, digits = 0) => value.toLocaleString('fr-FR', { maximumFractionDigits: digits });
 const span = ({ from, to }) => !from ? '' : from === to ? String(from) : `${from} – ${to}`;
 
-/** host: { icon, html, getProject, lifespan, avatarTone, sosaRoot, treeName }; render redraws the tab. */
-export function createLists(body, host, render) {
+/** host: { icon, html, getProject, lifespan, avatarTone, sosaRoot, treeName }; render redraws the tab, changed tells that another list is shown. */
+export function createLists(body, host, render, changed) {
   const { icon, html } = host;
   let kind = 'names', query = '', order = 'count', openKey = null, eventKind = '', shown = pageSize, listScroll = 0;
   let cached = {};
@@ -144,6 +144,7 @@ export function createLists(body, host, render) {
     else return;
     shown = pageSize;
     render();
+    changed();
     body.scrollTop = 0;
     body.querySelector(`[name="${name}"]:checked`).focus();
   });
@@ -154,6 +155,7 @@ export function createLists(body, host, render) {
       listScroll = body.scrollTop;
       [openKey, eventKind, shown] = [target.dataset.group, '', pageSize];
       render();
+      changed();
       body.scrollTop = 0;
       body.querySelector('[data-list-back]').focus({ preventScroll: true });
     } else if (target.hasAttribute('data-list-back')) {
@@ -162,11 +164,13 @@ export function createLists(body, host, render) {
       // Enough rows to come back to the one that was opened.
       shown = Math.max(pageSize, visibleGroups().findIndex(group => group.key === from) + pageSize);
       render();
+      changed();
       body.scrollTop = listScroll;
       [...body.querySelectorAll('[data-group]')].find(row => row.dataset.group === from)?.focus({ preventScroll: true });
     } else if (target.hasAttribute('data-list-order')) {
       order = order === 'count' ? 'name' : 'count';
       render();
+      changed();
       body.querySelector('[data-list-order]').focus();
     } else if (target.hasAttribute('data-list-more')) {
       const { scrollTop } = body;
@@ -176,5 +180,11 @@ export function createLists(body, host, render) {
     }
   });
 
-  return { listsMarkup, statsMarkup, listDocument, reset() { [openKey, query, shown] = [null, '', pageSize]; } };
+  return {
+    listsMarkup, statsMarkup, listDocument,
+    reset() { [openKey, query, shown] = [null, '', pageSize]; },
+    /** The list on screen, as written in the address. */
+    route: () => ({ kind, order, group: openKey, eventKind: openKey === null ? '' : eventKind }),
+    show(next) { ({ kind, order, group: openKey = null, eventKind } = next); },
+  };
 }

@@ -75,7 +75,7 @@ function passkeyCancelled(error) {
 }
 
 /** Link to receive a code by email (Cloudflare Access), then come back to `back`. */
-export const emailCodeUrl = (back = location.pathname + location.hash) => `/api/auth/email?retour=${encodeURIComponent(back)}`;
+export const emailCodeUrl = back => `/api/auth/email?retour=${encodeURIComponent(back)}`;
 
 // --- Sécurité du compte -------------------------------------------------------
 
