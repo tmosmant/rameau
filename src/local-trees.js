@@ -47,7 +47,7 @@ export async function saveLocalTree(tree, project) {
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(['trees', 'records'], 'readwrite');
     const trees = transaction.objectStore('trees');
-    const next = { ...tree, revision: tree.revision + 1, updatedAt: Date.now() };
+    const next = { ...tree, revision: tree.revision + 1, updatedAt: Date.now(), people: project.people?.size };
     let conflict = false;
     transaction.oncomplete = () => resolve(next);
     transaction.onabort = () => reject(new Error(conflict
