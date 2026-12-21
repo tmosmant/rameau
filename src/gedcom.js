@@ -1,14 +1,36 @@
 export const fieldLabels = {
   NAME: 'Nom', GIVN: 'Prénoms', SURN: 'Nom de famille', SEX: 'Sexe',
-  BIRT: 'Naissance', DEAT: 'Décès', BURI: 'Inhumation', CHR: 'Baptême',
+  BIRT: 'Naissance', DEAT: 'Décès', BURI: 'Inhumation', CHR: 'Baptême', BAPM: 'Baptême',
   OCCU: 'Profession', RESI: 'Résidence', DATE: 'Date', PLAC: 'Lieu',
   ADDR: 'Adresse', NOTE: 'Note', SNOTE: 'Note', SOUR: 'Source', TITL: 'Titre',
   TEXT: 'Texte', PAGE: 'Page', DATA: 'Données', OBJE: 'Document', FILE: 'Fichier',
   FORM: 'Format', MARR: 'Mariage', DIV: 'Divorce', EVEN: 'Événement', TYPE: 'Type',
   ADOP: 'Adoption', EDUC: 'Études', RELI: 'Religion', NATI: 'Nationalité', NICK: 'Surnom',
   FAMC: 'Famille d’origine', FAMS: 'Famille fondée', HUSB: 'Partenaire', WIFE: 'Partenaire',
+  ASSO: 'Personne associée', ROLE: 'Rôle', RELA: 'Lien', PHRASE: 'Expression originale',
+  AGE: 'Âge', CAUS: 'Cause', CEME: 'Cimetière', CENS: 'Recensement',
+  MARNM: 'Nom marital', NPFX: 'Préfixe du nom', NSFX: 'Suffixe du nom', SPFX: 'Particule',
+  _WT1: 'Témoin de mariage', _WT2: 'Témoin de mariage',
+  STAT: 'Statut', QUAY: 'Qualité de la source', REPO: 'Dépôt d’archives',
   CHIL: 'Enfant', PEDI: 'Lien de filiation', CHAN: 'Modification', TIME: 'Heure',
 };
+
+const dateTerms = {
+  JAN: 'janvier', FEB: 'février', MAR: 'mars', APR: 'avril', MAY: 'mai', JUN: 'juin',
+  JUL: 'juillet', AUG: 'août', SEP: 'septembre', OCT: 'octobre', NOV: 'novembre', DEC: 'décembre',
+  ABT: 'vers', BEF: 'avant', AFT: 'après', BET: 'entre', AND: 'et', FROM: 'de', TO: 'à',
+  EST: 'estimé', CAL: 'calculé',
+};
+
+export function formatGedcomDate(value) {
+  return value.replace(/\([^)]*\)|@[^@]+@|\b[A-Z]{2,4}\b/g, term => dateTerms[term] ?? term);
+}
+
+export function gedcomFieldLabel({ tag, value }) {
+  // Vendor extensions do not have a standard meaning. Interpret _HOR only when its value is a time.
+  if (tag === '_HOR' && /^(?:[01]?\d|2[0-3])\s*(?::|h)\s*[0-5]\d(?::[0-5]\d(?:[.,]\d+)?)?$/i.test(value.trim())) return 'Heure';
+  return Object.hasOwn(fieldLabels, tag) ? fieldLabels[tag] : `Champ GEDCOM (${tag})`;
+}
 
 const first = (node, tag) => node?.children.find(child => child.tag === tag);
 const value = (node, tag) => first(node, tag)?.value || '';
