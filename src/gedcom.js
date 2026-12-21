@@ -10,7 +10,22 @@ export const fieldLabels = {
   ASSO: 'Personne associée', ROLE: 'Rôle', RELA: 'Lien', PHRASE: 'Expression originale',
   AGE: 'Âge', CAUS: 'Cause', CEME: 'Cimetière', CENS: 'Recensement',
   MARNM: 'Nom marital', NPFX: 'Préfixe du nom', NSFX: 'Suffixe du nom', SPFX: 'Particule',
-  _WT1: 'Témoin de mariage', _WT2: 'Témoin de mariage',
+  _WT1: 'Témoin', _WT2: 'Témoin', WITN: 'Témoin', _WITN: 'Témoin',
+  _GDD: 'Parrain', _GMM: 'Marraine', _GODP: 'Parrain ou marraine', GODP: 'Parrain ou marraine',
+  _GODF: 'Parrain', _GODM: 'Marraine', AGNC: 'Organisme responsable',
+  MARC: 'Contrat de mariage', MARB: 'Publication des bans', MARL: 'Autorisation de mariage',
+  MARS: 'Convention de mariage', ENGA: 'Fiançailles', ANUL: 'Annulation', DIVF: 'Demande de divorce',
+  CONF: 'Confirmation', FCOM: 'Première communion', BARM: 'Bar mitzvah', BASM: 'Bat mitzvah',
+  BLES: 'Bénédiction', ORDN: 'Ordination', CREM: 'Crémation', GRAD: 'Diplôme', RETI: 'Retraite',
+  NATU: 'Naturalisation', EMIG: 'Émigration', IMMI: 'Immigration', PROB: 'Homologation du testament',
+  WILL: 'Testament', DSCR: 'Description physique', PROP: 'Biens', FACT: 'Fait', IDNO: 'Numéro d’identification',
+  NCHI: 'Nombre d’enfants', NMR: 'Nombre de mariages', CAST: 'Rang social', SSN: 'Numéro de sécurité sociale',
+  ADR1: 'Adresse', ADR2: 'Adresse (suite)', CITY: 'Ville', POST: 'Code postal', STAE: 'Région', CTRY: 'Pays',
+  PHON: 'Téléphone', EMAIL: 'Courriel', WWW: 'Site web', MAP: 'Coordonnées', LATI: 'Latitude', LONG: 'Longitude',
+  ROMN: 'Forme romanisée', FONE: 'Forme phonétique', LANG: 'Langue', CALN: 'Cote', MEDI: 'Support',
+  AUTH: 'Auteur', PUBL: 'Publication', ABBR: 'Abréviation', REFN: 'Référence', RIN: 'Identifiant',
+  RESN: 'Restriction', SUBM: 'Auteur du fichier', ALIA: 'Autre identité', ANCI: 'Recherche d’ascendants',
+  DESI: 'Recherche de descendants', _UID: 'Identifiant unique', UID: 'Identifiant unique',
   STAT: 'Statut', QUAY: 'Qualité de la source', REPO: 'Dépôt d’archives',
   CHIL: 'Enfant', PEDI: 'Lien de filiation', CHAN: 'Modification', TIME: 'Heure',
 };
@@ -23,14 +38,58 @@ const dateTerms = {
 };
 
 export function formatGedcomDate(value) {
-  return value.replace(/\([^)]*\)|@[^@]+@|\b[A-Z]{2,4}\b/g, term => dateTerms[term] ?? term);
+  return value.replace(/\([^)]*\)|@[^@]+@|\b[A-Z]{2,4}\b|\b0(\d)(?= [A-Z]{3}\b)/g,
+    (term, day) => day ?? dateTerms[term] ?? term);
 }
 
-export function gedcomFieldLabel({ tag, value }) {
-  // Vendor extensions do not have a standard meaning. Interpret _HOR only when its value is a time.
-  if (tag === '_HOR' && /^(?:[01]?\d|2[0-3])\s*(?::|h)\s*[0-5]\d(?::[0-5]\d(?:[.,]\d+)?)?$/i.test(value.trim())) return 'Heure';
+// Some exporters (Cent Familles, for instance) store the place hierarchy from the
+// largest to the smallest jurisdiction ("Savoie,Bozel"). Reading order puts the town first.
+export function placeOrderIsReversed(roots) {
+  const head = roots.find(node => node.tag === 'HEAD');
+  const form = head?.children.find(node => node.tag === 'PLAC')?.children.find(node => node.tag === 'FORM')?.value || '';
+  const parts = form.split(',').map(part => part.trim().toLowerCase()).filter(Boolean);
+  const local = /^(?:town|city|ville|commune|village|paroisse|parish|lieu-dit|hamlet|hameau)$/;
+  return parts.length > 1 && local.test(parts.at(-1)) && !local.test(parts[0]);
+}
+
+export function formatPlace(value, reversed = false) {
+  const parts = String(value ?? '').split(',').map(part => part.trim()).filter(Boolean);
+  return (reversed ? parts.reverse() : parts).join(', ');
+}
+
+const measures = {
+  _HOR: ['Heure', /^(?:[01]?\d|2[0-3])\s*(?::|h)\s*[0-5]\d(?::[0-5]\d(?:[.,]\d+)?)?$/i],
+  _WGT: ['Poids', /^\d+(?:[.,]\d+)?\s*(?:kg|g|lbs?|livres?)\b/i],
+  _SIZ: ['Taille', /^\d+(?:[.,]\d+)?\s*(?:cm|m|mm|in|pouces?)\b/i],
+};
+
+export function gedcomFieldLabel({ tag, value }, parentTag = '') {
+  // Vendor extensions do not have a standard meaning. Interpret them only when the value fits.
+  if (Object.hasOwn(measures, tag)) {
+    const [label, pattern] = measures[tag];
+    return pattern.test(value.trim()) ? label : `Champ GEDCOM (${tag})`;
+  }
+  // Cent Familles stores the cause or circumstances of a death in AGNC.
+  if (tag === 'AGNC' && parentTag === 'DEAT') return 'Circonstances';
   return Object.hasOwn(fieldLabels, tag) ? fieldLabels[tag] : `Champ GEDCOM (${tag})`;
 }
+
+const associationRoles = {
+  godfather: 'Parrain', godmother: 'Marraine', godparent: 'Parrain ou marraine', godp: 'Parrain ou marraine',
+  parrain: 'Parrain', marraine: 'Marraine', witness: 'Témoin', witn: 'Témoin', temoin: 'Témoin',
+  friend: 'Ami(e)', fath: 'Père', moth: 'Mère', father: 'Père', mother: 'Mère', spou: 'Conjoint(e)',
+  husb: 'Époux', wife: 'Épouse', chil: 'Enfant', clergy: 'Membre du clergé', officiator: 'Officiant',
+  nghbr: 'Voisin(e)', neighbor: 'Voisin(e)', informant: 'Déclarant', informer: 'Déclarant',
+  guardian: 'Tuteur', godchild: 'Filleul(e)', multiple: 'Jumeau ou jumelle',
+};
+
+export function associationRole(value) {
+  const key = String(value ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().toLowerCase();
+  return associationRoles[key] || String(value ?? '').trim();
+}
+
+export const nameKey = text => String(text ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '')
+  .toLowerCase().replace(/[/_\-.]/g, ' ').split(/\s+/).filter(Boolean).join(' ');
 
 const first = (node, tag) => node?.children.find(child => child.tag === tag);
 const value = (node, tag) => first(node, tag)?.value || '';
@@ -65,6 +124,8 @@ export function buildProject(roots) {
   const records = new Map(roots.filter(node => node.id).map(node => [node.id, node]));
   const people = new Map();
   const families = new Map();
+  const placesReversed = placeOrderIsReversed(roots);
+  const place = text => formatPlace(text, placesReversed);
   for (const node of records.values()) {
     if (node.tag === 'FAM') {
       families.set(node.id, {
@@ -75,18 +136,19 @@ export function buildProject(roots) {
     if (node.tag !== 'INDI') continue;
     const name = first(node, 'NAME');
     const [before = '', surname = '', after = ''] = (name?.value || '').split('/');
-    const given = value(name, 'GIVN') || before.trim();
-    const last = value(name, 'SURN') || surname.trim();
-    const display = [given, last, after.trim()].filter(Boolean).join(' ') || 'Personne sans nom';
+    // Some exporters join given names with underscores ("Jean_Pierre/Dupont/").
+    const given = (value(name, 'GIVN') || before).replaceAll('_', ' ').trim();
+    const last = (value(name, 'SURN') || surname).replaceAll('_', ' ').trim();
+    const display = [given, last, after.replaceAll('_', ' ').trim()].filter(Boolean).join(' ') || 'Personne sans nom';
     const aliases = node.children.filter(item => item.tag === 'NAME').flatMap(item =>
-      [item.value.replaceAll('/', ' '), value(item, 'GIVN'), value(item, 'SURN')]);
+      [item.value.replace(/[/_]/g, ' '), value(item, 'GIVN'), value(item, 'SURN')]);
     people.set(node.id, {
       id: node.id, node, name: display, aliases: [display, ...aliases].join(' '),
       initials: [given, last].map(part => part[0] || '').join('').toLocaleUpperCase('fr') || '?',
       sex: value(node, 'SEX'), birth: year(value(first(node, 'BIRT'), 'DATE')),
       death: year(value(first(node, 'DEAT'), 'DATE')),
-      place: value(first(node, 'BIRT'), 'PLAC'), job: value(node, 'OCCU'),
-      residence: value(first(node, 'RESI'), 'PLAC') || value(node, 'RESI'),
+      place: place(value(first(node, 'BIRT'), 'PLAC')), job: value(node, 'OCCU'),
+      residence: place(value(first(node, 'RESI'), 'PLAC')) || value(node, 'RESI'),
       families: new Set(),
     });
   }
@@ -109,7 +171,13 @@ export function buildProject(roots) {
   for (const family of families.values()) {
     for (const id of [...family.parents, ...family.children]) people.get(id).families.add(family);
   }
-  return { roots, people, families, records };
+  const peopleByName = new Map();
+  for (const person of people.values()) {
+    const key = nameKey(person.name);
+    peopleByName.set(key, peopleByName.has(key) ? null : person);
+  }
+  const software = roots.find(node => node.tag === 'HEAD')?.children.find(node => node.tag === 'SOUR')?.value.trim() || '';
+  return { roots, people, families, records, placesReversed, peopleByName, software };
 }
 
 export async function readGedcom(file) {

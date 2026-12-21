@@ -1,7 +1,7 @@
 import './style.css';
 import { demo } from './demo.js';
 import { branchNeighbors, initialBranch, visibleBranch } from './branch.js';
-import { buildProject, formatGedcomDate, gedcomFieldLabel, parseGedcom, readGedcom } from './gedcom.js';
+import { associationRole, buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel, nameKey, parseGedcom, readGedcom } from './gedcom.js';
 import { cardDetailZoom, cardWidth, layoutTree, paintTree } from './tree.js';
 import { emptyTree, exportGedcom, readPersonFields, savePerson } from './person-editor.js';
 import { familyOverview, linkPeople, planLink, unlinkPerson } from './kinship.js';
@@ -48,23 +48,29 @@ document.querySelector('#app').innerHTML = `
     <main>
       <div class="tree-header">
         <div class="tree-heading">
-          <h1>Arbre généalogique</h1>
-          <p id="summary"></p>
           <div class="source-row">
             ${icon('file-text')} <span id="filename"></span>
-            <button id="demo" class="text-button" hidden>${icon('rotate-ccw')} Revenir à l’exemple</button>
             <select id="local-trees" aria-label="Ouvrir un arbre enregistré" hidden></select>
+            <button id="demo" class="text-button" hidden>${icon('rotate-ccw')} Revenir à l’exemple</button>
           </div>
+          <div class="active-person">
+            <h1 id="active-name"></h1>
+            <button id="edit-active" class="icon-button" type="button" title="Modifier la fiche">${icon('pencil')}</button>
+          </div>
+          <p id="active-details"></p>
           <p id="file-status" role="status"></p>
           <p id="tree-status" role="status"></p>
         </div>
         <div class="tree-controls">
-          <button id="new-person" class="import">${icon('user-plus')} Ajouter une personne</button>
-          <div class="view-switch" role="group" aria-label="Vue de l’arbre">
-            <button id="branch-view" type="button" aria-pressed="true">Vue centrée</button>
-            <button id="full-view" type="button" aria-pressed="false">Arbre complet</button>
+          <p id="summary"></p>
+          <div class="tree-actions">
+            <div class="view-switch" role="group" aria-label="Vue de l’arbre">
+              <button id="branch-view" type="button" aria-pressed="true">Vue centrée</button>
+              <button id="full-view" type="button" aria-pressed="false">Arbre complet</button>
+            </div>
+            <button id="fit" class="secondary" title="Recentrer l’arbre" aria-label="Recentrer l’arbre">${icon('scan')} <span>Recentrer</span></button>
+            <button id="new-person" class="import" aria-label="Ajouter une personne">${icon('user-plus')} <span>Ajouter<span class="wide-action-label"> une personne</span></span></button>
           </div>
-          <button id="fit" class="secondary">${icon('scan')} <span>Recentrer</span></button>
         </div>
       </div>
       <div class="viewport" id="viewport" aria-label="Arbre généalogique interactif">
@@ -275,21 +281,82 @@ function rebuild() {
   cardHeight = 80 + Math.max(0, preferences.length - 1) * 17;
   layout = layoutTree(mode === 'branch' ? visibleBranch(data, visible) : data, cardHeight);
   $('#summary').textContent = mode === 'branch'
-    ? `${data.people.get(rootId).name} · ${visible.size} sur ${plural(data.people.size, 'personne')}`
-    : [
-      plural(data.people.size, 'personne'), plural(layout.generations, 'génération'), plural(data.families.size, 'famille'),
-    ].join('  ·  ');
+    ? `${visible.size} sur ${plural(data.people.size, 'personne')} affichées`
+    : [plural(data.people.size, 'personne'), plural(layout.generations, 'génération')].join(' · ');
+  renderActivePerson();
   mountedCards.clear();
   cards.replaceChildren();
 }
 
+function activePersonId() {
+  return data.people.has(selected) ? selected : data.people.has(rootId) ? rootId : null;
+}
+
+function renderActivePerson() {
+  const person = data.people.get(activePersonId());
+  $('#active-name').textContent = person?.name ?? sourceName;
+  $('#edit-active').hidden = !person;
+  if (person) $('#edit-active').setAttribute('aria-label', `Modifier la fiche de ${person.name}`);
+  $('#active-details').textContent = person ? [fields.dates[1](person), person.job, person.place].filter(Boolean).join(' · ') : '';
+  document.title = person ? `${person.name} · Rameau` : 'Rameau — Arbre généalogique';
+}
+
 const vitalEvents = ['BIRT', 'CHR', 'BAPM', 'DEAT', 'BURI'];
+const familyEvents = new Set(['MARR', 'DIV', 'DIVF', 'ENGA', 'MARB', 'MARC', 'MARL', 'MARS', 'ANUL', 'EVEN', 'CENS', 'RESI']);
 const familyReferences = new Set(['FAMC', 'FAMS']);
 const familyMemberTags = new Set(['HUSB', 'WIFE', 'PART', 'CHIL']);
-const compactFields = new Set(['DATE', 'TIME', '_HOR', 'AGE', 'SEX', 'PLAC']);
+const compactFields = new Set(['DATE', 'TIME', '_HOR', 'AGE', 'SEX', 'PLAC', '_WGT', '_SIZ']);
+// Vendor fields that name a person in plain text rather than with a pointer.
+const namedRoles = new Set(['_GDD', '_GMM', '_GODP', '_GODF', '_GODM', '_WT1', '_WT2', '_WITN']);
 
 function readableValue(text) {
   return text.trim().replace(/\r\n?/g, '\n').replace(/\n(?:[ \t]*\n){2,}/g, '\n\n');
+}
+
+const nameText = text => text.replace(/[/_]/g, ' ').replace(/ +/g, ' ').trim();
+
+// A node carries something to show when it, or one of its descendants, has a value.
+function hasContent(node) {
+  return Boolean(node.value.trim()) || node.children.some(hasContent);
+}
+
+// Some exporters nest an event inside itself (MARR > MARR > SOUR): show one event.
+function eventChildren(node) {
+  return node.children.flatMap(child => child.tag === node.tag && !child.value.trim() ? child.children : [child]);
+}
+
+function eventLabel(node) {
+  const type = node.tag === 'EVEN' && node.children.find(child => child.tag === 'TYPE')?.value.trim();
+  return type || gedcomFieldLabel(node);
+}
+
+// Drop empty placeholders, and a bare EVEN whose type repeats an event already shown (Cent Familles).
+function visibleEvents(nodes) {
+  const labels = new Set(nodes.filter(node => node.tag !== 'EVEN').map(eventLabel));
+  return nodes.filter(node => {
+    const content = eventChildren(node).filter(hasContent);
+    if (node.tag === 'EVEN' && content.every(child => child.tag === 'TYPE') && !node.value.trim()) {
+      return content.length && !labels.has(eventLabel(node));
+    }
+    return content.length || node.value.trim();
+  });
+}
+
+// Cent Familles writes the civil marriage first and the religious one second, both as MARR.
+function familyEventLabel(family, node) {
+  const marriages = family.node.children.filter(child => child.tag === 'MARR');
+  if (node.tag !== 'MARR' || marriages.length !== 2 || !/^CENT FAMILLES\b/i.test(data.software)) return eventLabel(node);
+  return node === marriages[0] ? 'Mariage civil' : 'Mariage religieux';
+}
+
+// Godparents and witnesses are written as plain names. Link one only when a single person
+// has that name and was alive and old enough at the event, since names recur across generations.
+function namedPerson(name, event) {
+  const candidate = data.peopleByName.get(nameKey(name));
+  const year = Number(eventChildren(event ?? { tag: '', children: [] }).find(child => child.tag === 'DATE')?.value.match(/\b\d{3,4}\b/g)?.at(-1));
+  if (!candidate || !year || !candidate.birth) return null;
+  if (Number(candidate.birth) > year - 10 || candidate.death && Number(candidate.death) < year) return null;
+  return candidate;
 }
 
 function profile(person, branchControls) {
@@ -300,56 +367,81 @@ function profile(person, branchControls) {
     </button>`;
   }
 
-  function details(nodes, visited = new Set()) {
-    return nodes.map(node => {
+  function details(nodes, parent = null, visited = new Set()) {
+    return nodes.filter(hasContent).map(node => {
       const target = data.records.get(node.value);
-      const relative = data.people.get(node.value);
+      let relative = data.people.get(node.value);
       const familyReference = familyReferences.has(node.tag);
       const reference = target && !['INDI', 'FAM'].includes(target.tag) && !visited.has(target.id) ? target : null;
-      const children = reference ? [...node.children, ...reference.children] : node.children;
+      let children = reference ? [...node.children, ...reference.children] : node.children;
       let text = reference?.value || (reference ? '' : node.value);
+      let label = gedcomFieldLabel(node, parent?.tag);
       if (familyReference) text = 'Famille non renseignée';
-      if (node.tag === 'NAME') text = text.replaceAll('/', ' ').replace(/ +/g, ' ').trim();
+      if (node.tag === 'NAME') {
+        text = nameText(text);
+        // GIVN and SURN only repeat the name when they match it.
+        children = children.filter(child => !['GIVN', 'SURN'].includes(child.tag) || !text.includes(nameText(child.value)));
+      }
       if (node.tag === 'SEX') text = fields.sex[1]({ sex: text });
       if (node.tag === 'DATE') text = formatGedcomDate(text);
+      if (node.tag === 'PLAC') text = formatPlace(text, data.placesReversed);
+      if (node.tag === 'EVEN') label = eventLabel(node);
+      if (node.tag === 'EVEN') children = children.filter(child => child.tag !== 'TYPE' || child.value.trim() !== label);
       if (text === 'Y' && ['DEAT', 'BIRT', 'MARR', 'DIV'].includes(node.tag)) text = 'Oui';
+      if (namedRoles.has(node.tag) && !relative) relative = namedPerson(text, parent);
+      if (node.tag === 'ASSO' && relative) {
+        const role = children.find(child => ['RELA', 'ROLE'].includes(child.tag))?.value;
+        if (role) label = associationRole(role);
+        // The role becomes the label, and TYPE INDI only restates that the target is a person.
+        children = children.filter(child => !(child.tag === 'TYPE' ? child.value.trim() === 'INDI' : ['RELA', 'ROLE'].includes(child.tag) && !child.children.length));
+      }
       text = readableValue(text);
-      const inline = compactFields.has(node.tag) && text && !children.length && !relative;
-      return `<div class="datum${inline ? ' datum-inline' : ''}"><dt>${html(gedcomFieldLabel(node))}</dt>
+      const inline = compactFields.has(node.tag) && text && !children.some(hasContent) && !relative;
+      const shownChildren = children.filter(hasContent);
+      return `<div class="datum${inline ? ' datum-inline' : ''}"><dt>${html(label)}</dt>
         ${relative && !familyReference ? `<dd>${personLink(relative)}</dd>` : text ? `<dd class="datum-value">${html(text)}</dd>` : ''}
-        ${children.length ? `<dd><dl>${details(children, reference ? new Set([...visited, reference.id]) : visited)}</dl></dd>` : ''}
+        ${shownChildren.length ? `<dd><dl>${details(shownChildren, node, reference ? new Set([...visited, reference.id]) : visited)}</dl></dd>` : ''}
       </div>`;
     }).join('');
   }
 
-  const events = vitalEvents.flatMap(tag => person.node.children.filter(node => node.tag === tag));
+  function lifeEvent(node, label = eventLabel(node)) {
+    const children = eventChildren(node);
+    const date = children.find(child => child.tag === 'DATE' && child.value.trim() && !child.children.length);
+    const time = children.find(child => ['TIME', '_HOR'].includes(child.tag) && gedcomFieldLabel(child) === 'Heure' && !child.children.length);
+    const place = children.find(child => child.tag === 'PLAC' && child.value.trim() && !child.children.length);
+    const extra = children.filter(child => child !== date && child !== time && child !== place &&
+      !(node.tag === 'EVEN' && child.tag === 'TYPE' && child.value.trim() === eventLabel(node)));
+    const when = [date && formatGedcomDate(date.value.trim()), time && `${date ? 'à ' : ''}${time.value.trim()}`].filter(Boolean).join(' ');
+    return `<li class="life-event">
+      <div class="life-heading"><strong>${html(label)}</strong>${when ? `<span>${html(when)}</span>` : ''}</div>
+      ${place ? `<div class="life-place datum-value">${html(formatPlace(place.value, data.placesReversed))}</div>` : ''}
+      ${node.value.trim() && node.value.trim() !== 'Y' ? `<div class="life-place datum-value">${html(readableValue(node.value))}</div>` : ''}
+      ${extra.some(hasContent) ? `<dl>${details(extra, node)}</dl>` : ''}
+    </li>`;
+  }
+
+  const events = visibleEvents(vitalEvents.flatMap(tag => person.node.children.filter(node => node.tag === tag)));
   const primaryName = person.node.children.find(node => node.tag === 'NAME');
   const information = person.node.children.filter(node => {
-    if (vitalEvents.includes(node.tag)) return false;
-    if (node === primaryName && person.name.length <= 65 && !node.children.length &&
-      node.value.replaceAll('/', ' ').replace(/ +/g, ' ').trim() === person.name) return false;
+    if (vitalEvents.includes(node.tag) || !hasContent(node)) return false;
+    if (node === primaryName && person.name.length <= 65 && nameText(node.value) === person.name &&
+      !node.children.some(child => hasContent(child) && (!['GIVN', 'SURN'].includes(child.tag) ||
+        !person.name.includes(nameText(child.value))))) return false;
     if (!familyReferences.has(node.tag)) return true;
     const family = data.families.get(node.value);
     return !family?.[node.tag === 'FAMC' ? 'children' : 'parents'].has(person.id);
   });
-  const timeline = events.map(node => {
-    const date = node.children.find(child => child.tag === 'DATE' && child.value && !child.children.length);
-    const place = node.children.find(child => child.tag === 'PLAC' && child.value && !child.children.length);
-    const extra = node.children.filter(child => child !== date && child !== place);
-    return `<li class="life-event">
-      <div class="life-heading"><strong>${html(gedcomFieldLabel(node))}</strong>${date ? `<span>${html(formatGedcomDate(date.value))}</span>` : ''}</div>
-      ${place ? `<div class="life-place datum-value">${html(readableValue(place.value))}</div>` : ''}
-      ${node.value && node.value !== 'Y' ? `<div class="life-place datum-value">${html(readableValue(node.value))}</div>` : ''}
-      ${extra.length ? `<dl>${details(extra)}</dl>` : ''}
-    </li>`;
-  }).join('');
+  const timeline = events.map(node => lifeEvent(node)).join('');
   const familyExtra = family => {
     if (!family) return '';
     const nodes = family.node.children.filter(node => !familyMemberTags.has(node.tag));
     const links = person.node.children.filter(node => familyReferences.has(node.tag) && node.value === family.id &&
       family[node.tag === 'FAMC' ? 'children' : 'parents'].has(person.id));
-    const extra = [...nodes, ...links.flatMap(link => link.children)];
-    return extra.length ? `<dl>${details(extra)}</dl>` : '';
+    const occasions = visibleEvents(nodes.filter(node => familyEvents.has(node.tag)));
+    const extra = [...nodes.filter(node => !familyEvents.has(node.tag)), ...links.flatMap(link => link.children)].filter(hasContent);
+    return `${occasions.length ? `<ol class="life-events family-events">${occasions.map(node => lifeEvent(node, familyEventLabel(family, node))).join('')}</ol>` : ''}
+      ${extra.length ? `<dl>${details(extra)}</dl>` : ''}`;
   };
   const member = (id, role, family) => {
     const relative = data.people.get(id);
@@ -506,6 +598,7 @@ function openPerson(id, expanded, center, remember = true) {
   selected = expanded ? id : null;
   focused = id;
   for (const changed of previous) updateCard(changed);
+  renderActivePerson();
 
   const position = layout.positions.get(id);
   const refocus = center || (expanded && view.zoom < 0.8);
@@ -1097,6 +1190,7 @@ async function detachMember(button) {
 }
 
 $('#new-person').onclick = () => openEditor();
+$('#edit-active').onclick = () => openEditor(activePersonId());
 for (const id of ['#close-editor', '#cancel-editor']) {
   $(id).onclick = () => { if (!savingPerson) editor.close(); };
 }
