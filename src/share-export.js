@@ -19,14 +19,19 @@ export function hasConfidential(project) {
   return false;
 }
 
-function citedIds(roots) {
+function citedIds(roots, follow) {
   const cited = new Set();
-  const visit = node => {
+  const pending = roots.slice();
+  while (pending.length) {
+    const node = pending.pop();
     const id = pointedId(node.value);
-    if (id) cited.add(id);
-    node.children.forEach(visit);
-  };
-  roots.forEach(visit);
+    if (id && !cited.has(id)) {
+      cited.add(id);
+      const target = follow?.get(id);
+      if (target) pending.push(target);
+    }
+    for (const child of node.children) pending.push(child);
+  }
   return cited;
 }
 
@@ -64,16 +69,22 @@ export function shareableCopy(project) {
   for (let before = -1; before !== dropped.size;) {
     before = dropped.size;
     roots.forEach(prune);
-    const cited = citedIds(roots);
     roots = roots.filter(record => {
-      let useless = !ownRecords.has(record.tag) && citedBefore.has(record.id) && !cited.has(record.id);
-      if (record.tag === 'FAM') {
-        if (lostPartner(record)) record.children = record.children.filter(child => memberTags.has(child.tag));
-        const touched = record.children.length < project.records.get(record.id).children.length;
-        useless = touched && record.children.length < 2 && record.children.every(child => memberTags.has(child.tag));
-      }
+      if (record.tag !== 'FAM' || !record.id) return true;
+      if (lostPartner(record)) record.children = record.children.filter(child => memberTags.has(child.tag));
+      const touched = record.children.length < project.records.get(record.id).children.length;
+      const useless = touched && record.children.length < 2 && record.children.every(child => memberTags.has(child.tag));
       if (useless) dropped.add(record.id);
       return !useless;
+    });
+    const records = new Map(roots.filter(record => record.id).map(record => [record.id, record]));
+    const retained = record => ownRecords.has(record.tag) || !citedBefore.has(record.id);
+    // Reachability from retained records also removes private notes that only cite one another.
+    const cited = citedIds(roots.filter(retained), records);
+    roots = roots.filter(record => {
+      if (retained(record) || cited.has(record.id)) return true;
+      dropped.add(record.id);
+      return false;
     });
   }
   return { roots, people, details };

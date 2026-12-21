@@ -69,12 +69,30 @@ export function readZip(bytes) {
       entries.push({
         path, size,
         async read() {
+          if (local + 30 > bytes.length || view.getUint32(local, true) !== 0x04034b50) throw broken();
           const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+          if (start + packed > bytes.length) throw broken();
           const content = bytes.subarray(start, start + packed);
-          if (method === 0) return content;
+          if (method === 0 && packed === size) return content;
           if (method !== 8) throw broken();
           const stream = new Blob([content]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-          return new Uint8Array(await new Response(stream).arrayBuffer());
+          const reader = stream.getReader();
+          const output = new Uint8Array(size);
+          let offset = 0;
+          try {
+            for (;;) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (offset + value.length > size) throw broken();
+              output.set(value, offset);
+              offset += value.length;
+            }
+            if (offset !== size) throw broken();
+            return output;
+          } finally {
+            await reader.cancel().catch(() => {});
+            reader.releaseLock();
+          }
         },
       });
     }

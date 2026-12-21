@@ -13,18 +13,20 @@ class Statement {
   bind(...params) {
     return new Statement(this.db, this.sql, params);
   }
-  prepared() {
-    // D1 accepte ?1, ?2… : node:sqlite aussi, avec des paramètres positionnels.
-    return this.db.prepare(this.sql);
+  arguments() {
+    const values = this.params.map(toSqlite);
+    // node:sqlite binds ?NNN by name and bare ? positionally.
+    if (/\?\d+/.test(this.sql)) return [Object.fromEntries(values.map((value, i) => [`?${i + 1}`, value]))];
+    return values;
   }
   async first() {
-    return this.prepared().get(...this.params.map(toSqlite)) ?? null;
+    return this.db.prepare(this.sql).get(...this.arguments()) ?? null;
   }
   async all() {
-    return { results: this.prepared().all(...this.params.map(toSqlite)) };
+    return { results: this.db.prepare(this.sql).all(...this.arguments()) };
   }
   async run() {
-    const { changes } = this.prepared().run(...this.params.map(toSqlite));
+    const { changes } = this.db.prepare(this.sql).run(...this.arguments());
     return { meta: { changes, size_after: this.db.prepare('SELECT page_count * page_size AS size FROM pragma_page_count, pragma_page_size').get().size } };
   }
 }
