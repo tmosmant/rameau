@@ -3,7 +3,9 @@ import { demo } from './demo.js';
 import { branchNeighbors, initialBranch, visibleBranch } from './branch.js';
 import { associationRole, buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel, nameKey, parseGedcom, readGedcom } from './gedcom.js';
 import { cardDetailZoom, cardWidth, layoutTree, paintTree } from './tree.js';
-import { emptyTree, exportGedcom, readPersonFields, savePerson } from './person-editor.js';
+import { emptyTree, exportGedcom, readPersonFields } from './person-editor.js';
+import { dateInputText, savePersonForm } from './person-form.js';
+import { createPersonEditor } from './person-editor-view.js';
 import { familyOverview, linkPeople, planLink, unlinkPerson } from './kinship.js';
 import { deleteLocalTree, listLocalTrees, loadLocalTree, saveLocalTree } from './local-trees.js';
 import { ConflictError, addCloudRelative, createCloudTree, currentAccount, deleteCloudTree, grantPerson, isCloudId, listCloudTrees, listShares, loadCloudTree, logout, revokePerson, saveCloudTree, shareTree, unshareTree } from './cloud.js';
@@ -11,7 +13,7 @@ import { bindTouchNavigation } from './touch-navigation.js';
 import { matchRanges, searchPeople, searchTerms } from './person-search.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
-const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,scan,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,share-2,circle-user-round,log-in,log-out,cloud,eye}.svg', { eager: true, query: '?raw', import: 'default' });
+const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,scan,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye}.svg', { eager: true, query: '?raw', import: 'default' });
 const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '';
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -94,50 +96,33 @@ document.querySelector('#app').innerHTML = `
       <footer>${icon('mouse-pointer-2')} <span class="touchpad-hint">Pavé tactile · Deux doigts pour déplacer l’arbre, pincez pour zoomer.</span><span class="touch-hint">Glissez pour déplacer l’arbre. Pincez à deux doigts pour zoomer.</span></footer>
     </main>
   <dialog id="person-editor" aria-labelledby="editor-title">
-    <form id="person-form">
-      <div class="dialog-header">
-        <h2 id="editor-title"></h2>
+    <form id="person-form" novalidate>
+      <header class="editor-head">
+        <span id="editor-avatar" class="avatar neutral" aria-hidden="true"></span>
+        <div class="editor-heading">
+          <p id="editor-eyebrow"></p>
+          <h2 id="editor-title"></h2>
+          <p id="editor-context" hidden></p>
+        </div>
         <button id="close-editor" class="icon-button" type="button" aria-label="Fermer">${icon('x')}</button>
-      </div>
-      <div class="editor-body">
-        <p id="editor-context" hidden></p>
-        <fieldset id="editor-fields">
-          <fieldset>
-            <legend>Identité</legend>
-            <div class="editor-grid">
-              <label>Prénom(s)<input name="given"></label>
-              <label>Nom de famille<input name="surname"></label>
-              <label>Suffixe<input name="suffix"></label>
-              <div class="editor-field"><label for="editor-sex">Sexe</label><select name="sex" id="editor-sex">
-                <option value="">Non renseigné</option><option value="F">Féminin</option>
-                <option value="M">Masculin</option><option value="X">Autre</option><option value="U">Inconnu</option>
-              </select></div>
-            </div>
-          </fieldset>
-          <fieldset>
-            <legend>Événements</legend>
-            <div class="editor-grid">
-              <label>Date de naissance<input name="birthDate" placeholder="JJ/MM/AAAA ou année"></label>
-              <label>Lieu de naissance<input name="birthPlace"></label>
-              <label>Date de décès<input name="deathDate" placeholder="JJ/MM/AAAA ou année"></label>
-              <label>Lieu de décès<input name="deathPlace"></label>
-            </div>
-          </fieldset>
-          <fieldset>
-            <legend>Autres informations</legend>
-            <div class="editor-grid">
-              <label>Profession<input name="job"></label>
-              <label>Résidence<input name="residence"></label>
-            </div>
-            <label class="editor-note">Note<textarea name="note" rows="3"></textarea></label>
-          </fieldset>
-        </fieldset>
-      </div>
-      <p id="editor-error" role="alert"></p>
-      <div class="dialog-footer">
-        <button id="cancel-editor" class="secondary" type="button">Annuler</button>
-        <button id="save-person" class="import" type="submit">Enregistrer</button>
-      </div>
+      </header>
+      <nav class="editor-tabs" aria-label="Sections de la fiche"></nav>
+      <div class="editor-body"></div>
+      <footer class="editor-foot">
+        <p id="editor-error" role="alert"></p>
+        <div class="editor-foot-row">
+          <p id="editor-status" role="status"></p>
+          <div class="editor-buttons">
+            <button id="cancel-editor" class="secondary" type="button">Annuler</button>
+            <button id="save-person" class="import" type="submit">Enregistrer</button>
+          </div>
+          <div class="editor-confirm" role="group" aria-label="Modifications non enregistrées" hidden>
+            <span>Abandonner les modifications ?</span>
+            <button id="keep-editing" class="secondary" type="button">Continuer</button>
+            <button id="discard-editor" class="danger" type="button">Abandonner</button>
+          </div>
+        </div>
+      </footer>
     </form>
     <ul id="editor-suggestions" role="listbox" aria-label="Suggestions de l’arbre" hidden></ul>
   </dialog>
@@ -204,7 +189,6 @@ const searchNeighbor = searchWrap.nextElementSibling;
 const fullscreenSearch = $('.fullscreen-search');
 const dialog = $('#settings-dialog');
 const editor = $('#person-editor');
-const personForm = $('#person-form');
 const treeButton = $('#tree-button');
 const treeMenu = $('#tree-menu');
 let editing = null;
@@ -1191,8 +1175,12 @@ async function openSavedTree(id, route = null) {
 let indexedProject;
 let suggestionIndex;
 let suggestionBuild;
-const editorSuggestions = attachEditorSuggestions(editor, (field, input) =>
-  searchSuggestions(suggestionIndex, field, input));
+const editorSuggestions = attachEditorSuggestions(editor, (pool, input) =>
+  searchSuggestions(suggestionIndex, pool, input).map(({ value, label }) =>
+    pool === 'date' ? { value: dateInputText(value), label }
+      : pool === 'place' ? { value: formatPlace(value, data.placesReversed), label: formatPlace(value, data.placesReversed) }
+        : { value, label }));
+const personEditor = createPersonEditor(editor, { icon, html, onSave: savePersonFromEditor });
 
 function invalidateEditorSuggestions() {
   suggestionBuild?.abort();
@@ -1221,24 +1209,49 @@ function openEditor(id = null, link = null, prefill = {}) {
   $('#file-status').textContent = '';
   editing = { id, link, newTree: demoActive && !id && !link };
   const person = data.people.get(id);
-  personForm.reset();
-  const sex = personForm.elements.sex;
-  sex.querySelector('[data-imported]')?.remove();
-  const values = readPersonFields(person?.node);
-  if (values.sex && ![...sex.options].some(option => option.value === values.sex)) {
-    const option = new Option(values.sex, values.sex);
-    option.dataset.imported = '';
-    sex.add(option);
-  }
-  for (const [field, value] of Object.entries({ ...values, ...prefill })) personForm.elements[field].value = value;
-  $('#editor-title').textContent = person ? 'Modifier la fiche' : link ? linkTitle(link) : 'Ajouter une personne';
-  const context = person?.name ?? (link ? linkContext(link) : editing.newTree ? 'Cette fiche commencera un nouvel arbre local.' : '');
-  $('#editor-context').textContent = context;
-  $('#editor-context').hidden = !context;
-  $('#editor-error').textContent = '';
-  editor.showModal();
-  personForm.elements.given.focus();
+  personEditor.show({
+    project: data, id: person ? id : null, prefill,
+    eyebrow: person ? 'Modifier la fiche' : link ? linkTitle(link) : 'Ajouter une personne',
+    context: person ? '' : link ? linkContext(link) : editing.newTree ? 'Cette fiche commencera un nouvel arbre local.' : '',
+  });
   prepareEditorSuggestions(data);
+}
+
+async function savePersonFromEditor(form, initial) {
+  if (savingPerson || !editing) return;
+  const { id, link, newTree } = editing;
+  const base = newTree ? emptyTree() : data;
+  const shared = !canEdit();
+  if (shared && (id || !link)) throw new Error('Cet arbre est partagé en lecture seule.');
+  // Check the form locally first, so mistakes show without a round trip.
+  let saved = savePersonForm(base, form, initial, link);
+  savingPerson = true;
+  try {
+    if (shared) saved = { id: await addSharedRelative(link, sharedFields(form)) };
+    else await storeProject(saved.project, newTree ? saved.project.people.get(saved.id).name : sourceName);
+  } finally {
+    savingPerson = false;
+  }
+  editing = null;
+  if (newTree || (!id && !link)) setBranchRoot(saved.id);
+  else {
+    if (!id && mode === 'branch') visible.add(saved.id);
+    rebuild();
+  }
+  if (link) openPerson(link.anchorId, true, false);
+  else openPerson(saved.id, true, !id);
+}
+
+// On a shared tree the server adds the relative from the common fields only.
+function sharedFields(form) {
+  const item = tag => form.items.find(entry => entry.tag === tag);
+  const { given, surname, suffix } = form.name;
+  return {
+    given, surname, suffix, sex: form.sex,
+    birthDate: item('BIRT')?.fields.DATE ?? '', birthPlace: item('BIRT')?.fields.PLAC ?? '',
+    deathDate: item('DEAT')?.fields.DATE ?? '', deathPlace: item('DEAT')?.fields.PLAC ?? '',
+    job: item('OCCU')?.value ?? '', residence: item('RESI')?.fields.PLAC ?? '', note: form.notes[0]?.text ?? '',
+  };
 }
 
 async function storeProject(project, name) {
@@ -1455,47 +1468,6 @@ async function detachMember(button) {
 
 $('#new-person').onclick = () => openEditor();
 $('#edit-active').onclick = () => openEditor(activePersonId());
-for (const id of ['#close-editor', '#cancel-editor']) {
-  $(id).onclick = () => { if (!savingPerson) editor.close(); };
-}
-editor.addEventListener('cancel', event => {
-  if (savingPerson) event.preventDefault();
-});
-
-personForm.addEventListener('submit', async event => {
-  event.preventDefault();
-  if (savingPerson || !editing) return;
-  const fields = Object.fromEntries(new FormData(personForm));
-  const { id, link, newTree } = editing;
-  const base = newTree ? emptyTree() : data;
-  $('#editor-error').textContent = '';
-  try {
-    const shared = !canEdit();
-    if (shared && (id || !link)) throw new Error('Cet arbre est partagé en lecture seule.');
-    // Check the form locally first, so mistakes show without a round trip.
-    let saved = savePerson(base, id, fields, link);
-    savingPerson = true;
-    $('#editor-fields').disabled = true;
-    $('#save-person').disabled = $('#cancel-editor').disabled = $('#close-editor').disabled = true;
-    if (shared) saved = { id: await addSharedRelative(link, fields) };
-    else await storeProject(saved.project, newTree ? saved.project.people.get(saved.id).name : sourceName);
-    editor.close();
-    if (newTree || (!id && !link)) setBranchRoot(saved.id);
-    else {
-      if (!id && mode === 'branch') visible.add(saved.id);
-      rebuild();
-    }
-    if (link) openPerson(link.anchorId, true, false);
-    else openPerson(saved.id, true, !id);
-  } catch (error) {
-    $('#editor-error').textContent = error.message || 'Impossible d’enregistrer cette fiche.';
-  } finally {
-    savingPerson = false;
-    $('#editor-fields').disabled = false;
-    $('#save-person').disabled = $('#cancel-editor').disabled = $('#close-editor').disabled = false;
-  }
-});
-
 const shareDialog = $('#share-dialog');
 let shares = { readers: [], grants: [] };
 

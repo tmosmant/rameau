@@ -3,6 +3,7 @@ import { formatGedcomDate } from './gedcom.js';
 export const suggestionPools = {
   given: 'given', surname: 'surname', suffix: 'suffix', job: 'job',
   birthDate: 'date', deathDate: 'date', birthPlace: 'place', deathPlace: 'place', residence: 'place',
+  date: 'date', place: 'place', person: 'person',
 };
 
 function normalize(text) {
@@ -63,6 +64,7 @@ export async function buildSuggestionIndex(project, signal) {
 
   let scanned = 0;
   let sliceStarted = performance.now();
+  for (const person of project.people.values()) add('person', person.name);
   for (const records of [project.people.values(), project.families.values()]) {
     for (const { node } of records) {
       for (const field of node.children) {
@@ -120,7 +122,7 @@ export async function buildSuggestionIndex(project, signal) {
 }
 
 export function searchSuggestions(index, field, input, limit = 6) {
-  const entries = index?.get(suggestionPools[field]);
+  const entries = index?.get(suggestionPools[field] ?? field);
   if (!entries?.length) return [];
   const query = normalize(input);
   let lower = 0;
@@ -179,7 +181,7 @@ export function attachEditorSuggestions(dialog, querySuggestions) {
   function render(field, allowEmpty = false) {
     if (input && input !== field) hide();
     if (!field.value.trim() && !allowEmpty) return hide();
-    values = querySuggestions(field.name, field.value);
+    values = querySuggestions(field.dataset.suggest, field.value);
     if (!values.length) return hide();
     input = field;
     highlighted = -1;
@@ -207,40 +209,48 @@ export function attachEditorSuggestions(dialog, querySuggestions) {
     hide();
   }
 
-  for (const field of dialog.querySelectorAll('input[name]')) {
-    if (!Object.hasOwn(suggestionPools, field.name)) continue;
+  // Fields are drawn and redrawn by the editor: listen on the dialog for any field with a pool.
+  const suggested = target => target instanceof HTMLInputElement && target.dataset.suggest ? target : null;
+  dialog.addEventListener('focusin', event => {
+    const field = suggested(event.target);
+    if (!field || field.hasAttribute('role')) return;
     field.autocomplete = 'off';
     field.setAttribute('role', 'combobox');
     field.setAttribute('aria-autocomplete', 'list');
     field.setAttribute('aria-expanded', 'false');
     field.setAttribute('aria-controls', list.id);
-    field.addEventListener('input', event => { if (!event.isComposing) render(field); });
-    field.addEventListener('compositionend', () => render(field));
-    field.addEventListener('blur', () => { if (input === field) hide(); });
-    field.addEventListener('keydown', event => {
-      if (event.isComposing) return;
-      if (event.key === 'Escape' && input === field) {
-        event.preventDefault();
-        hide();
-      } else if (event.key === 'Enter' && input === field && highlighted !== -1) {
-        event.preventDefault();
-        select(highlighted);
-      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        if (input !== field) render(field, true);
-        if (input !== field) return;
-        event.preventDefault();
-        const step = event.key === 'ArrowDown' ? 1 : -1;
-        highlighted = highlighted < 0 && step < 0 ? values.length - 1
-          : (highlighted + step + values.length) % values.length;
-        for (const [index, item] of [...list.children].entries()) {
-          item.setAttribute('aria-selected', String(index === highlighted));
-        }
-        const item = list.children[highlighted];
-        field.setAttribute('aria-activedescendant', item.id);
-        item.scrollIntoView({ block: 'nearest' });
+  });
+  dialog.addEventListener('input', event => {
+    const field = suggested(event.target);
+    if (field && !event.isComposing) render(field);
+  });
+  dialog.addEventListener('compositionend', event => { const field = suggested(event.target); if (field) render(field); });
+  dialog.addEventListener('focusout', event => { if (input && event.target === input) hide(); });
+  dialog.addEventListener('keydown', event => {
+    const field = suggested(event.target);
+    if (!field || event.isComposing) return;
+    if (event.key === 'Escape' && input === field) {
+      event.preventDefault();
+      event.stopPropagation();
+      hide();
+    } else if (event.key === 'Enter' && input === field && highlighted !== -1) {
+      event.preventDefault();
+      select(highlighted);
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (input !== field) render(field, true);
+      if (input !== field) return;
+      event.preventDefault();
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      highlighted = highlighted < 0 && step < 0 ? values.length - 1
+        : (highlighted + step + values.length) % values.length;
+      for (const [index, item] of [...list.children].entries()) {
+        item.setAttribute('aria-selected', String(index === highlighted));
       }
-    });
-  }
+      const item = list.children[highlighted];
+      field.setAttribute('aria-activedescendant', item.id);
+      item.scrollIntoView({ block: 'nearest' });
+    }
+  }, true);
   list.addEventListener('mousedown', event => event.preventDefault());
   list.addEventListener('click', event => {
     const item = event.target.closest('[data-suggestion]');
@@ -254,7 +264,7 @@ export function attachEditorSuggestions(dialog, querySuggestions) {
   return {
     refresh() {
       const field = document.activeElement;
-      if (dialog.open && dialog.contains(field) && Object.hasOwn(suggestionPools, field.name)) render(field);
+      if (dialog.open && dialog.contains(field) && field.dataset?.suggest && field.value.trim()) render(field);
     },
   };
 }

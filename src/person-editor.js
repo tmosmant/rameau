@@ -1,5 +1,5 @@
 import { buildProject } from './gedcom.js';
-import { linkPeople } from './kinship.js';
+import { newItem, newNote, readPersonForm, savePersonForm } from './person-form.js';
 
 const first = (node, tag) => node?.children.find(child => child.tag === tag);
 const nodeValue = (node, tag) => first(node, tag)?.value || '';
@@ -37,41 +37,6 @@ function updateValue(parent, existing, tag, value) {
   else parent.children.splice(parent.children.indexOf(existing), 1);
 }
 
-function updateEvent(person, eventTag, changes) {
-  if (!changes.length) return;
-  let event = first(person, eventTag);
-  if (!event) {
-    event = node(eventTag);
-    person.children.push(event);
-  }
-  for (const [tag, value] of changes) updateValue(event, first(event, tag), tag, value);
-  if (!event.value && !event.children.length) person.children.splice(person.children.indexOf(event), 1);
-}
-
-function appendRecord(roots, record) {
-  const end = roots.findIndex(item => item.tag === 'TRLR');
-  roots.splice(end < 0 ? roots.length : end, 0, record);
-}
-
-function nextId(records, type) {
-  let index = 1;
-  while (records.has(`@${type}${index}@`)) index++;
-  return `@${type}${index}@`;
-}
-
-const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-function normalizeDate(value) {
-  const iso = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  const french = value.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (!iso && !french) return value;
-  const [year, month, day] = iso ? iso.slice(1) : french.slice(1).reverse();
-  const date = new Date(`${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}T00:00:00Z`);
-  if (date.getUTCDate() !== Number(day) || date.getUTCMonth() + 1 !== Number(month)) {
-    throw new Error(`La date « ${value} » est invalide.`);
-  }
-  return `${Number(day)} ${months[Number(month) - 1]} ${year}`;
-}
-
 export function emptyTree() {
   return buildProject([
     node('HEAD', '', [node('GEDC', '', [node('VERS', '7.0')]), node('SOUR', 'Rameau')]),
@@ -79,58 +44,40 @@ export function emptyTree() {
   ]);
 }
 
+/** Saves the few common fields of a person (used by scripts and tests; the editor saves a full form). */
 export function savePerson(project, id, fields, relationship) {
-  const existing = id ? project.people.get(id)?.node : undefined;
-  if (id && !existing) throw new Error('Cette fiche n’existe plus.');
-  const before = readPersonFields(existing);
-  const values = Object.fromEntries(Object.keys(before).map(key => {
-    const input = String(fields[key] ?? before[key]);
-    return [key, input === before[key] ? input : input.trim()];
-  }));
-  const changed = key => values[key] !== before[key];
-  if (!values.given && !values.surname) throw new Error('Saisis au moins un prénom ou un nom.');
-  if (['given', 'surname', 'suffix'].some(key => changed(key) && /[/\r\n]/.test(values[key]))) {
-    throw new Error('Le prénom, le nom et le suffixe doivent tenir sur une ligne et ne pas contenir de barre oblique.');
-  }
-
-  const roots = structuredClone(project.roots);
-  const records = new Map(roots.filter(item => item.id).map(item => [item.id, item]));
-  const person = existing ? records.get(id) : node('INDI', '', [], nextId(records, 'I'));
-  if (!existing) appendRecord(roots, person);
-  if (!existing || ['given', 'surname', 'suffix'].some(changed)) {
-    let name = first(person, 'NAME');
-    if (!name) {
-      name = node('NAME');
-      person.children.unshift(name);
-    }
-    const parts = [values.given, values.surname ? `/${values.surname}/` : values.suffix ? '//' : '', values.suffix];
-    name.value = parts.filter(Boolean).join(' ');
-    for (const [key, tag] of [['given', 'GIVN'], ['surname', 'SURN']]) {
-      const explicit = first(name, tag);
-      if (explicit && changed(key)) updateValue(name, explicit, tag, values[key]);
-    }
-  }
-  for (const [key, tag] of [['sex', 'SEX'], ['job', 'OCCU']]) {
-    if (changed(key)) updateValue(person, first(person, tag), tag, values[key]);
-  }
+  const { form, initial } = readPersonForm(project, id);
+  const set = (key, value) => value !== undefined && (form.name[key] = String(value));
+  for (const key of ['given', 'surname', 'suffix']) set(key, fields[key]);
+  if (fields.sex !== undefined) form.sex = fields.sex;
+  const card = (tag, create) => {
+    let item = form.items.find(entry => entry.tag === tag);
+    if (!item && create) form.items.push(item = newItem(tag));
+    return item;
+  };
   for (const [prefix, tag] of [['birth', 'BIRT'], ['death', 'DEAT']]) {
-    const changes = [];
-    if (changed(prefix + 'Date')) changes.push(['DATE', normalizeDate(values[prefix + 'Date'])]);
-    if (changed(prefix + 'Place')) changes.push(['PLAC', values[prefix + 'Place']]);
-    updateEvent(person, tag, changes);
+    const date = fields[prefix + 'Date'];
+    const place = fields[prefix + 'Place'];
+    const item = card(tag, Boolean(date || place));
+    if (!item) continue;
+    if (date !== undefined) item.fields.DATE = String(date);
+    if (place !== undefined) item.fields.PLAC = String(place);
+    if (item.index !== null && !item.fields.DATE.trim() && !item.fields.PLAC.trim() && item.extras.length === 0 &&
+      Object.values(item.fields).every(value => !value)) form.items.splice(form.items.indexOf(item), 1);
   }
-  if (changed('residence')) {
-    const residence = first(person, 'RESI');
-    if (residence?.value && !first(residence, 'PLAC')) updateValue(person, residence, 'RESI', values.residence);
-    else updateEvent(person, 'RESI', [['PLAC', values.residence]]);
+  if (fields.job !== undefined) {
+    const item = card('OCCU', Boolean(fields.job));
+    if (item) item.value = String(fields.job);
   }
-  if (changed('note')) {
-    if (reference.test(values.note)) throw new Error('Ajoute du texte à la note pour la distinguer d’une référence GEDCOM.');
-    updateValue(person, editableNote(person), 'NOTE', values.note);
+  if (fields.residence !== undefined) {
+    const item = card('RESI', Boolean(fields.residence));
+    if (item) item.fields.PLAC = String(fields.residence);
   }
-  const saved = buildProject(roots);
-  if (existing || !relationship) return { project: saved, id: person.id };
-  return { project: linkPeople(saved, { ...relationship, personId: person.id }), id: person.id };
+  if (fields.note !== undefined) {
+    if (form.notes.length) form.notes[0].text = String(fields.note);
+    else if (fields.note) form.notes.push({ ...newNote(), text: String(fields.note) });
+  }
+  return savePersonForm(project, form, initial, relationship);
 }
 
 export function exportGedcom(project) {
