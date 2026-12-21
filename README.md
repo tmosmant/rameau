@@ -81,7 +81,7 @@ Un export GEDCOM en UTF-8 est recommandé. Si ton fichier utilise ANSEL, réexpo
 Le GEDCOM ne contient que des références (`OBJE` / `FILE medias/<identifiant>.jpg`). Les photos sont réduites à 2600 pixels et leurs données de localisation retirées avant l’enregistrement.
 
 - **Arbre local** : les fichiers restent dans le navigateur (IndexedDB, base `rameau-media`).
-- **Arbre en ligne** : ils sont envoyés dans Cloudflare R2, avec les mêmes droits que l’arbre. Limites : 10 Mo par fichier, 1 Go par compte et 9 Go au total, pour rester dans l’offre gratuite de R2 (10 Go).
+- **Arbre en ligne** : ils sont envoyés dans Cloudflare R2, avec les mêmes droits que l’arbre. Limites : 10 Mo par fichier, 1 Go par compte et 9 Go au total, pour rester dans l’offre gratuite de R2 (10 Go). Un fichier est compté avant son envoi et jusqu’à son effacement réel.
 
 L’export `.zip` suit la structure GEDZIP (`gedcom.ged` et ses fichiers) et peut être réimporté.
 
@@ -127,6 +127,7 @@ Rameau est hébergé sur [Cloudflare Workers](https://developers.cloudflare.com/
 - **Production** : après chaque push sur `main`, Cloudflare Workers Builds lance `npm test && npm run build` puis `npx wrangler deploy`, qui publie le dossier `dist`. Si un test échoue, rien n’est déployé.
 - **Aperçus de PR** : chaque pull request reçoit une URL d’aperçu (`npm run build` puis `npx wrangler preview`), indiquée par Cloudflare dans la PR. Les tests ne tournent pas sur les aperçus. Attention : les aperçus utilisent la même base D1 que la production.
 - **Base D1** : la base `rameau` est liée au Worker sous le nom `DB`. Une nouvelle migration (`migrations/*.sql`) s’applique avec `npx wrangler d1 migrations apply DB --remote`, avant de fusionner le code qui en dépend.
+- **Limites des arbres en ligne** : 20 arbres et 15 Mo compressés par compte, 10 Mo d’historique (les modifications les plus anciennes sont oubliées), et plus de nouvel arbre quand la base dépasse 400 Mo sur les 500 Mo gratuits.
 - **Photos** : le bucket R2 `rameau-medias` est lié au Worker sous le nom `MEDIA`. Sans cette liaison, l’ajout de photos est masqué pour les arbres en ligne et le reste fonctionne.
 - **Lecture des actes** : le Worker utilise Workers AI par la liaison `AI` ([`worker/acts.js`](worker/acts.js)). Un acte d’une page consomme environ 600 neurones, soit une quinzaine d’actes par jour dans les 10 000 neurones gratuits, partagés par tous les comptes. Sur l’offre Workers gratuite, la lecture s’arrête jusqu’au lendemain une fois ce quota atteint, sans frais. Le Worker limite aussi chaque compte à 40 appels par jour (deux par acte). La migration `0005` est nécessaire.
 - **Connexion** : l’application Cloudflare Access « Rameau » protège `rameau.mosmant.fr/api` (code à usage unique par email, ouvert à toute adresse ; offre Zero Trust gratuite jusqu’à 50 utilisateurs). Le Worker vérifie le jeton d’Access (`ACCESS_TEAM_DOMAIN` et `ACCESS_AUD` dans `wrangler.jsonc`). Le reste du site reste public, donc l’appli marche sans compte. Les aperçus de PR ne sont pas derrière Access : on n’y est jamais connecté.
