@@ -79,6 +79,20 @@ h1 { margin: 0; font: 600 clamp(30px, 3.6vw, 48px)/1.08 var(--serif); letter-spa
   background-size: 19px 19px; touch-action: none;
 }
 .viewport.dragging { cursor: grabbing; user-select: none; }
+.viewport.tree-fullscreen { min-height: 0; border: 0; border-radius: 0; }
+.viewport.tree-fullscreen-fallback { position: fixed; inset: 0; height: 100dvh; z-index: 20; }
+.tree-scroll-lock { overflow: hidden; overscroll-behavior: none; }
+.fullscreen-search {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 4;
+  pointer-events: none;
+}
+.fullscreen-search .search-wrap { max-width: 430px; margin-inline: auto; pointer-events: auto; cursor: auto; }
+.fullscreen-search .search { background: var(--surface); }
+.fullscreen-search #results { max-height: min(60dvh, 360px); overscroll-behavior: contain; touch-action: pan-y; }
 .viewport canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .cards { position: absolute; transform-origin: 0 0; }
 .person-card { position: absolute; width: var(--card-width); border: 1px solid #dedfd3; border-radius: 10px; background: #fffefb; box-shadow: 0 3px 7px #3a3b2b0d; cursor: auto; }
@@ -170,7 +184,11 @@ h1 { margin: 0; font: 600 clamp(30px, 3.6vw, 48px)/1.08 var(--serif); letter-spa
 .zoom button:hover { background: #e9eee4; }
 .zoom button:focus-visible { outline-offset: -3px; }
 .zoom button svg { width: 15px; }
-.zoom output { font-size: 11px; width: 51px; text-align: center; font-variant-numeric: tabular-nums; }
+.zoom #percentage { font-size: 11px; width: 51px; font-variant-numeric: tabular-nums; }
+.zoom #fullscreen { border-left: 1px solid #e4e2d7; }
+.zoom #fullscreen svg { width: 17px; }
+.tree-fullscreen .zoom { right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); }
+.tree-fullscreen .legend { left: max(14px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom)); }
 footer { display: flex; gap: 7px; align-items: center; min-height: 46px; color: var(--muted); font-size: 11px; }
 footer svg { height: 13px; width: 13px; }
 .touch-hint { display: none; }
@@ -250,6 +268,8 @@ dialog p { color: var(--muted); font-size: 13px; line-height: 1.4; margin: 6px 0
 @media (max-width: 410px) {
   .expanded .card-text strong { font-size: 20px; }
   .legend { flex-direction: column; align-items: flex-start; gap: 4px; padding: 6px 8px; }
+  .zoom button { height: 42px; }
+  .zoom #percentage { width: 42px; }
 }
 
 #local-trees, .editor-grid input, .editor-grid select, .editor-note textarea {

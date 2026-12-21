@@ -15,7 +15,7 @@ export function bindTouchNavigation(viewport, { pan, zoom }) {
   viewport.addEventListener('pointerdown', event => {
     if (!pointers.size) dragged = false;
     if (event.pointerType !== 'touch' ||
-        event.target.closest('.profile-content, .profile-actions, .zoom, .legend')) return;
+        event.target.closest('.profile-content, .profile-actions, .zoom, .legend, .search-wrap')) return;
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (pointers.size === 2) beginDrag();
   });

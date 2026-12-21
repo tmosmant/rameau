@@ -8,7 +8,7 @@ import { listLocalTrees, loadLocalTree, saveLocalTree } from './local-trees.js';
 import { bindTouchNavigation } from './touch-navigation.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
-const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,search,settings-2,network,file-text,upload,rotate-ccw,scan,download,pencil,user-plus,minus,plus,mouse-pointer-2,x,chevron-down,chevron-right}.svg', { eager: true, query: '?raw', import: 'default' });
+const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,search,settings-2,network,file-text,upload,rotate-ccw,scan,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right}.svg', { eager: true, query: '?raw', import: 'default' });
 const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '';
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -69,11 +69,13 @@ document.querySelector('#app').innerHTML = `
       <div class="viewport" id="viewport" aria-label="Arbre généalogique interactif">
         <canvas aria-hidden="true"></canvas>
         <div class="cards"></div>
+        <div class="fullscreen-search" hidden></div>
         <div class="legend"><span><i></i> Filiation</span><span><i></i> Couple / coparents</span></div>
-        <div class="zoom" aria-label="Contrôles du zoom">
-          <button id="out" title="Dézoomer" aria-label="Dézoomer">${icon('minus')}</button>
-          <output id="percentage"></output>
-          <button id="in" title="Zoomer" aria-label="Zoomer">${icon('plus')}</button>
+        <div class="zoom" role="group" aria-label="Contrôles de l’arbre">
+          <button type="button" id="out" title="Dézoomer" aria-label="Dézoomer">${icon('minus')}</button>
+          <button type="button" id="percentage" title="Recentrer l’arbre"></button>
+          <button type="button" id="in" title="Zoomer" aria-label="Zoomer">${icon('plus')}</button>
+          <button type="button" id="fullscreen" title="Plein écran" aria-label="Plein écran">${icon('maximize')}</button>
         </div>
       </div>
       <footer>${icon('mouse-pointer-2')} <span class="touchpad-hint">Pavé tactile · Deux doigts pour déplacer l’arbre, pincez pour zoomer.</span><span class="touch-hint">Glissez pour déplacer l’arbre. Pincez à deux doigts pour zoomer.</span></footer>
@@ -151,6 +153,10 @@ const canvas = $('canvas');
 const cards = $('.cards');
 const search = $('#search');
 const results = $('#results');
+const searchWrap = search.closest('.search-wrap');
+const searchHome = searchWrap.parentElement;
+const searchNeighbor = searchWrap.nextElementSibling;
+const fullscreenSearch = $('.fullscreen-search');
 const dialog = $('#settings-dialog');
 const editor = $('#person-editor');
 const personForm = $('#person-form');
@@ -451,6 +457,26 @@ const profileWidth = 398;
 const profileInset = 14;
 const profileBottomSpace = 62;
 
+function profileTopInset() {
+  return fullscreenSearch.hidden ? profileInset : fullscreenSearch.offsetTop + fullscreenSearch.offsetHeight + 10;
+}
+
+function keepProfileInView() {
+  const card = mountedCards.get(selected);
+  if (!card) return;
+  const bounds = viewport.getBoundingClientRect();
+  const sheet = card.getBoundingClientRect();
+  const left = sheet.left - bounds.left - viewport.clientLeft;
+  const top = sheet.top - bounds.top - viewport.clientTop;
+  const dx = Math.max(profileInset - left, Math.min(0, viewport.clientWidth - profileInset - left - sheet.width));
+  const dy = Math.max(profileTopInset() - top, Math.min(0, viewport.clientHeight - profileBottomSpace - top - sheet.height));
+  if (dx || dy) {
+    view.x += dx;
+    view.y += dy;
+    draw();
+  }
+}
+
 function openPerson(id, expanded, center, remember = true) {
   const previous = new Set([selected, focused, id]);
   selected = expanded ? id : null;
@@ -466,17 +492,8 @@ function openPerson(id, expanded, center, remember = true) {
     view.y = viewport.clientHeight * (expanded ? 0.16 : 0.48) - position.y;
   }
   draw();
-  const card = mountedCards.get(id);
-  if (expanded && card) {
-    const bounds = viewport.getBoundingClientRect();
-    const sheet = card.getBoundingClientRect();
-    const left = sheet.left - bounds.left - viewport.clientLeft;
-    const top = sheet.top - bounds.top - viewport.clientTop;
-    view.x += Math.max(profileInset - left, Math.min(0, viewport.clientWidth - profileInset - left - sheet.width));
-    view.y += Math.max(profileInset - top, Math.min(0, viewport.clientHeight - profileBottomSpace - top - sheet.height));
-    draw();
-  }
-  card?.querySelector('.card-toggle')?.focus({ preventScroll: true });
+  if (expanded) keepProfileInView();
+  mountedCards.get(id)?.querySelector('.card-toggle')?.focus({ preventScroll: true });
   if (remember) writePersonRoute(id, expanded, expanded);
 }
 
@@ -484,12 +501,14 @@ function draw() {
   cards.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
   if (selected) {
     cards.style.setProperty('--profile-width', `${Math.min(profileWidth, (viewport.clientWidth - 2 * profileInset) / view.zoom)}px`);
-    cards.style.setProperty('--profile-height', `${Math.min(520, (viewport.clientHeight - profileBottomSpace - profileInset) / view.zoom)}px`);
+    cards.style.setProperty('--profile-height', `${Math.min(520, (viewport.clientHeight - profileBottomSpace - profileTopInset()) / view.zoom)}px`);
   }
   const familyIds = new Set([...(data.people.get(selected)?.families || [])].map(family => family.id));
   paintTree(canvas, layout, view, familyIds, cardHeight);
   renderVisibleCards();
-  $('#percentage').textContent = `${Math.round(view.zoom * 100)} %`;
+  const percentage = `${Math.round(view.zoom * 100)} %`;
+  $('#percentage').textContent = percentage;
+  $('#percentage').setAttribute('aria-label', `Recentrer l’arbre. Zoom actuel ${percentage}.`);
 }
 
 let pendingFrame = null;
@@ -525,6 +544,57 @@ function zoom(multiplier, x = viewport.clientWidth / 2, y = viewport.clientHeigh
 }
 
 $('#fit').onclick = fit;
+$('#percentage').onclick = fit;
+
+const fullscreenButton = $('#fullscreen');
+const outsideTree = document.querySelectorAll('.topbar, .tree-header, main > footer');
+let fullscreenFallback = false;
+let switchingFullscreen = false;
+
+function isTreeFullscreen() {
+  return fullscreenFallback || document.fullscreenElement === viewport;
+}
+
+function updateFullscreen() {
+  const active = isTreeFullscreen();
+  viewport.classList.toggle('tree-fullscreen', active);
+  viewport.classList.toggle('tree-fullscreen-fallback', fullscreenFallback);
+  document.documentElement.classList.toggle('tree-scroll-lock', fullscreenFallback);
+  if (active && searchWrap.parentElement !== fullscreenSearch) fullscreenSearch.append(searchWrap);
+  if (!active && searchWrap.parentElement !== searchHome) searchHome.insertBefore(searchWrap, searchNeighbor);
+  fullscreenSearch.hidden = !active;
+  for (const element of outsideTree) element.inert = active;
+  const label = active ? 'Quitter le plein écran' : 'Plein écran';
+  fullscreenButton.setAttribute('aria-label', label);
+  fullscreenButton.title = label;
+  fullscreenButton.innerHTML = icon(active ? 'minimize' : 'maximize');
+}
+
+fullscreenButton.addEventListener('click', async () => {
+  if (switchingFullscreen) return;
+  switchingFullscreen = true;
+  try {
+    if (fullscreenFallback) {
+      fullscreenFallback = false;
+    } else if (document.fullscreenElement === viewport) {
+      await document.exitFullscreen();
+    } else if (document.fullscreenEnabled && viewport.requestFullscreen) {
+      try {
+        await viewport.requestFullscreen();
+      } catch {
+        fullscreenFallback = true;
+      }
+    } else {
+      fullscreenFallback = true;
+    }
+  } finally {
+    switchingFullscreen = false;
+    updateFullscreen();
+    fullscreenButton.focus({ preventScroll: true });
+  }
+});
+document.addEventListener('fullscreenchange', updateFullscreen);
+
 $('#branch-view').onclick = () => {
   if (mode === 'branch') return;
   if (focused && focused !== rootId) setBranchRoot(focused);
@@ -552,7 +622,7 @@ const touch = bindTouchNavigation(viewport, {
 
 let pinchScale = null;
 viewport.addEventListener('wheel', event => {
-  if (!event.ctrlKey && event.target.closest('.profile-content')) return;
+  if (event.target.closest('.search-wrap') || (!event.ctrlKey && event.target.closest('.profile-content'))) return;
   event.preventDefault();
   const mode = event.deltaMode;
   const dx = event.deltaX * (mode === 1 ? 16 : mode === 2 ? viewport.clientWidth : 1);
@@ -583,7 +653,7 @@ viewport.addEventListener('gestureend', event => {
 
 let drag;
 viewport.addEventListener('pointerdown', event => {
-  if (event.pointerType === 'touch' || event.button !== 0 || event.target.closest('button, .person-card, .zoom, .legend')) return;
+  if (event.pointerType === 'touch' || event.button !== 0 || event.target.closest('button, .person-card, .zoom, .legend, .search-wrap')) return;
   drag = { x: event.clientX - view.x, y: event.clientY - view.y, id: event.pointerId };
   viewport.setPointerCapture(event.pointerId);
   viewport.classList.add('dragging');
@@ -637,13 +707,25 @@ search.addEventListener('input', () => {
     `<button data-result="${html(person.id)}"><strong>${html(person.name)}</strong><small>${html(fields.dates[1](person))}</small></button>`).join('') :
     '<p>Aucune personne trouvée.</p>';
 });
+function selectSearchResult(id) {
+  search.value = data.people.get(id).name;
+  results.hidden = true;
+  search.blur();
+  findPerson(id);
+}
+
 search.addEventListener('keydown', event => {
-  if (event.key === 'Enter' && !results.hidden && searchMatches?.length) {
-    results.hidden = true;
-    findPerson(searchMatches[0].id);
+  if (event.isComposing || results.hidden) return;
+  if (event.key === 'Enter' && searchMatches?.length) {
+    event.preventDefault();
+    selectSearchResult(searchMatches[0].id);
   }
-  if (event.key === 'Escape') results.hidden = true;
-  if (event.key === 'ArrowDown' && !results.hidden) {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    results.hidden = true;
+  }
+  if (event.key === 'ArrowDown') {
     event.preventDefault();
     results.querySelector('button')?.focus();
   }
@@ -651,14 +733,27 @@ search.addEventListener('keydown', event => {
 results.addEventListener('click', event => {
   const result = event.target.closest('[data-result]');
   if (!result) return;
-  search.value = data.people.get(result.dataset.result).name;
+  selectSearchResult(result.dataset.result);
+});
+results.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  event.preventDefault();
+  event.stopPropagation();
   results.hidden = true;
-  findPerson(result.dataset.result);
+  search.focus({ preventScroll: true });
 });
 document.addEventListener('click', event => {
-  if (!event.target.closest('.search-wrap')) results.hidden = true;
+  const path = event.composedPath();
+  if (!path.includes(searchWrap) && !path.includes(fullscreenButton)) results.hidden = true;
 });
 document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && fullscreenFallback && !dialog.open && !editor.open) {
+    event.preventDefault();
+    fullscreenFallback = false;
+    updateFullscreen();
+    fullscreenButton.focus({ preventScroll: true });
+    return;
+  }
   if (event.key === '/' && !dialog.open && !editor.open && !event.target.matches('input, textarea, [contenteditable]')) {
     event.preventDefault();
     search.focus();
@@ -924,4 +1019,5 @@ new ResizeObserver(() => {
   canvas.width = Math.round(clientWidth * ratio);
   canvas.height = Math.round(clientHeight * ratio);
   draw();
+  if (isTreeFullscreen()) keepProfileInView();
 }).observe(viewport);
