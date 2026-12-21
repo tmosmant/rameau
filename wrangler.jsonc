@@ -13,6 +13,13 @@
     // Only the API goes through the Worker: pages and files stay static.
     "run_worker_first": ["/api/*"]
   },
+  // Photos and documents of online trees. The Worker stops accepting files before the free 10 GB are used.
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "rameau-medias"
+    }
+  ],
   "d1_databases": [
     {
       "binding": "DB",
