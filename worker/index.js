@@ -7,6 +7,7 @@ import { changeActions, diffRecords, historyLimit } from '../src/history.js';
 import { planLink } from '../src/kinship.js';
 import { fileExtension, maxFileBytes, mediaNamePattern, mediaTypes } from '../src/media.js';
 import { accessEmail } from './access.js';
+import { explainFailure, extract, extractionInput, readingInput, transcribe } from './acts.js';
 
 // D1 refuse une valeur de plus de 2 Mo : on garde de la marge.
 const maxStoredBytes = 1_900_000;
@@ -24,6 +25,8 @@ const maxAccountTreeBytes = 15_000_000;
 const maxAccountHistoryBytes = 10_000_000;
 const maxDatabaseBytes = 400_000_000;
 const maxGrantsPerTree = 500;
+// Chaque acte demande deux appels à l'IA (lecture, puis extraction) : de quoi lire une vingtaine d'actes par jour.
+const maxActCalls = 40;
 const relativeRoles = new Set(['parent', 'child']);
 const personFields = ['given', 'surname', 'suffix', 'sex', 'birthDate', 'birthPlace', 'deathDate', 'deathPlace', 'job', 'residence', 'note'];
 
@@ -482,6 +485,44 @@ async function addRelative(request, env, user, id) {
   throw new HttpError(409, 'L’arbre est en cours de modification. Réessaie dans un instant.');
 }
 
+// --- Lecture d'actes -----------------------------------------------------------
+
+async function countActCall(env, user) {
+  const day = new Date().toISOString().slice(0, 10);
+  const [, row] = await env.DB.batch([
+    env.DB.prepare('DELETE FROM act_reads WHERE user_id = ? AND day <> ?').bind(user.id, day),
+    env.DB.prepare(`INSERT INTO act_reads (user_id, day, count) VALUES (?1, ?2, 1)
+      ON CONFLICT (user_id, day) DO UPDATE SET count = count + 1 WHERE count < ?3`).bind(user.id, day, maxActCalls),
+  ]);
+  if (!row.meta.changes) throw new HttpError(429, 'Tu as lu beaucoup d’actes aujourd’hui. Reviens demain pour les suivants.');
+}
+
+async function askModel(action) {
+  try {
+    return await action();
+  } catch (error) {
+    console.error('Lecture d’acte impossible', error);
+    const { status, message } = explainFailure(error);
+    throw new HttpError(status, message);
+  }
+}
+
+async function readAct(request, env, user, step) {
+  if (!env.AI) throw new HttpError(503, 'La lecture d’actes n’est pas disponible.');
+  const body = await readJson(request);
+  if (step === 'text') {
+    const input = readingInput(body);
+    if (!input) throw new HttpError(400, 'Document illisible : dépose une à trois pages en photo ou en PDF.');
+    await countActCall(env, user);
+    // Le texte est transmis au fil de la lecture.
+    return new Response(await askModel(() => transcribe(env.AI, input)), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8' } });
+  }
+  const transcription = extractionInput(body);
+  if (!transcription) throw new HttpError(400, 'Le texte de l’acte est vide ou trop long.');
+  await countActCall(env, user);
+  return json(await askModel(() => extract(env.AI, transcription)));
+}
+
 export async function gzip(text) {
   const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
   return new Uint8Array(await new Response(stream).arrayBuffer());
@@ -511,7 +552,7 @@ async function route(request, env) {
   }
   if (pathname === '/api/me' && method === 'GET') {
     const user = await currentUser(request, env);
-    return json({ user: user ? { email: user.email, files: Boolean(env.MEDIA) } : null });
+    return json({ user: user ? { email: user.email, files: Boolean(env.MEDIA), acts: Boolean(env.AI) } : null });
   }
 
   const user = await requireUser(request, env);
@@ -519,6 +560,8 @@ async function route(request, env) {
     if (method === 'GET') return listTrees(env, user);
     if (method === 'POST') return createTree(request, env, user);
   }
+  if (method === 'POST' && pathname === '/api/acts/text') return readAct(request, env, user, 'text');
+  if (method === 'POST' && pathname === '/api/acts/facts') return readAct(request, env, user, 'facts');
   const match = pathname.match(/^\/api\/trees\/([0-9a-f-]{36})(\/[a-z]+)?(?:\/([^/]+))?$/);
   if (match) {
     const [, id, section = '', extra] = match;

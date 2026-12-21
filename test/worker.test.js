@@ -70,7 +70,7 @@ function setup(bindings = {}) {
 test('the account comes from a valid Cloudflare Access token', async () => {
   const { call, login } = setup();
   const token = await login('Alice@Example.org');
-  assert.deepEqual(await (await call('/api/me', { cookie: token })).json(), { user: { email: 'alice@example.org', files: false } });
+  assert.deepEqual(await (await call('/api/me', { cookie: token })).json(), { user: { email: 'alice@example.org', files: false, acts: false } });
   assert.deepEqual(await (await call('/api/me')).json(), { user: null });
   assert.equal((await call('/api/trees')).status, 401);
 
@@ -380,4 +380,62 @@ test('an account has a limited share of the database', async () => {
   env.DB.prepare = sql => sql === 'SELECT 1' ? { run: async () => ({ meta: { size_after: 400_000_001 } }) } : prepare(sql);
   assert.equal((await create(other)).status, 507);
   assert.equal((await save(trees[0], 3, small)).status, 200);
+});
+
+const page = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+
+test('acts are read by the model for signed-in accounts, within a daily limit', async () => {
+  const asked = [];
+  const facts = { type: 'autre', date: '', lieu: '', personnes: [], mariages: [] };
+  const AI = {
+    run: async (model, request) => {
+      asked.push(request);
+      return request.stream ? new Blob(['data: {"choices":[{"delta":{"content":"Le douze"}}]}\n\ndata: [DONE]\n\n']).stream()
+        : { choices: [{ message: { content: JSON.stringify(facts) } }] };
+    },
+  };
+  const { call, login, env } = setup({ AI });
+  const cookie = await login('lecteur@example.org');
+  assert.equal((await (await call('/api/me', { cookie })).json()).user.acts, true);
+  assert.equal((await call('/api/acts/text', { method: 'POST', body: { images: [page] } })).status, 401);
+
+  const read = await call('/api/acts/text', { method: 'POST', cookie, body: { images: [page], names: ['Martin'], hint: 'Vouvray' } });
+  assert.equal(read.status, 200);
+  assert.match(read.headers.get('Content-Type'), /event-stream/);
+  assert.match(await read.text(), /Le douze/);
+  assert.equal(asked[0].messages[1].content[0].image_url.url, page);
+  assert.match(asked[0].messages[1].content[1].text, /Martin[^]*Vouvray/);
+  assert.deepEqual(await (await call('/api/acts/facts', { method: 'POST', cookie, body: { text: 'Le douze mars' } })).json(), facts);
+
+  for (const body of [{}, { images: [] }, { images: ['https://example.org/a.jpg'] }, { images: ['data:image/svg+xml;base64,AAAA'] }, { images: [page, page, page, page] }]) {
+    assert.equal((await call('/api/acts/text', { method: 'POST', cookie, body })).status, 400);
+  }
+  assert.equal((await call('/api/acts/facts', { method: 'POST', cookie, body: { text: 'x'.repeat(13_000) } })).status, 400);
+
+  env.DB.raw.exec('UPDATE act_reads SET count = 40');
+  assert.equal((await call('/api/acts/facts', { method: 'POST', cookie, body: { text: 'Le douze mars' } })).status, 429);
+  env.DB.raw.exec("UPDATE act_reads SET day = '2020-01-01'");
+  assert.equal((await call('/api/acts/facts', { method: 'POST', cookie, body: { text: 'Le douze mars' } })).status, 200);
+  assert.equal(env.DB.raw.prepare('SELECT count(*) AS total FROM act_reads').get().total, 1);
+});
+
+test('when the model does not answer, the reason is given in plain words', async () => {
+  let reason = '';
+  const { call, login, env } = setup({ AI: { run: async () => { throw new Error(reason); } } });
+  const cookie = await login('lecteur@example.org');
+  const facts = () => call('/api/acts/facts', { method: 'POST', cookie, body: { text: 'Le douze mars' } });
+  const log = console.error;
+  console.error = () => {};
+  try {
+    reason = '3036: You have used up your daily free allocation of 10,000 neurons.';
+    assert.match((await (await facts()).json()).error, /demain/);
+    reason = '3040: Capacity temporarily exceeded, please try again.';
+    assert.equal((await facts()).status, 503);
+    reason = 'boom';
+    assert.equal((await facts()).status, 502);
+  } finally {
+    console.error = log;
+  }
+  env.AI = undefined;
+  assert.equal((await facts()).status, 503);
 });

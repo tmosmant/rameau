@@ -35,6 +35,7 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 - **Partage** : le propriétaire d’un arbre en ligne le partage en **lecture seule** avec des adresses email, et peut ouvrir **une fiche à l’écriture** pour une personne : elle pourra y ajouter des parents et des enfants, sans rien modifier d’autre.
 
 - **Photos et documents** : chaque fiche a sa galerie (photos, actes scannés, PDF). La première photo sert de portrait, dans la fiche et dans l’arbre. L’export `.zip` contient le GEDCOM et les fichiers.
+- **Lecture d’un acte** (connecté) : on dépose un acte n’importe où sur la page, en photo ou en PDF (3 pages au plus). Une IA le lit, Rameau retrouve les personnes déjà dans l’arbre et propose les fiches à créer, les informations manquantes et les liens. Rien n’est enregistré avant validation : chaque valeur se corrige ou se décoche, et l’ajout s’annule en une fois dans l’historique. Un acte tapé se lit bien ; sur une écriture ancienne, des noms et des dates peuvent être faux.
 - **Application installable** : Rameau s’installe sur ordinateur et téléphone (Réglages) et s’ouvre sans internet.
 
 ## Utiliser Rameau
@@ -63,6 +64,10 @@ Le GEDCOM ne contient que des références (`OBJE` / `FILE medias/<identifiant>.
 - **Arbre en ligne** : ils sont envoyés dans Cloudflare R2, avec les mêmes droits que l’arbre. Limites : 10 Mo par fichier, 1 Go par compte et 9 Go au total, pour rester dans l’offre gratuite de R2 (10 Go). Un fichier est compté avant son envoi et jusqu’à son effacement réel.
 
 L’export `.zip` suit la structure GEDZIP (`gedcom.ged` et ses fichiers) et peut être réimporté.
+
+### Lecture des actes
+
+L’image de l’acte et les noms de famille de l’arbre, qui aident à la lecture, sont envoyés à [Workers AI](https://developers.cloudflare.com/workers-ai/) (Cloudflare). Le Worker ne garde ni l’image ni le texte, seulement le nombre de lectures du jour par compte. Le document n’est enregistré que s’il est joint à une fiche.
 
 ### Hors ligne
 
@@ -104,6 +109,7 @@ Rameau est hébergé sur [Cloudflare Workers](https://developers.cloudflare.com/
 - **Base D1** : la base `rameau` est liée au Worker sous le nom `DB`. Une nouvelle migration (`migrations/*.sql`) s’applique avec `npx wrangler d1 migrations apply DB --remote`, avant de fusionner le code qui en dépend.
 - **Limites des arbres en ligne** : 20 arbres et 15 Mo compressés par compte, 10 Mo d’historique (les modifications les plus anciennes sont oubliées), et plus de nouvel arbre quand la base dépasse 400 Mo sur les 500 Mo gratuits.
 - **Photos** : le bucket R2 `rameau-medias` est lié au Worker sous le nom `MEDIA`. Sans cette liaison, l’ajout de photos est masqué pour les arbres en ligne et le reste fonctionne.
+- **Lecture des actes** : le Worker utilise Workers AI par la liaison `AI` ([`worker/acts.js`](worker/acts.js)). Un acte d’une page consomme environ 600 neurones, soit une quinzaine d’actes par jour dans les 10 000 neurones gratuits, partagés par tous les comptes. Sur l’offre Workers gratuite, la lecture s’arrête jusqu’au lendemain une fois ce quota atteint, sans frais. Le Worker limite aussi chaque compte à 40 appels par jour (deux par acte). La migration `0005` est nécessaire.
 - **Connexion** : l’application Cloudflare Access « Rameau » protège `rameau.mosmant.fr/api` (code à usage unique par email, ouvert à toute adresse ; offre Zero Trust gratuite jusqu’à 50 utilisateurs). Le Worker vérifie le jeton d’Access (`ACCESS_TEAM_DOMAIN` et `ACCESS_AUD` dans `wrangler.jsonc`). Le reste du site reste public, donc l’appli marche sans compte. Les aperçus de PR ne sont pas derrière Access : on n’y est jamais connecté.
 
 Il n’y a pas de GitHub Actions ni de GitHub Pages : tout le déploiement passe par Cloudflare.
