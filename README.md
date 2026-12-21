@@ -24,6 +24,10 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
   - **Dates à fêter** : anniversaires, anniversaires de mariage et dates de mémoire de l’année à venir, à partir des dates complètes de l’arbre.
   - **Lien de parenté** : « Qui est… pour… ? », avec les ancêtres communs ou les mariages qui relient deux personnes, et le chemin affiché dans l’arbre.
   - **Vérification** : doublons possibles et incohérences (décès avant la naissance, parent trop jeune, boucle…). Les dates approximatives sont prises avec leur marge, et chaque signalement peut être ignoré.
+  - **Listes** : toutes les personnes par nom, lieu ou métier, avec filtre et impression. Les orthographes proches d’un lieu (accents, tirets) sont réunies.
+  - **Statistiques** : naissances par période, âge au mariage et au décès, ancêtres trouvés par génération, fiches à compléter.
+- **Vue des ancêtres** : en arbre ou en éventail, avec les numéros **Sosa**. La personne choisie comme nº 1 numérote tout l’arbre (le choix est retenu sur l’appareil).
+- **Impression et PDF** (bouton imprimante ou `Ctrl+P`) : arbre à l’écran, arbre ou éventail des ancêtres, liste des ancêtres, liste des descendants, fiche. En A4 ou A3, sur une feuille ou sur plusieurs à assembler, avec aperçu. Le PDF est créé par la fenêtre d’impression du navigateur.
 - **Frise chronologique** : dans une fiche, le bouton **Frise** montre la vie de la personne dans l’ordre, avec son âge et, au choix, les événements de ses proches.
 - **Réglages** : choix des champs visibles sur les fiches repliées.
 - **Compte par email** : connexion sans mot de passe par [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/), avec un code reçu par email. Les arbres créés ou importés une fois connecté sont enregistrés en ligne.
