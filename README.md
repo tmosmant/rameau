@@ -20,6 +20,11 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 - **Recherche** par nom ou prénom avec suggestions, accessible avec la touche `/`, y compris en plein écran.
 - **Fiches détaillées** : consultation et modification dans la même fenêtre, section par section ; événements, lieux, professions, parrains et marraines, témoins, heure, poids et taille, circonstances du décès, mariages civil et religieux (champs des exports Cent Familles compris).
 - **Section Famille** : chaque emplacement (parents, frères et sœurs, partenaires, enfants de chaque union) a un bouton **+** pour relier une personne existante ou en créer une nouvelle. Les liens impossibles sont refusés et les écarts d’âge improbables signalés.
+- **Outils** (bouton au-dessus de l’arbre) :
+  - **Dates à fêter** : anniversaires, anniversaires de mariage et dates de mémoire de l’année à venir, à partir des dates complètes de l’arbre.
+  - **Lien de parenté** : « Qui est… pour… ? », avec les ancêtres communs ou les mariages qui relient deux personnes, et le chemin affiché dans l’arbre.
+  - **Vérification** : doublons possibles et incohérences (décès avant la naissance, parent trop jeune, boucle…). Les dates approximatives sont prises avec leur marge, et chaque signalement peut être ignoré.
+- **Frise chronologique** : dans une fiche, le bouton **Frise** montre la vie de la personne dans l’ordre, avec son âge et, au choix, les événements de ses proches.
 - **Réglages** : choix des champs visibles sur les fiches repliées.
 - **Compte par email** : connexion sans mot de passe par [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/), avec un code reçu par email. Les arbres créés ou importés une fois connecté sont enregistrés en ligne.
 - **Partage** : le propriétaire d’un arbre en ligne le partage en **lecture seule** avec des adresses email, et peut ouvrir **une fiche à l’écriture** pour une personne : elle pourra y ajouter des parents et des enfants, sans rien modifier d’autre.

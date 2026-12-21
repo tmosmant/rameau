@@ -6,15 +6,18 @@ import { cardDetailZoom, cardWidth, layoutTree, paintTree } from './tree.js';
 import { emptyTree, exportGedcom, readPersonFields } from './person-editor.js';
 import { dateInputText, savePersonForm } from './person-form.js';
 import { createPersonEditor } from './person-editor-view.js';
+import { eventChildren, eventLabel, familyEventLabel, hasContent, visibleEvents } from './events.js';
 import { profileSections } from './profile-sections.js';
 import { familyOverview, linkPeople, planLink, unlinkPerson } from './kinship.js';
 import { deleteLocalTree, listLocalTrees, loadLocalTree, saveLocalTree } from './local-trees.js';
 import { ConflictError, addCloudRelative, createCloudTree, currentAccount, deleteCloudTree, grantPerson, isCloudId, listCloudTrees, listShares, loadCloudTree, revokePerson, saveCloudTree, shareTree, signInUrl, signOutUrl, unshareTree } from './cloud.js';
+import { createTools } from './tools-view.js';
+import { timelineMarkup } from './timeline-view.js';
 import { bindTouchNavigation } from './touch-navigation.js';
 import { matchRanges, searchPeople, searchTerms } from './person-search.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
-const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up}.svg', { eager: true, query: '?raw', import: 'default' });
+const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,circle-alert,circle-check,triangle-alert}.svg', { eager: true, query: '?raw', import: 'default' });
 const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '';
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -71,6 +74,7 @@ document.querySelector('#app').innerHTML = `
             <button id="full-view" type="button" aria-pressed="false">Arbre complet</button>
           </div>
           <button id="fit" class="secondary" title="Recentrer l’arbre" aria-label="Recentrer l’arbre">${icon('locate-fixed')} <span>Recentrer</span></button>
+          <button id="tools" class="secondary" type="button" title="Dates à fêter, lien de parenté, vérification">${icon('wrench')} <span>Outils</span><b id="tools-badge" hidden></b></button>
           <button id="new-person" class="import" aria-label="Ajouter une personne">${icon('user-plus')} <span>Ajouter<span class="wide-action-label"> une personne</span></span></button>
         </div>
       </div>
@@ -89,6 +93,14 @@ document.querySelector('#app').innerHTML = `
         </div>
       </div>
     </main>
+  <dialog id="tools-dialog" class="person-sheet" aria-labelledby="tools-title">
+    <header class="editor-head">
+      <div class="editor-heading"><h2 id="tools-title">Outils</h2></div>
+      <button class="icon-button" type="button" data-close aria-label="Fermer">${icon('x')}</button>
+    </header>
+    <nav class="editor-tabs" aria-label="Outils"></nav>
+    <div class="editor-body tool-body"></div>
+  </dialog>
   <dialog id="person-profile" class="person-sheet" aria-labelledby="profile-title">
     <header class="editor-head">
       <span id="profile-avatar" class="avatar neutral" aria-hidden="true"></span>
@@ -97,8 +109,10 @@ document.querySelector('#app').innerHTML = `
         <p id="profile-meta" class="sheet-meta"></p>
       </div>
       <button id="profile-center" class="secondary" type="button" aria-label="Centrer l’arbre sur cette personne" title="Centrer l’arbre sur cette personne">${icon('network')} <span>Centrer l’arbre</span></button>
+      <button id="profile-kinship" class="secondary" type="button" aria-label="Chercher un lien de parenté avec cette personne" title="Chercher un lien de parenté avec cette personne">${icon('waypoints')} <span>Parenté</span></button>
       <div class="mode-switch" role="group" aria-label="Mode de la fiche">
-        <button type="button" aria-pressed="true">${icon('eye')} <span>Consulter</span></button>
+        <button id="profile-read" type="button" aria-pressed="true" title="Consulter la fiche">${icon('eye')} <span>Consulter</span></button>
+        <button id="profile-timeline" type="button" aria-pressed="false" title="Frise chronologique">${icon('history')} <span>Frise</span></button>
         <button id="profile-edit" type="button" aria-pressed="false">${icon('pencil')} <span>Modifier</span></button>
       </div>
       <button id="close-profile" class="icon-button" type="button" aria-label="Fermer">${icon('x')}</button>
@@ -308,7 +322,7 @@ function treeStatus() {
 
 function renderPermissions() {
   $('#tree-status').textContent = $('#tree-status').title = treeStatus();
-  $('#profile-edit').parentElement.hidden = !canEdit();
+  $('#profile-edit').hidden = !canEdit();
   $('#new-person').hidden = !canEdit();
   $('#share').hidden = !(activeTree?.cloud && activeTree.role === 'owner');
 }
@@ -376,6 +390,8 @@ function setData(next, filename, isDemo, tree = null, route = null) {
   sourceName = filename;
   demoActive = isDemo;
   renderPermissions();
+  tools.close();
+  renderToolsBadge();
   selected = focused = null;
   search.value = '';
   showResults(false);
@@ -447,40 +463,6 @@ function readableValue(text) {
 }
 
 const nameText = text => text.replace(/[/_]/g, ' ').replace(/ +/g, ' ').trim();
-
-// A node carries something to show when it, or one of its descendants, has a value.
-function hasContent(node) {
-  return Boolean(node.value.trim()) || node.children.some(hasContent);
-}
-
-// Some exporters nest an event inside itself (MARR > MARR > SOUR): show one event.
-function eventChildren(node) {
-  return node.children.flatMap(child => child.tag === node.tag && !child.value.trim() ? child.children : [child]);
-}
-
-function eventLabel(node) {
-  const type = node.tag === 'EVEN' && node.children.find(child => child.tag === 'TYPE')?.value.trim();
-  return type || gedcomFieldLabel(node);
-}
-
-// Drop empty placeholders, and a bare EVEN whose type repeats an event already shown (Cent Familles).
-function visibleEvents(nodes) {
-  const labels = new Set(nodes.filter(node => node.tag !== 'EVEN').map(eventLabel));
-  return nodes.filter(node => {
-    const content = eventChildren(node).filter(hasContent);
-    if (node.tag === 'EVEN' && content.every(child => child.tag === 'TYPE') && !node.value.trim()) {
-      return content.length && !labels.has(eventLabel(node));
-    }
-    return content.length || node.value.trim();
-  });
-}
-
-// Cent Familles writes the civil marriage first and the religious one second, both as MARR.
-function familyEventLabel(family, node) {
-  const marriages = family.node.children.filter(child => child.tag === 'MARR');
-  if (node.tag !== 'MARR' || marriages.length !== 2 || !/^CENT FAMILLES\b/i.test(data.software)) return eventLabel(node);
-  return node === marriages[0] ? 'Mariage civil' : 'Mariage religieux';
-}
 
 // Godparents and witnesses are written as plain names. Link one only when a single person
 // has that name and was alive and old enough at the event, since names recur across generations.
@@ -587,7 +569,7 @@ function profile(person, sections) {
       family[node.tag === 'FAMC' ? 'children' : 'parents'].has(person.id));
     const occasions = visibleEvents(nodes.filter(node => familyEvents.has(node.tag)));
     const extra = [...nodes.filter(node => !familyEvents.has(node.tag)), ...links.flatMap(link => link.children)].filter(hasContent);
-    return `${occasions.length ? `<ol class="life-events family-events">${occasions.map(node => lifeEvent(node, familyEventLabel(family, node))).join('')}</ol>` : ''}
+    return `${occasions.length ? `<ol class="life-events family-events">${occasions.map(node => lifeEvent(node, familyEventLabel(data, family, node))).join('')}</ol>` : ''}
       ${extra.length ? `<dl>${details(extra)}</dl>` : ''}`;
   };
   const member = (id, role, family) => {
@@ -642,6 +624,16 @@ function personMeta(person, { nickname, sex }) {
   return [nickname && `« ${nickname} »`, sex, fields.dates[1](person)].filter(Boolean).join(' · ');
 }
 
+let showTimeline = false;
+let timelineRelatives = true;
+
+function setTimeline(shown) {
+  if (showTimeline === shown) return;
+  showTimeline = shown;
+  syncProfile();
+  profileBody.scrollTop = 0;
+}
+
 // Shows, refreshes or closes the profile window so that it matches the selected person.
 function syncProfile() {
   const person = data.people.get(selected);
@@ -658,14 +650,21 @@ function syncProfile() {
   $('#profile-avatar').textContent = person.initials;
   $('#profile-avatar').className = `avatar ${avatarTone(person)}`;
   $('#profile-status').textContent = '';
-  profileBody.innerHTML = profile(person, sections);
+  $('#profile-read').setAttribute('aria-pressed', String(!showTimeline));
+  $('#profile-timeline').setAttribute('aria-pressed', String(showTimeline));
+  profileBody.innerHTML = showTimeline
+    ? timelineMarkup(data, person, { icon, html, relatives: timelineRelatives, canEdit: canEdit() })
+    : profile(person, sections);
   if (!profileDialog.open) profileDialog.showModal();
   profileBody.scrollTop = scroll;
   if (!editor.open) profileBody.focus({ preventScroll: true });
 }
 
 function closeProfile() {
+  showTimeline = false;
   if (selected) openPerson(selected, false, false);
+  // The tools window may be waiting underneath.
+  tools.refresh();
 }
 
 const avatarTone = person => person.sex === 'F' ? 'rose' : person.sex === 'M' ? 'sage' : 'neutral';
@@ -790,15 +789,15 @@ function scheduleDraw() {
   });
 }
 
-function fit() {
+function fit(closest = 0.72) {
   const width = viewport.clientWidth;
   const height = viewport.clientHeight;
   view.zoom = Math.min(1, Math.max(Number.EPSILON, Math.min((width - 48) / layout.width, (height - 110) / layout.height)));
   view.x = (width - layout.width * view.zoom) / 2;
   view.y = (height - layout.height * view.zoom) / 2 - 14;
-  if (mode === 'branch' && view.zoom < 0.72) {
+  if (mode === 'branch' && view.zoom < closest) {
     const root = layout.positions.get(rootId);
-    view.zoom = 0.72;
+    view.zoom = closest;
     view.x = width / 2 - (root.x + cardWidth / 2) * view.zoom;
     view.y = height / 2 - (root.y + cardHeight / 2) * view.zoom;
   }
@@ -813,8 +812,8 @@ function zoom(multiplier, x = viewport.clientWidth / 2, y = viewport.clientHeigh
   scheduleDraw();
 }
 
-$('#fit').onclick = fit;
-$('#percentage').onclick = fit;
+$('#fit').onclick = () => fit();
+$('#percentage').onclick = () => fit();
 
 const fullscreenButton = $('#fullscreen');
 const outsideTree = document.querySelectorAll('.topbar, .tree-header');
@@ -964,6 +963,14 @@ profileDialog.addEventListener('click', event => {
   }
   const unlink = event.target.closest('[data-unlink]');
   if (unlink) return detachMember(unlink);
+  const point = event.target.closest('[data-entry]');
+  if (point) {
+    const moment = $(`#moment-${point.dataset.entry}`);
+    profileBody.querySelector('.moment.is-found')?.classList.remove('is-found');
+    moment.classList.add('is-found');
+    moment.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    return;
+  }
   const jump = event.target.closest('[data-jump]');
   if (jump) findPerson(jump.dataset.jump);
 });
@@ -973,7 +980,21 @@ profileDialog.addEventListener('cancel', event => {
 });
 $('#close-profile').onclick = closeProfile;
 $('#profile-edit').onclick = () => openEditor(selected);
+$('#profile-read').onclick = () => setTimeline(false);
+$('#profile-timeline').onclick = () => setTimeline(true);
+profileBody.addEventListener('change', event => {
+  if (event.target.id !== 'timeline-relatives') return;
+  timelineRelatives = event.target.checked;
+  syncProfile();
+  $('#timeline-relatives').focus({ preventScroll: true });
+});
+$('#profile-kinship').onclick = () => {
+  const id = selected;
+  closeProfile();
+  tools.open('kinship', { a: id });
+};
 $('#profile-center').onclick = () => {
+  tools.close();
   setBranchRoot(selected);
   syncProfile();
   writePersonRoute(rootId, false, true);
@@ -1384,6 +1405,7 @@ function sharedFields(form) {
 }
 
 async function storeProject(project, name) {
+  const ignored = activeTree ? null : loadIgnored();
   if (activeTree?.cloud) {
     if (!canEdit()) throw new Error('Cet arbre est partagé en lecture seule.');
     try {
@@ -1405,8 +1427,11 @@ async function storeProject(project, name) {
   demoActive = false;
   invalidateEditorSuggestions();
   data = project;
+  // An unsaved tree has just been given its place: keep what was set aside in its checks.
+  if (ignored?.length) saveIgnored(ignored);
   $('#filename').textContent = sourceName;
   renderPermissions();
+  renderToolsBadge();
 }
 
 // Someone else changed the online tree: the local copy must not overwrite their work.
@@ -1595,6 +1620,56 @@ async function detachMember(button) {
   }
 }
 
+// Warnings set aside in the checks, remembered per tree on this device.
+const ignoredKey = id => `rameau-ignored-checks:${id}`;
+const unsavedIgnored = new Map();
+function loadIgnored() {
+  const id = activeTree?.id ?? treeKey;
+  if (unsavedIgnored.has(id)) return unsavedIgnored.get(id);
+  try {
+    const saved = JSON.parse(localStorage.getItem(ignoredKey(id)));
+    return Array.isArray(saved) ? saved : [];
+  } catch { return []; }
+}
+function saveIgnored(keys) {
+  const id = activeTree?.id ?? treeKey;
+  unsavedIgnored.set(id, keys);
+  if (!activeTree) return;
+  try {
+    if (keys.length) localStorage.setItem(ignoredKey(id), JSON.stringify(keys));
+    else localStorage.removeItem(ignoredKey(id));
+  } catch { /* Kept until the page closes. */ }
+}
+
+const tools = createTools($('#tools-dialog'), {
+  icon, html, avatarTone, canEdit, loadIgnored, saveIgnored,
+  getProject: () => data, lifespan: fields.dates[1], activePerson: activePersonId,
+  openPerson: findPerson,
+  editPerson: (id, section) => {
+    findPerson(id);
+    openEditor(id, null, {}, section);
+  },
+  // Only the people who make the link, in the centred view.
+  showPath: (people, root) => {
+    rootId = root;
+    visible = new Set(people);
+    setMode('branch');
+    // Show the whole link at once, as long as names stay readable.
+    fit(0.4);
+    openPerson(root, false, false);
+  },
+});
+$('#tools').onclick = () => tools.open('dates');
+
+function renderToolsBadge() {
+  const names = tools.today();
+  const badge = $('#tools-badge');
+  badge.hidden = !names.length;
+  badge.textContent = names.length;
+  $('#tools').title = names.length ? `À fêter aujourd’hui : ${names.join(', ')}` : 'Dates à fêter, lien de parenté, vérification';
+  $('#tools').setAttribute('aria-label', names.length ? `Outils. ${$('#tools').title}` : 'Outils');
+}
+
 $('#new-person').onclick = () => openEditor();
 $('#open-active').onclick = () => openPerson(activePersonId(), true, false);
 $('#edit-active').onclick = () => openEditor(activePersonId());
@@ -1704,6 +1779,7 @@ window.addEventListener('popstate', () => {
   if (dialog.open) dialog.close();
   if (linkDialog.open) linkDialog.close();
   if (shareDialog.open) shareDialog.close();
+  tools.close();
   showResults(false);
   if (route.tree === treeKey || (route.saved && route.saved === activeTree?.id)) {
     showPersonRoute(route);
