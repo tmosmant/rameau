@@ -13,7 +13,7 @@ import { bindTouchNavigation } from './touch-navigation.js';
 import { matchRanges, searchPeople, searchTerms } from './person-search.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
-const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,scan,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye}.svg', { eager: true, query: '?raw', import: 'default' });
+const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,scan,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up}.svg', { eager: true, query: '?raw', import: 'default' });
 const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '';
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -160,11 +160,88 @@ document.querySelector('#app').innerHTML = `
   </dialog>
   <dialog id="account-dialog" aria-labelledby="account-title">
     <div class="dialog-header"><h2 id="account-title">Mon compte</h2><form method="dialog"><button class="icon-button" aria-label="Fermer">${icon('x')}</button></form></div>
-    <p>Connecté avec <strong id="account-address"></strong>. Les arbres que tu crées ou importes sont enregistrés dans ton compte et accessibles depuis n’importe quel appareil.</p>
+    <div class="account-card">
+      <span class="account-avatar">${icon('circle-user-round')}</span>
+      <span class="account-who"><small>Connecté avec</small><strong id="account-address"></strong></span>
+    </div>
+    <ul class="account-points">
+      <li>${icon('cloud')} Tes arbres sont enregistrés en ligne à chaque modification.</li>
+      <li>${icon('monitor-smartphone')} Tu les retrouves sur tous tes appareils en te connectant avec cette adresse.</li>
+      <li>${icon('users')} Tu peux les partager avec ta famille depuis le bouton « Partager ».</li>
+    </ul>
     <div class="dialog-footer">
-      <button id="logout" type="button" class="secondary">${icon('log-out')} Se déconnecter</button>
+      <form method="dialog"><button class="secondary">Fermer</button></form>
+      <button id="logout" type="button" class="danger">${icon('log-out')} Se déconnecter</button>
     </div>
   </dialog>
+  <section id="welcome" class="welcome" aria-labelledby="welcome-title" hidden>
+    <div class="welcome-glow" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="welcome-inner">
+      <div class="brand welcome-brand"><div class="brand-icon">${icon('sprout')}</div><span>Rameau<span class="brand-dot">.</span></span></div>
+      <svg class="welcome-tree" viewBox="0 0 320 210" aria-hidden="true">
+          <g class="tree-links" fill="none">
+            <path class="l1" d="M160 172 C160 150 100 150 100 128"/>
+            <path class="l1" d="M160 172 C160 150 220 150 220 128"/>
+            <path class="l2" d="M100 106 C100 84 60 84 60 62"/>
+            <path class="l2" d="M100 106 C100 84 130 84 130 62"/>
+            <path class="l2" d="M220 106 C220 84 190 84 190 62"/>
+            <path class="l2" d="M220 106 C220 84 260 84 260 62"/>
+            <path class="l3" d="M60 40 C60 26 40 26 40 14"/>
+            <path class="l3" d="M130 40 C130 26 150 26 150 14"/>
+            <path class="l3" d="M260 40 C260 26 280 26 280 14"/>
+          </g>
+          <g class="tree-nodes">
+            <circle class="n0 me" cx="160" cy="184" r="13"/>
+            <circle class="n1 sage" cx="100" cy="117" r="11"/>
+            <circle class="n1 rose" cx="220" cy="117" r="11"/>
+            <circle class="n2 sage" cx="60" cy="51" r="9"/>
+            <circle class="n2 rose" cx="130" cy="51" r="9"/>
+            <circle class="n2 sage" cx="190" cy="51" r="9"/>
+            <circle class="n2 rose" cx="260" cy="51" r="9"/>
+            <circle class="n3 leaf" cx="40" cy="10" r="5"/>
+            <circle class="n3 leaf" cx="150" cy="10" r="5"/>
+            <circle class="n3 leaf" cx="280" cy="10" r="5"/>
+          </g>
+        </svg>
+      <h1 id="welcome-title">Ton arbre, branche par branche</h1>
+      <p class="welcome-lead">Explore, complète et partage ta généalogie.</p>
+      <p id="welcome-notice" class="welcome-notice" role="status" hidden></p>
+      <div class="welcome-actions">
+        <div class="welcome-option">
+          <a id="welcome-sign-in" class="import welcome-action" href="/api/auth/login">${icon('mail')} Se connecter</a>
+          <small>Sauvegardé en ligne, sur tous tes appareils</small>
+        </div>
+        <div class="welcome-option">
+          <button id="welcome-guest" type="button" class="secondary welcome-action">${icon('hard-drive')} Continuer en invité</button>
+          <small>Tout reste dans ce navigateur</small>
+        </div>
+      </div>
+      <details class="welcome-more">
+        <summary>Quelle différence entre les deux ?${icon('chevron-down')}</summary>
+        <div class="welcome-compare">
+          <div>
+            <h2>${icon('cloud')} Avec un compte</h2>
+            <ul>
+              <li>Chaque modification est enregistrée en ligne.</li>
+              <li>Tu retrouves tes arbres sur ordinateur, tablette et téléphone.</li>
+              <li>Tu peux partager un arbre en lecture, ou ouvrir une fiche à un proche pour qu’il la complète.</li>
+              <li>Pas de mot de passe : un code arrive par email, le compte est créé à la première connexion.</li>
+            </ul>
+          </div>
+          <div>
+            <h2>${icon('hard-drive')} En invité</h2>
+            <ul>
+              <li>Rien n’est envoyé sur internet.</li>
+              <li>Tes arbres restent dans ce navigateur, sur cet appareil uniquement.</li>
+              <li>Si tu vides les données du navigateur, les arbres non exportés sont perdus.</li>
+              <li>Tu peux te connecter plus tard et copier tes arbres dans ton compte.</li>
+            </ul>
+          </div>
+        </div>
+        <p class="welcome-both">${icon('file-up')} Dans les deux cas, tu importes et exportes tes fichiers GEDCOM.</p>
+      </details>
+    </div>
+  </section>
   <dialog id="settings-dialog" aria-labelledby="settings-title">
     <div class="dialog-header"><h2 id="settings-title">Réglages</h2><form method="dialog"><button class="icon-button" aria-label="Fermer">${icon('x')}</button></form></div>
     <h3>Fiches repliées</h3>
@@ -1537,7 +1614,23 @@ $('#account').onclick = () => {
 };
 $('#logout').onclick = () => {
   if (activeTree?.cloud) rememberTree(null);
-  location.assign(signOutUrl);
+  location.assign(signOutUrl(`${location.origin}/?deconnecte`));
+};
+
+// Without an account or a tree on this device, Rameau starts by explaining the two ways to use it.
+function showWelcome(notice = '') {
+  $('#welcome-notice').textContent = notice;
+  $('#welcome-notice').hidden = !notice;
+  $('#welcome').hidden = false;
+  document.body.classList.add('welcoming');
+}
+function hideWelcome() {
+  $('#welcome').hidden = true;
+  document.body.classList.remove('welcoming');
+}
+$('#welcome-guest').onclick = () => {
+  hideWelcome();
+  search.focus({ preventScroll: true });
 };
 
 $('#export').onclick = () => {
@@ -1577,14 +1670,23 @@ try { rememberedTree = localStorage.getItem('rameau-active-tree'); } catch { /* 
 const startingTree = initialRoute.saved ?? rememberedTree;
 // Local trees open at once; online ones once the account is known.
 if (startingTree && !isCloudId(startingTree)) openSavedTree(startingTree, initialRoute.saved === startingTree ? initialRoute : null);
-currentAccount().then(user => {
+const signedOut = new URLSearchParams(location.search).has('deconnecte');
+if (signedOut) history.replaceState(history.state, '', location.pathname + location.hash);
+const opensLocalTree = Boolean(startingTree && !isCloudId(startingTree));
+const hasLocalTree = opensLocalTree ? Promise.resolve(true) : listLocalTrees().then(trees => trees.length > 0, () => false);
+// Hide the example tree for the instant it takes to know whether to welcome the visitor.
+if (!opensLocalTree) document.body.classList.add('starting');
+Promise.all([currentAccount(), hasLocalTree]).then(([user, local]) => {
   account = user;
   renderAccount();
-  if (startingTree && isCloudId(startingTree) && activeTree?.id !== startingTree && demoActive) {
-    if (account) openSavedTree(startingTree, initialRoute.saved === startingTree ? initialRoute : null);
-    else if (initialRoute.saved) $('#file-status').innerHTML = 'Cet arbre est en ligne. <a href="/api/auth/login">Connecte-toi</a> pour l’ouvrir.';
+  if (startingTree && isCloudId(startingTree) && activeTree?.id !== startingTree && demoActive && account) {
+    openSavedTree(startingTree, initialRoute.saved === startingTree ? initialRoute : null);
   }
-});
+  if (!account && (signedOut || !local)) {
+    showWelcome(signedOut ? 'Tu es déconnecté. Tes arbres en ligne t’attendent : reconnecte-toi quand tu veux.'
+      : startingTree && isCloudId(startingTree) ? 'Cet arbre est enregistré en ligne : connecte-toi pour l’ouvrir.' : '');
+  }
+}).finally(() => document.body.classList.remove('starting'));
 let viewportWidth = viewport.clientWidth;
 let viewportHeight = viewport.clientHeight;
 new ResizeObserver(() => {
