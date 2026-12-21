@@ -12,7 +12,7 @@ body.welcoming { overflow: hidden; }
 .home-brand .brand-dot { color: #d9b36a; }
 .home h1 { margin: 0; font: 600 clamp(44px, 6.2vw, 82px)/1 var(--serif); letter-spacing: -.035em; text-wrap: balance; animation: home-rise .7s .05s both cubic-bezier(.2, .7, .2, 1); }
 .home-lead { max-width: 30em; margin: 20px 0 26px; color: #c9d8cb; font-size: 18px; line-height: 1.5; animation: home-rise .7s .15s both cubic-bezier(.2, .7, .2, 1); }
-.home-notice { margin: -6px 0 20px; padding: 10px 14px; border-left: 3px solid #d9b36a; border-radius: 0 8px 8px 0; background: #ffffff14; font-size: 14px; }
+.home-notice { margin: -6px 0 20px; padding: 10px 14px; border: 1px solid #d9b36a80; border-radius: 8px; background: #ffffff14; font-size: 14px; }
 .home-actions { display: flex; flex-wrap: wrap; gap: 12px; animation: home-rise .7s .25s both cubic-bezier(.2, .7, .2, 1); }
 .home-main, .home-second { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 50px; padding: 0 22px; border-radius: 12px; font-size: 16px; font-weight: 650; text-decoration: none; transition: transform .15s, background .15s; }
 .home-main { border: 0; background: #f0c978; color: #22301f; }
@@ -32,7 +32,7 @@ body.welcoming { overflow: hidden; }
 .home-link { stroke-dasharray: 1; stroke-dashoffset: 1; animation: home-draw .6s forwards cubic-bezier(.4, 0, .2, 1); }
 .home-link.g0 { animation-delay: .5s; }
 .home-link.g1 { animation-delay: 1.1s; }
-.home-person { cursor: pointer; animation: home-grow .5s both cubic-bezier(.3, 1.4, .5, 1); transform-box: fill-box; transform-origin: 50% 100%; }
+.home-person { cursor: pointer; animation: home-grow .5s both cubic-bezier(.16, 1, .3, 1); transform-box: fill-box; transform-origin: 50% 100%; }
 .home-person.g0 { animation-delay: .3s; }
 .home-person.g1 { animation-delay: .9s; }
 .home-person.g2 { animation-delay: 1.5s; }
@@ -47,7 +47,7 @@ body.welcoming { overflow: hidden; }
 .home-person.g0 circle { fill: #fdf3dc; }
 .home-initial { fill: #2f523e; font: 600 16px var(--serif) !important; text-anchor: middle; }
 .home-name { fill: #22301f; font-size: 14.5px; font-weight: 700; }
-.home-years { fill: #5a665c; font-size: 11.5px; }
+.home-years { fill: #5a665c; font-size: 13px; }
 .home-person.g0 .home-years { fill: #5c4c22; }
 .home-unknown { animation: home-fade .8s 2.1s both; }
 .home-unknown path { stroke: #ffffff40; stroke-dasharray: 3 6; }
