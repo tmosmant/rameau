@@ -43,8 +43,8 @@ export function createMedia(dialog, input, host) {
   let busy = false;
   let target = null;
 
-  const items = () => {
-    const person = host.getProject().people.get(host.personId());
+  const items = (id = host.personId()) => {
+    const person = host.getProject().people.get(id);
     return person ? mediaItems(host.getProject(), person) : [];
   };
   const fallbackLabel = item => item.label || (item.image ? 'Photo' : 'Document');
@@ -75,8 +75,8 @@ export function createMedia(dialog, input, host) {
   }
 
   /** The gallery, or an empty string when there is nothing to show nor to add. */
-  function markup() {
-    const list = items();
+  function markup(id) {
+    const list = items(id);
     if (!list.length && !host.canAdd()) return '';
     return `<section class="profile-section">
       <div class="section-title">${icon('image')}<h3>Photos et documents</h3>${host.canAdd()
@@ -87,14 +87,18 @@ export function createMedia(dialog, input, host) {
   }
 
   function fill(frame, name) {
-    url(name).then(source => {
+    return url(name).then(source => {
       if (!frame.isConnected) return;
       const image = document.createElement('img');
       image.src = source;
       image.alt = '';
       frame.replaceChildren(image);
+      return image.decode().catch(() => {});
     }, () => frame.classList.add('is-missing'));
   }
+
+  /** Loads the pictures of a printed gallery; resolves once they can be drawn. */
+  const loadPictures = root => Promise.all([...root.querySelectorAll('[data-file]')].map(frame => fill(frame, frame.dataset.file)));
 
   /** Loads the pictures of the gallery, and the first one as the portrait. */
   function hydrate(root, avatar) {
@@ -267,5 +271,5 @@ export function createMedia(dialog, input, host) {
     if (event.key === 'ArrowRight') step(1);
   });
 
-  return { markup, hydrate, open, choose, reset };
+  return { markup, hydrate, loadPictures, open, choose, reset };
 }

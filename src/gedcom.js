@@ -143,7 +143,7 @@ export function buildProject(roots) {
     const aliases = node.children.filter(item => item.tag === 'NAME').flatMap(item =>
       [item.value.replace(/[/_]/g, ' '), value(item, 'GIVN'), value(item, 'SURN')]);
     people.set(node.id, {
-      id: node.id, node, name: display, aliases: [display, ...aliases].join(' '),
+      id: node.id, node, name: display, given, surname: last, aliases: [display, ...aliases].join(' '),
       initials: [given, last].map(part => part[0] || '').join('').toLocaleUpperCase('fr') || '?',
       sex: value(node, 'SEX'), birth: year(value(first(node, 'BIRT'), 'DATE')),
       death: year(value(first(node, 'DEAT'), 'DATE')),

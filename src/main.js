@@ -20,12 +20,15 @@ import { describeChange, diffRecords, revertChange } from './history.js';
 import { addLocalChange, listLocalChanges, loadLocalChange } from './local-history.js';
 import { createMergeDialog } from './merge-view.js';
 import { createTools } from './tools-view.js';
+import { ancestorFan, ancestorTree, fanLimit } from './ancestor-chart.js';
+import { ancestorSlots, formatNumber, sosaNumbers } from './sosa.js';
+import { createPrinting } from './print-view.js';
 import { timelineMarkup } from './timeline-view.js';
 import { bindTouchNavigation } from './touch-navigation.js';
 import { matchRanges, searchPeople, searchTerms } from './person-search.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
-const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,monitor-down,circle-alert,circle-check,triangle-alert,merge,link,undo-2,redo-2}.svg', { eager: true, query: '?raw', import: 'default' });
+const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down,merge,link,undo-2,redo-2}.svg', { eager: true, query: '?raw', import: 'default' });
 const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '';
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -43,6 +46,7 @@ const preferenceKeys = {
   fields: 'rameau-fields',
   legacyFields: 'geneal-fields',
   legacySidebar: 'rameau-sidebar-collapsed',
+  ancestorChart: 'rameau-ancestor-chart',
 };
 let preferences = [...defaultFields];
 try {
@@ -80,10 +84,12 @@ document.querySelector('#app').innerHTML = `
           <p id="summary"></p>
           <div class="view-switch" role="group" aria-label="Vue de l’arbre">
             <button id="branch-view" type="button" aria-pressed="true">Vue centrée</button>
+            <button id="ancestor-view" type="button" aria-pressed="false">Ancêtres</button>
             <button id="full-view" type="button" aria-pressed="false">Arbre complet</button>
           </div>
           <button id="fit" class="secondary" title="Recentrer l’arbre" aria-label="Recentrer l’arbre">${icon('locate-fixed')} <span>Recentrer</span></button>
-          <button id="tools" class="secondary" type="button" title="Dates à fêter, lien de parenté, vérification">${icon('wrench')} <span>Outils</span><b id="tools-badge" hidden></b></button>
+          <button id="tools" class="secondary" type="button" title="Dates à fêter, lien de parenté, vérification, listes">${icon('wrench')} <span>Outils</span><b id="tools-badge" hidden></b></button>
+          <button id="print" class="secondary" type="button" title="Imprimer ou enregistrer en PDF" aria-label="Imprimer ou enregistrer en PDF">${icon('printer')}</button>
           <button id="new-person" class="import" aria-label="Ajouter une personne">${icon('user-plus')} <span>Ajouter<span class="wide-action-label"> une personne</span></span></button>
         </div>
       </div>
@@ -91,6 +97,19 @@ document.querySelector('#app').innerHTML = `
       <div class="viewport" id="viewport" aria-label="Arbre généalogique interactif">
         <canvas aria-hidden="true"></canvas>
         <div class="cards"></div>
+        <div class="chart" hidden></div>
+        <div class="ancestor-bar" role="group" aria-label="Vue des ancêtres" hidden>
+          <div class="view-switch">
+            <button id="chart-tree" type="button">${icon('git-fork')} Arbre</button>
+            <button id="chart-fan" type="button">${icon('fan')} Éventail</button>
+          </div>
+          <div class="generation-stepper">
+            <button id="fewer-generations" type="button" aria-label="Moins de générations" title="Moins de générations">${icon('minus')}</button>
+            <span id="generation-count" aria-live="polite"></span>
+            <button id="more-generations" type="button" aria-label="Plus de générations" title="Plus de générations">${icon('plus')}</button>
+          </div>
+          <button id="sosa-root" type="button"></button>
+        </div>
         <div class="fullscreen-search" hidden></div>
         <div class="legend"><span><i></i> Filiation</span><span><i></i> Couple / coparents</span></div>
         <p class="tree-hint">${icon('mouse-pointer-2')} <span class="touchpad-hint">Deux doigts pour déplacer l’arbre, pincez pour zoomer.</span><span class="touch-hint">Glissez pour déplacer l’arbre, pincez pour zoomer.</span></p>
@@ -135,6 +154,7 @@ document.querySelector('#app').innerHTML = `
         <p id="profile-meta" class="sheet-meta"></p>
       </div>
       <button id="profile-center" class="secondary" type="button" aria-label="Centrer l’arbre sur cette personne" title="Centrer l’arbre sur cette personne">${icon('network')} <span>Centrer l’arbre</span></button>
+      <button id="profile-print" class="secondary" type="button" aria-label="Imprimer cette fiche" title="Imprimer cette fiche">${icon('printer')}</button>
       <button id="profile-kinship" class="secondary" type="button" aria-label="Chercher un lien de parenté avec cette personne" title="Chercher un lien de parenté avec cette personne">${icon('waypoints')} <span>Parenté</span></button>
       <div class="mode-switch" role="group" aria-label="Mode de la fiche">
         <button id="profile-read" type="button" aria-pressed="true" title="Consulter la fiche">${icon('eye')} <span>Consulter</span></button>
@@ -180,6 +200,17 @@ document.querySelector('#app').innerHTML = `
       </footer>
     </form>
     <ul id="editor-suggestions" role="listbox" aria-label="Suggestions de l’arbre" hidden></ul>
+  </dialog>
+  <dialog id="print-dialog" class="person-sheet" aria-labelledby="print-title">
+    <header class="editor-head">
+      <div class="editor-heading"><h2 id="print-title">Imprimer</h2></div>
+      <button class="icon-button" type="button" data-close aria-label="Fermer">${icon('x')}</button>
+    </header>
+    <div class="editor-body print-body"></div>
+    <footer class="editor-foot editor-foot-row">
+      <p class="print-help">Pour un PDF, choisis « Enregistrer au format PDF » comme imprimante dans la fenêtre suivante.</p>
+      <div class="editor-buttons"><button class="secondary" type="button" data-close>Annuler</button><button class="import" type="button" data-print>${icon('printer')} Imprimer ou PDF</button></div>
+    </footer>
   </dialog>
   <dialog id="media-dialog" aria-label="Photo ou document"></dialog>
   <dialog id="link-dialog" aria-labelledby="link-title">
@@ -417,6 +448,9 @@ function writePersonRoute(person, expanded, navigate = false) {
 function showPersonRoute(route) {
   const person = data.people.has(route.person) ? route.person : null;
   const root = data.people.has(route.root) ? route.root : person;
+  if (route.mode === 'ancestors' && root) {
+    if (mode !== 'ancestors' || root !== rootId) setAncestorRoot(root);
+  } else
   if (route.mode === 'full') {
     if (mode !== 'full' || !person) setMode('full');
   } else if (root && (mode !== 'branch' || root !== rootId)) {
@@ -470,11 +504,22 @@ function setMode(next) {
   selected = focused = null;
   $('#branch-view').setAttribute('aria-pressed', mode === 'branch');
   $('#full-view').setAttribute('aria-pressed', mode === 'full');
+  $('#ancestor-view').setAttribute('aria-pressed', mode === 'ancestors');
   rebuild();
   fit();
 }
 
+function setAncestorRoot(id) {
+  rootId = id;
+  setMode('ancestors');
+}
+
 function rebuild() {
+  if (mode === 'ancestors' && !data.people.has(rootId)) rootId = data.people.keys().next().value;
+  $('.chart').hidden = $('.ancestor-bar').hidden = mode !== 'ancestors';
+  viewport.classList.toggle('is-chart', mode === 'ancestors');
+  if (mode === 'ancestors') return rebuildAncestors();
+  $('.chart').replaceChildren();
   cardHeight = 80 + Math.max(0, preferences.length - 1) * 17;
   layout = layoutTree(mode === 'branch' ? visibleBranch(data, visible) : data, cardHeight);
   $('#summary').textContent = mode === 'branch'
@@ -484,6 +529,87 @@ function rebuild() {
   mountedCards.clear();
   cards.replaceChildren();
 }
+
+let ancestorChart = 'tree';
+try { if (localStorage.getItem(preferenceKeys.ancestorChart) === 'fan') ancestorChart = 'fan'; } catch { /* Browser storage is optional. */ }
+let ancestorGenerations = 5;
+let ancestorDepth = 1;
+
+const mostGenerations = () => Math.min(ancestorDepth, ancestorChart === 'fan' ? fanLimit : ancestorDepth);
+
+function rebuildAncestors() {
+  ancestorDepth = Math.max(...ancestorSlots(data, rootId).map(slot => slot.generation));
+  const generations = Math.min(ancestorGenerations, mostGenerations());
+  layout = (ancestorChart === 'fan' ? ancestorFan : ancestorTree)(data, rootId, generations);
+  const chart = $('.chart');
+  chart.innerHTML = `<svg width="${layout.width}" height="${layout.height}" viewBox="0 0 ${layout.width} ${layout.height}">${layout.svg}</svg>`;
+  $('#summary').textContent = plural(layout.count - 1, 'ancêtre affiché', 'ancêtres affichés');
+  $('#chart-tree').setAttribute('aria-pressed', String(ancestorChart === 'tree'));
+  $('#chart-fan').setAttribute('aria-pressed', String(ancestorChart === 'fan'));
+  $('#generation-count').innerHTML = `${generations} gén<span class="wide-label">ération${generations > 1 ? 's' : ''}</span><span class="narrow-label">.</span>`;
+  $('#fewer-generations').disabled = generations <= 2;
+  $('#more-generations').disabled = generations >= mostGenerations();
+  $('#more-generations').title = ancestorChart === 'fan' && ancestorDepth > fanLimit && generations === fanLimit
+    ? `L’éventail s’arrête à ${fanLimit} générations. L’arbre les montre toutes.` : 'Plus de générations';
+  const first = data.people.get(rootId);
+  const isRoot = sosaRoot() === rootId;
+  $('#sosa-root').setAttribute('aria-pressed', String(isRoot));
+  $('#sosa-root').innerHTML = isRoot ? `${icon('check')} Nº 1<span class="wide-label">de l’arbre</span>` : '<span class="wide-label">Prendre comme</span> Nº 1';
+  $('#sosa-root').title = isRoot ? `Les numéros Sosa de tout l’arbre partent de ${first.name}. Clique pour les retirer.`
+    : `Numéroter tout l’arbre (Sosa) à partir de ${first.name}`;
+  renderActivePerson();
+  mountedCards.clear();
+  cards.replaceChildren();
+}
+
+function changeAncestorChart(change) {
+  change();
+  try { localStorage.setItem(preferenceKeys.ancestorChart, ancestorChart); } catch { /* Browser storage is optional. */ }
+  rebuild();
+  fit();
+}
+$('#chart-tree').onclick = () => changeAncestorChart(() => { ancestorChart = 'tree'; });
+$('#chart-fan').onclick = () => changeAncestorChart(() => { ancestorChart = 'fan'; });
+$('#fewer-generations').onclick = () => changeAncestorChart(() => { ancestorGenerations = Math.max(2, Math.min(ancestorGenerations, mostGenerations()) - 1); });
+$('#more-generations').onclick = () => changeAncestorChart(() => { ancestorGenerations = Math.min(ancestorGenerations, mostGenerations()) + 1; });
+$('#sosa-root').onclick = () => {
+  saveSosaRoot(sosaRoot() === rootId ? null : rootId);
+  rebuild();
+  draw();
+};
+
+// The person numbered 1, remembered per tree on this device.
+const sosaKey = id => `rameau-sosa:${id}`;
+const unsavedSosa = new Map();
+function sosaRoot() {
+  const id = activeTree?.id ?? treeKey;
+  let root = unsavedSosa.get(id);
+  if (root === undefined) {
+    try { root = localStorage.getItem(sosaKey(id)); } catch { /* Browser storage is optional. */ }
+  }
+  return data.people.has(root) ? root : null;
+}
+function saveSosaRoot(person) {
+  const id = activeTree?.id ?? treeKey;
+  unsavedSosa.set(id, person);
+  if (!activeTree) return;
+  try {
+    if (person) localStorage.setItem(sosaKey(id), person);
+    else localStorage.removeItem(sosaKey(id));
+  } catch { /* Kept until the page closes. */ }
+}
+
+let numbered = {};
+/** Sosa numbers of the whole tree; empty until someone is chosen as number 1. */
+function treeNumbers() {
+  const root = sosaRoot();
+  if (numbered.data !== data || numbered.root !== root) numbered = { data, root, numbers: root ? sosaNumbers(data, root) : new Map() };
+  return numbered.numbers;
+}
+const sosaText = id => {
+  const numbers = treeNumbers().get(id);
+  return numbers ? `Sosa ${numbers.slice(0, 3).map(formatNumber).join(', ')}${numbers.length > 3 ? '…' : ''}` : '';
+};
 
 function activePersonId() {
   return [selected, focused, rootId].find(id => data.people.has(id)) ?? null;
@@ -527,7 +653,7 @@ function profile(person, sections) {
   function personLink(relative, role = '') {
     return `<button type="button" class="person-link" data-jump="${html(relative.id)}">
       ${role ? `<span class="relative-role">${html(role)}</span>` : ''}
-      <span class="relative-name">${html(relative.name)}</span>${icon('chevron-right')}
+      <span class="relative-name">${html(relative.name)}<small class="paper-only">${html(fields.dates[1](relative))}</small></span>${icon('chevron-right')}
     </button>`;
   }
 
@@ -662,7 +788,7 @@ function profile(person, sections) {
   return `<div class="profile-column">
       ${events.length ? section('Événements', 'calendar', list(events, node => lifeEvent(node)), 'life')
         : section('Événements', 'calendar', '<p class="profile-empty">Aucune date connue pour l’instant.</p>', 'life', 'Ajouter')}
-      ${media.markup()}
+      ${media.markup(person.id)}
       ${sections.facts.length ? section('Profession et parcours', 'briefcase', list(sections.facts, fact), 'facts') : ''}
       ${sections.notes.length ? section('Notes', 'sticky-note', `<dl class="profile-notes">${details(sections.notes)}</dl>`, 'notes') : ''}
       ${sources.length ? section('Sources et documents', 'file-text', `<dl>${details(sources)}</dl>`, 'extras') : ''}
@@ -673,7 +799,7 @@ function profile(person, sections) {
 }
 
 function personMeta(person, { nickname, sex }) {
-  return [nickname && `« ${nickname} »`, sex, fields.dates[1](person)].filter(Boolean).join(' · ');
+  return [nickname && `« ${nickname} »`, sex, fields.dates[1](person), sosaText(person.id)].filter(Boolean).join(' · ');
 }
 
 let showTimeline = false;
@@ -724,6 +850,7 @@ const avatarTone = person => person.sex === 'F' ? 'rose' : person.sex === 'M' ? 
 
 function cardMarkup(person) {
   const meta = preferences.map(field => fields[field][1](person)).filter(Boolean);
+  const sosa = sosaText(person.id);
   const controls = mode === 'branch' ? Object.entries(branchDirections).map(([direction, [label, action]]) => {
     const hidden = [...branchNeighbors(data, person.id, direction)].filter(id => !visible.has(id)).length;
     return hidden ? `<button type="button" class="branch-expand ${direction}" data-extend="${direction}"
@@ -733,7 +860,7 @@ function cardMarkup(person) {
       <span class="avatar ${avatarTone(person)}">${html(person.initials)}</span>
       <span class="card-text"><strong>${html(person.name)}</strong>${meta.map(text => `<small>${html(text)}</small>`).join('')}</span>
       <span class="chevron">${icon('chevron-right')}</span>
-    </button>${controls}`;
+    </button>${sosa ? `<span class="sosa-badge" title="${html(sosa)}">${html(formatNumber(treeNumbers().get(person.id)[0]))}</span>` : ''}${controls}`;
 }
 
 function renderVisibleCards() {
@@ -773,7 +900,8 @@ function updateCard(id) {
 
 function findPerson(id) {
   if (mode === 'branch' && id !== rootId) setBranchRoot(id);
-  openPerson(id, true, mode === 'full');
+  if (mode === 'ancestors' && !layout.positions.has(id)) setAncestorRoot(id);
+  openPerson(id, true, mode !== 'branch');
 }
 
 function extendBranch(id, direction) {
@@ -812,9 +940,9 @@ function openPerson(id, expanded, center, remember = true) {
   renderActivePerson();
 
   const position = layout.positions.get(id);
-  if (center) {
+  if (center && position) {
     view.zoom = 1;
-    view.x = (viewport.clientWidth - cardWidth) / 2 - position.x;
+    view.x = (viewport.clientWidth - (position.width ?? cardWidth)) / 2 - position.x;
     view.y = viewport.clientHeight * 0.48 - position.y;
   }
   draw();
@@ -825,9 +953,17 @@ function openPerson(id, expanded, center, remember = true) {
 
 function draw() {
   cards.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
-  const familyIds = new Set([...(data.people.get(selected)?.families || [])].map(family => family.id));
-  paintTree(canvas, layout, view, familyIds, cardHeight);
-  renderVisibleCards();
+  if (mode === 'ancestors') {
+    const context = canvas.getContext('2d');
+    context.resetTransform();
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    $('.chart').style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
+    for (const node of $('.chart').querySelectorAll('[data-chart-person]')) node.classList.toggle('is-focused', node.dataset.chartPerson === focused);
+  } else {
+    const familyIds = new Set([...(data.people.get(selected)?.families || [])].map(family => family.id));
+    paintTree(canvas, layout, view, familyIds, cardHeight);
+    renderVisibleCards();
+  }
   const percentage = `${Math.round(view.zoom * 100)} %`;
   $('#percentage').textContent = percentage;
   $('#percentage').setAttribute('aria-label', `Recentrer l’arbre. Zoom actuel ${percentage}.`);
@@ -853,6 +989,19 @@ function fit(closest = 0.72) {
     view.zoom = closest;
     view.x = width / 2 - (root.x + cardWidth / 2) * view.zoom;
     view.y = height / 2 - (root.y + cardHeight / 2) * view.zoom;
+  }
+  if (mode === 'ancestors') {
+    const bar = $('.ancestor-bar').offsetHeight + 30;
+    view.zoom = Math.min(1.4, (width - 32) / layout.width, (height - bar - 14) / layout.height);
+    view.x = (width - layout.width * view.zoom) / 2;
+    view.y = 14 + (height - bar - 14 - layout.height * view.zoom) / 2;
+    if (ancestorChart === 'tree' && view.zoom < 0.7) {
+      // Too many generations to read at once: start from the root, on the left.
+      const root = layout.positions.get(rootId);
+      view.zoom = 0.85;
+      view.x = 16;
+      view.y = height / 2 - (root.y + root.height / 2) * view.zoom;
+    }
   }
   draw();
 }
@@ -919,10 +1068,12 @@ document.addEventListener('fullscreenchange', updateFullscreen);
 
 $('#branch-view').onclick = () => {
   if (mode === 'branch') return;
-  if (focused && focused !== rootId) setBranchRoot(focused);
+  if (mode === 'ancestors') setBranchRoot(focused ?? rootId);
+  else if (focused && focused !== rootId) setBranchRoot(focused);
   else setMode('branch');
 };
 $('#full-view').onclick = () => { if (mode !== 'full') setMode('full'); };
+$('#ancestor-view').onclick = () => { if (mode !== 'ancestors') setAncestorRoot(activePersonId()); };
 $('#in').onclick = () => zoom(1.2);
 $('#out').onclick = () => zoom(1 / 1.2);
 function zoomAtPointer(event, multiplier) {
@@ -975,13 +1126,24 @@ viewport.addEventListener('gestureend', event => {
 
 let drag;
 viewport.addEventListener('pointerdown', event => {
-  if (event.pointerType === 'touch' || event.button !== 0 || event.target.closest('button, .person-card, .zoom, .legend, .search-wrap')) return;
+  if (event.pointerType === 'touch' || event.button !== 0 || event.target.closest('button, .person-card, .zoom, .legend, .ancestor-bar, .search-wrap')) return;
   drag = { x: event.clientX - view.x, y: event.clientY - view.y, id: event.pointerId };
+  // A press on a person of the chart is a click until the pointer really moves.
+  if (event.target.closest('[data-chart-person]')) {
+    drag.from = { x: event.clientX, y: event.clientY };
+    return;
+  }
   viewport.setPointerCapture(event.pointerId);
   viewport.classList.add('dragging');
 });
 viewport.addEventListener('pointermove', event => {
   if (drag?.id !== event.pointerId) return;
+  if (drag.from) {
+    if (Math.hypot(event.clientX - drag.from.x, event.clientY - drag.from.y) < 5) return;
+    drag.from = null;
+    viewport.setPointerCapture(event.pointerId);
+    viewport.classList.add('dragging');
+  }
   view.x = event.clientX - drag.x;
   view.y = event.clientY - drag.y;
   scheduleDraw();
@@ -998,6 +1160,17 @@ cards.addEventListener('click', event => {
   if (extend) return extendBranch(extend.closest('[data-person]').dataset.person, extend.dataset.extend);
   const toggle = event.target.closest('.card-toggle');
   if (toggle) openPerson(toggle.closest('[data-person]').dataset.person, true, false);
+});
+
+$('.chart').addEventListener('click', event => {
+  const target = event.target.closest('[data-chart-person]');
+  if (target) openPerson(target.dataset.chartPerson, true, false);
+});
+$('.chart').addEventListener('keydown', event => {
+  const target = event.target.closest('[data-chart-person]');
+  if (!target || !['Enter', ' '].includes(event.key)) return;
+  event.preventDefault();
+  openPerson(target.dataset.chartPerson, true, false);
 });
 
 profileDialog.addEventListener('click', event => {
@@ -1574,6 +1747,7 @@ async function storeProject(project, name, { base = data, ...entry } = {}) {
   const records = entry.action ? diffRecords(base.roots, project.roots) : [];
   const change = records.length ? { ...entry, records } : null;
   const ignored = activeTree ? null : loadIgnored();
+  const firstSosa = activeTree ? null : sosaRoot();
   if (activeTree?.cloud) {
     if (!canEdit()) throw new Error('Cet arbre est partagé en lecture seule.');
     try {
@@ -1598,6 +1772,7 @@ async function storeProject(project, name, { base = data, ...entry } = {}) {
   data = project;
   // An unsaved tree has just been given its place: keep what was set aside in its checks.
   if (ignored?.length) saveIgnored(ignored);
+  if (firstSosa) saveSosaRoot(firstSosa);
   $('#filename').textContent = sourceName;
   renderPermissions();
   renderToolsBadge();
@@ -1917,6 +2092,7 @@ const mergeDialog = createMergeDialog($('#merge-dialog'), {
   onMerge: async ({ project, id }, dropId) => {
     if (savingPerson) return;
     const { name } = project.people.get(id);
+    const numberOne = sosaRoot() === dropId;
     savingPerson = true;
     try {
       await storeProject(project, sourceName, { action: 'merge', subject: name });
@@ -1924,6 +2100,7 @@ const mergeDialog = createMergeDialog($('#merge-dialog'), {
       savingPerson = false;
     }
     if (visible.has(dropId)) visible.add(id);
+    if (numberOne) saveSosaRoot(id);
     showChangedTree(id);
     tools.refresh(`Les deux fiches de ${name} n’en font plus qu’une.`);
     if (activeTree.cloud) moveGrants(activeTree.id, dropId, id);
@@ -1967,6 +2144,22 @@ async function undoChange({ revision, action, subject }) {
 
 const loadChange = revision => activeTree.cloud ? loadCloudChange(activeTree.id, revision) : loadLocalChange(activeTree.id, revision);
 
+const printing = createPrinting($('#print-dialog'), {
+  icon, html, getProject: () => data, activePerson: activePersonId, sosa: treeNumbers,
+  treeName: () => sourceName.replace(/\.ged(?:com)?$/i, ''),
+  view: () => ({ mode, visible, root: rootId, chart: ancestorChart, generations: ancestorGenerations }),
+  profile: person => profile(person, profileSections(person)), loadPictures: root => media.loadPictures(root),
+  meta: person => personMeta(person, profileSections(person)),
+});
+$('#print').onclick = () => printing.open();
+$('#profile-print').onclick = () => printing.open('profile');
+document.addEventListener('keydown', event => {
+  if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'p') return;
+  if (editor.open || document.body.classList.contains('welcoming')) return;
+  event.preventDefault();
+  if (!$('#print-dialog').open) printing.open(profileDialog.open ? 'profile' : null);
+});
+
 const tools = createTools($('#tools-dialog'), {
   icon, html, avatarTone, canEdit, loadIgnored, saveIgnored,
   getProject: () => data, lifespan: fields.dates[1], activePerson: activePersonId,
@@ -1975,7 +2168,8 @@ const tools = createTools($('#tools-dialog'), {
   loadHistory: async () => !activeTree ? [] : activeTree.cloud ? listCloudChanges(activeTree.id) : listLocalChanges(activeTree.id),
   loadChange: async revision => describeChange(data, await loadChange(revision)),
   undoChange,
-  openPerson: findPerson,
+  openPerson: findPerson, sosaRoot,
+  treeName: () => sourceName.replace(/\.ged(?:com)?$/i, ''), printDocument: printing.print,
   editPerson: (id, section) => {
     findPerson(id);
     openEditor(id, null, {}, section);
@@ -1997,7 +2191,7 @@ function renderToolsBadge() {
   const badge = $('#tools-badge');
   badge.hidden = !names.length;
   badge.textContent = names.length;
-  $('#tools').title = names.length ? `À fêter aujourd’hui : ${names.join(', ')}` : 'Dates à fêter, lien de parenté, vérification';
+  $('#tools').title = names.length ? `À fêter aujourd’hui : ${names.join(', ')}` : 'Dates à fêter, lien de parenté, vérification, listes';
   $('#tools').setAttribute('aria-label', names.length ? `Outils. ${$('#tools').title}` : 'Outils');
 }
 
@@ -2135,6 +2329,7 @@ window.addEventListener('popstate', () => {
   if (shareDialog.open) shareDialog.close();
   mergeDialog.close();
   tools.close();
+  printing.close();
   showResults(false);
   if (route.tree === treeKey || (route.saved && route.saved === activeTree?.id)) {
     showPersonRoute(route);
