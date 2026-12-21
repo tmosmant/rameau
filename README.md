@@ -1,29 +1,46 @@
 # Rameau
 
-Rameau est une application web de généalogie qui permet d’explorer et de modifier un arbre à partir d’un fichier GEDCOM.
+[![Site en ligne](https://img.shields.io/website?url=https%3A%2F%2Frameau.mosmant.fr&label=rameau.mosmant.fr&up_message=en%20ligne&down_message=hors%20ligne&logo=cloudflare&logoColor=white)](https://rameau.mosmant.fr/)
+[![Hébergé sur Cloudflare Workers](https://img.shields.io/badge/h%C3%A9berg%C3%A9%20sur-Cloudflare%20Workers-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/static-assets/)
+[![Déployé par Workers Builds](https://img.shields.io/badge/d%C3%A9ploy%C3%A9%20par-Workers%20Builds-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/ci-cd/builds/)
+[![Aperçus de PR](https://img.shields.io/badge/aper%C3%A7us%20de%20PR-activ%C3%A9s-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/configuration/previews/)
+[![Vite](https://img.shields.io/badge/Vite-7-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
+[![Node.js](https://img.shields.io/badge/Node.js-24-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 
-[Ouvrir Rameau](https://rameau.mosmant.fr/)
+Rameau est une application web de généalogie qui permet d’explorer et de modifier un arbre à partir d’un fichier GEDCOM, directement dans le navigateur.
+
+**[Ouvrir Rameau → rameau.mosmant.fr](https://rameau.mosmant.fr/)**
+
+## Fonctionnalités
+
+- **Import et export GEDCOM** : le fichier `.ged` est lu localement, modifié dans l’appli, puis réexporté.
+- **Arbre interactif** sur Canvas, en **vue centrée** sur une personne ou en **arbre complet**, avec zoom, recentrage, plein écran et navigation au pavé tactile ou au doigt.
+- **En-tête de l’arbre** : la personne active s’affiche en titre, avec ses dates et un bouton pour modifier sa fiche.
+- **Menu des arbres** : un clic sur le nom de l’arbre ouvre un menu qui liste les arbres enregistrés sur l’appareil, l’arbre d’exemple et l’import d’un nouveau fichier.
+- **Recherche** par nom ou prénom avec suggestions, accessible avec la touche `/`, y compris en plein écran.
+- **Fiches détaillées** : événements, lieux, professions, parrains et marraines, témoins, heure, poids et taille, circonstances du décès, mariages civil et religieux (champs des exports Cent Familles compris).
+- **Section Famille** : chaque emplacement (parents, frères et sœurs, partenaires, enfants de chaque union) a un bouton **+** pour relier une personne existante ou en créer une nouvelle. Les liens impossibles sont refusés et les écarts d’âge improbables signalés.
+- **Réglages** : choix des champs visibles sur les fiches repliées.
 
 ## Utiliser Rameau
 
-1. Clique sur **Importer un fichier** et sélectionne ton fichier `.ged`. Un arbre de démonstration est disponible au démarrage.
-2. Recherche une personne par prénom ou par nom, puis ouvre sa fiche pour consulter ses événements et ses liens familiaux.
+1. Clique sur **Importer un fichier** et sélectionne ton fichier `.ged`. Un arbre de démonstration est chargé au démarrage.
+2. Recherche une personne dans la barre du haut, puis ouvre sa fiche pour consulter ses événements et ses liens familiaux.
 3. Choisis **Vue centrée** pour explorer les proches d’une personne, ou **Arbre complet** pour voir l’ensemble. Le plein écran conserve la recherche et les commandes de navigation.
-4. Ajoute une personne ou modifie les informations d’une personne existante. Le formulaire propose des valeurs issues de l’arbre pour les noms, lieux, dates et professions.
-5. Dans la section **Famille** d’une fiche, chaque emplacement (parent, frère ou sœur, partenaire, enfant d’une union) a un bouton **+**. Il permet de relier une personne déjà présente dans l’arbre ou d’en créer une nouvelle ; la famille GEDCOM concernée est déduite de l’emplacement. Le bouton de détachement retire un lien après confirmation. Les liens impossibles (boucle, troisième parent…) sont refusés et les écarts d’âge improbables signalés.
-6. Clique sur **Exporter** dans la barre du haut pour télécharger le GED mis à jour.
-
-Dans **Réglages**, tu peux choisir les champs visibles sur les fiches repliées et restaurer les préférences par défaut.
+4. Ajoute une personne avec **Ajouter une personne**, ou modifie la personne active avec le crayon à côté de son nom. Le formulaire propose des valeurs issues de l’arbre pour les noms, lieux, dates et professions.
+5. Dans la section **Famille** d’une fiche, utilise les boutons **+** pour relier un proche ; la famille GEDCOM concernée est déduite de l’emplacement. Le bouton de détachement retire un lien après confirmation.
+6. Clique sur **Exporter** pour télécharger le GED mis à jour.
+7. Pour passer d’un arbre à l’autre, clique sur le nom de l’arbre au-dessus de l’arbre.
 
 ## Données
 
-Le navigateur lit le GED localement. Les arbres modifiés sont enregistrés dans IndexedDB sur l’appareil, et les préférences dans le stockage local du navigateur. Les arbres enregistrés sont accessibles depuis le sélecteur au-dessus de l’arbre. Pour transférer l’arbre vers un autre appareil, exporte le GED puis importe-le sur cet appareil.
+Tout reste sur ton appareil : le GED est lu par le navigateur et n’est envoyé à aucun serveur. Les arbres modifiés sont enregistrés dans IndexedDB, et les préférences dans le stockage local du navigateur. Pour transférer un arbre vers un autre appareil, exporte le GED puis importe-le sur cet appareil.
 
 Un export GEDCOM en UTF-8 est recommandé. Si ton fichier utilise ANSEL, réexporte-le en UTF-8 depuis ton logiciel de généalogie.
 
 ## Développement
 
-Le projet utilise JavaScript, Vite et Canvas. La CI utilise Node.js 24.
+Le projet utilise JavaScript sans framework, Vite et Canvas. Les icônes viennent de [Lucide](https://lucide.dev/). Node.js 24 est recommandé.
 
 ```sh
 npm ci
@@ -33,11 +50,16 @@ npm run dev
 L’adresse du serveur local est affichée par Vite, généralement [http://localhost:5173](http://localhost:5173/).
 
 ```sh
-npm test
-npm run build
-npm run preview
+npm test         # tests node:test (dossier test/)
+npm run build    # build de production dans dist/
+npm run preview  # sert le build localement
 ```
 
 ## Déploiement
 
-Rameau est hébergé sur Cloudflare Workers, à l’adresse [rameau.mosmant.fr](https://rameau.mosmant.fr/). Après chaque push sur `main`, Cloudflare Workers Builds lance `npm test && npm run build` puis `npx wrangler deploy`, qui publie le dossier `dist` en ressources statiques (voir [`wrangler.jsonc`](wrangler.jsonc)). Si un test échoue, rien n’est déployé.
+Rameau est hébergé sur [Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/) (ressources statiques, mode application monopage), à l’adresse [rameau.mosmant.fr](https://rameau.mosmant.fr/). La configuration est dans [`wrangler.jsonc`](wrangler.jsonc).
+
+- **Production** : après chaque push sur `main`, Cloudflare Workers Builds lance `npm test && npm run build` puis `npx wrangler deploy`, qui publie le dossier `dist`. Si un test échoue, rien n’est déployé.
+- **Aperçus de PR** : chaque pull request reçoit une URL d’aperçu (`npm run build` puis `npx wrangler preview`), indiquée par Cloudflare dans la PR. Les tests ne tournent pas sur les aperçus.
+
+Il n’y a pas de GitHub Actions ni de GitHub Pages : tout le déploiement passe par Cloudflare.
