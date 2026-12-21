@@ -31,8 +31,19 @@ async function accessToken(email, claims = {}, key = privateKey) {
   return `${body}.${Buffer.from(signature).toString('base64url')}`;
 }
 
-function setup() {
+function createBucket() {
+  const objects = new Map();
+  return {
+    objects,
+    put: async (key, bytes) => void objects.set(key, bytes),
+    get: async key => objects.has(key) ? { body: objects.get(key) } : null,
+    delete: async keys => [keys].flat().forEach(key => objects.delete(key)),
+  };
+}
+
+function setup(bindings = {}) {
   const env = {
+    ...bindings,
     DB: createD1(),
     ACCESS_TEAM_DOMAIN: team,
     ACCESS_AUD: audience,
@@ -47,7 +58,7 @@ function setup() {
     }
     if (raw) {
       init.body = raw;
-      init.headers['Content-Type'] = 'application/gzip';
+      init.headers['Content-Type'] ??= 'application/gzip';
     }
     return worker.fetch(new Request(origin + path, init), env);
   };
@@ -58,7 +69,7 @@ function setup() {
 test('the account comes from a valid Cloudflare Access token', async () => {
   const { call, login } = setup();
   const token = await login('Alice@Example.org');
-  assert.deepEqual(await (await call('/api/me', { cookie: token })).json(), { user: { email: 'alice@example.org' } });
+  assert.deepEqual(await (await call('/api/me', { cookie: token })).json(), { user: { email: 'alice@example.org', files: false } });
   assert.deepEqual(await (await call('/api/me')).json(), { user: null });
   assert.equal((await call('/api/trees')).status, 401);
 
@@ -168,4 +179,51 @@ test('non-gzip bodies are refused', async () => {
   const owner = await login('owner@example.org');
   const response = await call('/api/trees?name=X', { method: 'POST', cookie: owner, raw: new TextEncoder().encode(gedcom) });
   assert.equal(response.status, 400);
+});
+
+test('photos follow the rights of their tree and disappear with it', async () => {
+  const MEDIA = createBucket();
+  const { env, call, login } = setup({ MEDIA });
+  const [owner, reader, stranger] = await Promise.all(['owner', 'reader', 'stranger'].map(name => login(`${name}@example.org`)));
+  const tree = await (await call('/api/trees?name=X', { method: 'POST', cookie: owner, raw: await gzip(gedcom) })).json();
+  await call(`/api/trees/${tree.id}/shares`, { method: 'POST', cookie: owner, body: { email: 'reader@example.org' } });
+  const name = '11111111-1111-4111-8111-111111111111.jpg';
+  const path = `/api/trees/${tree.id}/files/${name}`;
+  const jpeg = Uint8Array.of(0xff, 0xd8, 0xff, 0xe0, 1, 2);
+  const put = (cookie, raw = jpeg, to = path) => call(to, { method: 'PUT', cookie, raw, headers: { 'Content-Type': 'text/html' } });
+
+  assert.equal((await put(reader)).status, 404);
+  assert.equal((await put(owner, new TextEncoder().encode('<script>'))).status, 415);
+  assert.equal((await put(owner, jpeg, path.replace('.jpg', '.html'))).status, 400);
+  assert.equal((await put(owner, new Uint8Array(10_000_001))).status, 413);
+  assert.equal((await put(owner)).status, 201);
+  assert.equal((await put(owner)).status, 400);
+
+  const seen = await call(path, { cookie: reader });
+  assert.equal(seen.headers.get('Content-Type'), 'image/jpeg');
+  assert.deepEqual(new Uint8Array(await seen.arrayBuffer()), jpeg);
+  assert.equal((await call(path, { cookie: stranger })).status, 404);
+  assert.equal((await call(path)).status, 401);
+  assert.equal((await call(path, { method: 'DELETE', cookie: reader })).status, 404);
+
+  // The storage never grows past the free allowance.
+  env.DB.raw.exec('UPDATE tree_files SET size = 999999999');
+  const second = path.replace('1111.jpg', '1112.jpg');
+  assert.equal((await put(owner, jpeg, second)).status, 413);
+  env.DB.raw.exec('UPDATE tree_files SET size = 6');
+  assert.equal((await put(owner, jpeg, second)).status, 201);
+  assert.equal((await call(second, { method: 'DELETE', cookie: owner })).status, 204);
+  assert.equal(MEDIA.objects.size, 1);
+
+  assert.equal((await call(`/api/trees/${tree.id}`, { method: 'DELETE', cookie: owner })).status, 204);
+  assert.equal(MEDIA.objects.size, 0);
+});
+
+test('without a bucket, photos are refused and the rest works', async () => {
+  const { call, login } = setup();
+  const owner = await login('owner@example.org');
+  const tree = await (await call('/api/trees?name=X', { method: 'POST', cookie: owner, raw: await gzip(gedcom) })).json();
+  const response = await call(`/api/trees/${tree.id}/files/11111111-1111-4111-8111-111111111111.jpg`, { method: 'PUT', cookie: owner, raw: Uint8Array.of(0xff, 0xd8, 0xff) });
+  assert.equal(response.status, 503);
+  assert.equal((await call(`/api/trees/${tree.id}`, { method: 'DELETE', cookie: owner })).status, 204);
 });

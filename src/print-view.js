@@ -16,7 +16,7 @@ const sheetWord = count => `${count} feuille${count > 1 ? 's' : ''}`;
 
 /**
  * The print window. The browser makes the PDF, from its own print dialog.
- * host: { icon, html, getProject, activePerson, view, sosa, treeName, profile, meta }
+ * host: { icon, html, getProject, activePerson, view, sosa, treeName, profile, meta, loadPictures }
  */
 export function createPrinting(dialog, host) {
   const { icon, html } = host;
@@ -100,6 +100,7 @@ export function createPrinting(dialog, host) {
       const width = short * mm;
       const scale = Math.min(room.width / width, room.height / (long * mm));
       box.innerHTML = `<div class="preview-sheets"><div class="preview-paper" style="width:${width * scale}px;height:${long * mm * scale}px"><div style="width:${short}mm;padding:${pageMargin}mm;transform:scale(${scale})">${makeDocument()}</div></div></div><p></p>`;
+      host.loadPictures(box);
       const pages = Math.ceil(box.querySelector('.paper-document').offsetHeight / ((long - 2 * pageMargin) * mm));
       box.querySelector(':scope > p').textContent = `${pages > 1 ? 'Environ ' : ''}${sheetWord(pages)} ${paper}${pages > 1 ? ' · première page' : ''}`;
     }
@@ -119,10 +120,11 @@ export function createPrinting(dialog, host) {
   }
 
   /** Hands a document to the browser's print dialog, which also saves it as a PDF. */
-  function print(content, { landscape = false, sheet = 'A4', fileName } = {}) {
+  async function print(content, { landscape = false, sheet = 'A4', fileName } = {}) {
     paperRoot.innerHTML = content;
     document.body.classList.add('has-paper');
     pageStyle.textContent = `@page { size: ${sheet} ${landscape ? 'landscape' : 'portrait'}; margin: ${pageMargin}mm; }`;
+    await host.loadPictures(paperRoot);
     const before = document.title;
     // Browsers suggest the title of the page as the name of the PDF.
     document.title = fileName.replace(/[\\/:*?"<>|]/g, '-');
