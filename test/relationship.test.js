@@ -62,3 +62,29 @@ test('cousins who married keep both links', () => {
 test('siblings without recorded parents are still siblings', () => {
   assert.equal(findRelationship(tree({ A: ['A /R/', 'M'], B: ['B /R/', 'F'] }, [[[], ['A', 'B']]]), '@A@', '@B@').title, 'sœur');
 });
+
+test('distant cousins are counted by generation, with what it takes to check it', () => {
+  // Two lines of six generations below one couple: A1 and B1 are siblings.
+  const people = { G: ['Guy /Roy/', 'M'], H: ['Eve /Roy/', 'F'] };
+  const families = [[['G', 'H'], ['A1', 'B1']]];
+  for (let depth = 1; depth <= 6; depth++) {
+    for (const [side, sex] of [['A', 'M'], ['B', 'F']]) {
+      people[`${side}${depth}`] = [`${side === 'A' ? 'Paul' : 'Lise'}${depth} /Roy/`, sex];
+      if (depth > 1) families.push([[`${side}${depth - 1}`], [`${side}${depth}`]]);
+    }
+  }
+  const lines = tree(people, families);
+  const between = (up, down) => findRelationship(lines, `@A${up}@`, `@B${down}@`);
+  assert.deepEqual([2, 3, 4, 5, 6].map(depth => between(depth, depth).title), [
+    'cousine germaine', 'cousine issue de germain', 'cousine au 3e degré', 'cousine au 4e degré', 'cousine au 5e degré',
+  ]);
+  assert.equal(between(4, 5).title, 'fille d’une cousine au 3e degré');
+  assert.equal(between(5, 4).title, 'cousine au 3e degré du père');
+  assert.deepEqual(between(4, 4).details, [
+    'On dit aussi « cousine issue d’issus de germains ».',
+    'Lise1 Roy (arrière-grand-mère de Lise4 Roy) et Paul1 Roy (arrière-grand-père de Paul4 Roy) : frère et sœur.',
+    '4 générations d’un côté, 4 de l’autre : 8e degré de parenté en droit civil.',
+  ]);
+  assert.deepEqual(between(1, 1).details, ['1 génération d’un côté, 1 de l’autre : 2e degré de parenté en droit civil.']);
+  assert.equal(between(1, 3).details.length, 1);
+});

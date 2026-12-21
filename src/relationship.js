@@ -122,7 +122,9 @@ function bloodTerm(project, { up, down, sideA, sideB, half }, b) {
   const cousin = (degree, who) => {
     const base = gendered(who, 'cousine', 'cousin', 'cousin(e)');
     return degree === 2 ? `${base} ${gendered(who, 'germaine', 'germain', 'germain(e)')}`
-      : degree === 3 ? `${base} ${gendered(who, 'issue', 'issu', 'issu(e)')} de germain` : `${base} ${gendered(who, 'éloignée', 'éloigné', 'éloigné(e)')}`;
+      : degree === 3 ? `${base} ${gendered(who, 'issue', 'issu', 'issu(e)')} de germain`
+        // Académie française: past "issus de germains", cousins are counted by generation.
+        : `${base} au ${degree - 1}e degré`;
   };
   const degree = Math.min(up, down);
   if (up === down) return direct(cousin(degree, sex));
@@ -137,6 +139,30 @@ function bloodTerm(project, { up, down, sideA, sideB, half }, b) {
   const ancestor = sideA[down - 1];
   const elder = bloodTerm(project, { up: up - down, down: 0 }, ancestor);
   return { title: `${cousin(degree, sex)} ${contracted(elder.phrase)}`, phrase: `${the(cousin(degree, sex), sex)} ${contracted(elder.phrase)}` };
+}
+
+// How a cousinship can be checked by hand: other usual names, the siblings it starts from, the count of generations.
+function bloodDetails(project, link, a, b) {
+  const { up, down, sideA, sideB, half } = link;
+  if (!up || !down) return [];
+  const details = [];
+  const { sex } = project.people.get(b);
+  if (up === down && up === 3) details.push(`On dit aussi « ${gendered(sex, 'petite-cousine', 'petit-cousin', 'petits-cousins')} ».`);
+  if (up === down && up === 4) details.push(`On dit aussi « ${gendered(sex, 'cousine issue', 'cousin issu', 'cousins issus')} d’issus de germains ».`);
+  if (up > 1 && down > 1) {
+    const [first, second] = [[sideB[0], b, down], [sideA[0], a, up]].map(([id, person, depth]) => {
+      const { name, sex: own } = project.people.get(id);
+      const role = bloodTerm(project, { up: depth - 1, down: 0 }, id).title;
+      return { own, text: `${name} (${role} ${ofName(project.people.get(person).name)})` };
+    });
+    const prefix = half ? 'demi-' : '';
+    const [f, g] = [first.own, second.own];
+    const siblings = f === 'F' && g === 'F' ? `${prefix}sœurs` : f === 'M' && g === 'M' ? `${prefix}frères`
+      : 'FM'.includes(f || '?') && 'FM'.includes(g || '?') ? `${prefix}frère et ${prefix}sœur` : 'de la même fratrie';
+    details.push(`${first.text} et ${second.text} : ${siblings}.`);
+  }
+  details.push(`${down} génération${down > 1 ? 's' : ''} d’un côté, ${up} de l’autre : ${up + down}e degré de parenté en droit civil.`);
+  return details;
 }
 
 const married = family => family.node.children.some(node => node.tag === 'MARR');
@@ -213,7 +239,7 @@ const bloodPath = ({ sideA, sideB, ancestors, up, down }, a, b) => up === 0 ? [a
 
 /**
  * What b is to a. Returns null when nothing links them, otherwise
- * { type: 'same' | 'blood' | 'marriage' | 'chain', title, sentence, link?, others, steps, people }.
+ * { type: 'same' | 'blood' | 'marriage' | 'chain', title, sentence, link?, details?, others, steps, people }.
  */
 export function findRelationship(project, a, b) {
   if (a === b) return { type: 'same', title: 'la même personne', sentence: 'C’est la même personne.', others: [], steps: [], people: [a] };
@@ -227,7 +253,7 @@ export function findRelationship(project, a, b) {
     const others = rest.slice(0, 3).map(item => ({ title: bloodTerm(project, item, b).title, ancestors: item.ancestors.filter(Boolean) }));
     if (couple) others.unshift({ title: spouseTerm(project, couple.family, b).title, ancestors: [] });
     return {
-      type: 'blood', title: term.title, sentence: say(term.phrase), link, others,
+      type: 'blood', title: term.title, sentence: say(term.phrase), link, others, details: bloodDetails(project, link, a, b),
       steps: [], people: [...new Set([...bloodPath(link, a, b), ...link.ancestors.filter(Boolean)])],
     };
   }
