@@ -60,8 +60,27 @@ export async function saveLocalTree(tree, project) {
         transaction.abort();
         return;
       }
+      // The tree may have been renamed in another tab, which leaves its revision unchanged.
+      if (check.result) next.name = check.result.name;
       trees.put(next);
       transaction.objectStore('records').put(project.roots, tree.id);
+    };
+  });
+}
+
+export async function renameLocalTree(id, name) {
+  const db = await openStorage();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction('trees', 'readwrite');
+    const trees = transaction.objectStore('trees');
+    let next;
+    transaction.oncomplete = () => resolve(next);
+    transaction.onabort = () => reject(new Error('Impossible de renommer cet arbre sur cet appareil.'));
+    const current = trees.get(id);
+    current.onsuccess = () => {
+      if (!current.result) return transaction.abort();
+      next = { ...current.result, name };
+      trees.put(next);
     };
   });
 }

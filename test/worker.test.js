@@ -147,6 +147,22 @@ test('owners save trees, share them read-only and grant writing on one person', 
   assert.deepEqual((await (await call('/api/trees', { cookie: owner })).json()).owned, []);
 });
 
+test('only the owner renames a tree, without changing its revision', async () => {
+  const { call, login } = setup();
+  const owner = await login('owner@example.org');
+  const reader = await login('reader@example.org');
+  const tree = await (await call('/api/trees?name=arbre.ged', { method: 'POST', cookie: owner, raw: await gzip(gedcom) })).json();
+  await call(`/api/trees/${tree.id}/shares`, { method: 'POST', cookie: owner, body: { email: 'reader@example.org' } });
+
+  const rename = (cookie, name) => call(`/api/trees/${tree.id}`, { method: 'PATCH', cookie, body: { name } });
+  assert.equal((await rename(reader, 'Autre')).status, 404);
+  assert.equal((await rename(owner, '   ')).status, 400);
+  const renamed = await (await rename(owner, ' Famille Martin ')).json();
+  assert.equal(renamed.name, 'Famille Martin');
+  assert.equal(renamed.revision, tree.revision);
+  assert.equal((await (await call('/api/trees', { cookie: reader })).json()).shared[0].name, 'Famille Martin');
+});
+
 test('non-gzip bodies are refused', async () => {
   const { call, login } = setup();
   const owner = await login('owner@example.org');

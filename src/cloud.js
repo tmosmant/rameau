@@ -90,6 +90,11 @@ export async function saveCloudTree(tree, project) {
   return clientTree(await response.json());
 }
 
+export async function renameCloudTree(id, name) {
+  const response = await request(`/api/trees/${serverId(id)}`, { method: 'PATCH', body: { name } });
+  return clientTree(await response.json());
+}
+
 export async function deleteCloudTree(id) {
   await request(`/api/trees/${serverId(id)}`, { method: 'DELETE' });
 }
