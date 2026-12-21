@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseGedcom } from '../src/gedcom.js';
-import { emptyTree, exportGedcom, readPersonFields, relationshipFamilies, savePerson } from '../src/person-editor.js';
+import { emptyTree, exportGedcom, readPersonFields, savePerson } from '../src/person-editor.js';
 
 const project = parseGedcom([
   '0 HEAD', '1 GEDC', '2 VERS 5.5.1', '1 CHAR ANSI',
@@ -34,7 +34,6 @@ test('editing one person preserves alternate names, sources, traits and linked n
 });
 
 test('a child can be attached to a chosen legacy family without losing its partners', () => {
-  assert.deepEqual(relationshipFamilies(project, '@I1@', 'child').map(item => item.id), ['@F1@']);
   const { project: edited, id } = savePerson(project, null, { given: 'Zoé', surname: 'Perrin' },
     { anchorId: '@I1@', role: 'child', familyId: '@F1@' });
   assert.equal(id, '@I3@');

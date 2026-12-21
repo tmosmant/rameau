@@ -1,4 +1,5 @@
 import { buildProject } from './gedcom.js';
+import { linkPeople } from './kinship.js';
 
 const first = (node, tag) => node?.children.find(child => child.tag === tag);
 const nodeValue = (node, tag) => first(node, tag)?.value || '';
@@ -56,60 +57,6 @@ function nextId(records, type) {
   let index = 1;
   while (records.has(`@${type}${index}@`)) index++;
   return `@${type}${index}@`;
-}
-
-export const relationshipLabels = { child: 'Enfant', parent: 'Parent', partner: 'Partenaire' };
-
-export function relationshipFamilies(project, anchorId, role) {
-  const anchor = project.people.get(anchorId);
-  return [...(anchor?.families ?? [])].filter(family => {
-    if (role === 'parent') return family.children.has(anchorId) && family.parents.size < 2;
-    if (role === 'partner') return family.parents.has(anchorId) && family.parents.size === 1;
-    return role === 'child' && family.parents.has(anchorId);
-  });
-}
-
-function linkNewRelative(project, records, person, { anchorId, role, familyId }, roots) {
-  const anchor = records.get(anchorId);
-  if (anchor?.tag !== 'INDI' || !Object.hasOwn(relationshipLabels, role)) {
-    throw new Error('La personne à relier n’est plus disponible.');
-  }
-  const link = (record, tag, id) => {
-    if (!record.children.some(item => item.tag === tag && item.value === id)) record.children.push(node(tag, id));
-  };
-  if (familyId && !relationshipFamilies(project, anchorId, role).some(family => family.id === familyId)) {
-    throw new Error('Cette famille n’est plus disponible pour ce lien.');
-  }
-  const family = familyId ? records.get(familyId) : node('FAM', '', [], nextId(records, 'F'));
-  if (!familyId) appendRecord(roots, family);
-  const addParent = parent => {
-    const memberTags = ['HUSB', 'WIFE', 'PART'];
-    if (!family.children.some(item => memberTags.includes(item.tag) && item.value === parent.id)) {
-      const slots = nodeValue(parent, 'SEX') === 'F' ? ['WIFE', 'HUSB'] : ['HUSB', 'WIFE'];
-      const slot = slots.find(tag => !first(family, tag));
-      if (!slot) throw new Error('Cette famille contient déjà deux partenaires renseignés.');
-      link(family, slot, parent.id);
-    }
-    link(parent, 'FAMS', family.id);
-  };
-  const addChild = child => {
-    link(family, 'CHIL', child.id);
-    link(child, 'FAMC', family.id);
-  };
-  // Preserve existing partners when a legacy GED describes them only through reverse links.
-  if (familyId) {
-    for (const id of project.families.get(familyId).parents) addParent(records.get(id));
-  }
-  if (role === 'child') {
-    addParent(anchor);
-    addChild(person);
-  } else if (role === 'parent') {
-    addChild(anchor);
-    addParent(person);
-  } else {
-    addParent(anchor);
-    addParent(person);
-  }
 }
 
 const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -181,8 +128,9 @@ export function savePerson(project, id, fields, relationship) {
     if (reference.test(values.note)) throw new Error('Ajoute du texte à la note pour la distinguer d’une référence GEDCOM.');
     updateValue(person, editableNote(person), 'NOTE', values.note);
   }
-  if (!existing && relationship) linkNewRelative(project, records, person, relationship, roots);
-  return { project: buildProject(roots), id: person.id };
+  const saved = buildProject(roots);
+  if (existing || !relationship) return { project: saved, id: person.id };
+  return { project: linkPeople(saved, { ...relationship, personId: person.id }), id: person.id };
 }
 
 export function exportGedcom(project) {
