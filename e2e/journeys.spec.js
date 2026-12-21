@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
+import { readZip, writeZip } from '../src/zip.js';
 
 // Every name here is made up.
 const gedcom = `0 HEAD
@@ -59,7 +60,9 @@ async function exported(page, name) {
 }
 
 test('an imported tree says it is not saved, then survives a reload once saved', async ({ page }) => {
+  const worker = page.waitForEvent('worker');
   await importTree(page);
+  expect((await worker).url()).toContain('/assets/import-worker-');
   const notice = page.locator('#import-notice');
   await expect(notice).toContainText('pas encore enregistré');
   await notice.locator('summary').click();
@@ -134,6 +137,11 @@ test('the tree can be explored with the keyboard alone', async ({ page }) => {
   const name = page.locator('#active-name');
   await expect(name).not.toBeEmpty();
   const start = await name.textContent();
+  const cards = page.locator('.cards');
+  const transform = await cards.evaluate(element => element.style.transform);
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect.poll(() => cards.evaluate(element => element.style.transform)).not.toBe(transform);
+  await expect(name).toHaveText(start);
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
   await expect(name).not.toHaveText(start);
@@ -151,8 +159,29 @@ for (const width of [320, 360, 390, 768]) {
     await page.setViewportSize({ width, height: 640 });
     await importTree(page);
     const [legend, zoom] = [await page.locator('.legend').boundingBox(), await page.locator('.zoom').boundingBox()];
-    if (legend) expect(legend.x + legend.width).toBeLessThanOrEqual(zoom.x);
+    expect(legend).not.toBeNull();
+    expect(legend.x + legend.width <= zoom.x || legend.y + legend.height <= zoom.y).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await expect(page.getByRole('button', { name: 'Enregistrer cet arbre' })).toBeInViewport({ ratio: 1 });
   });
 }
+
+test('a GEDZIP import retains its attachments when exported again', async ({ page }) => {
+  const encode = value => new TextEncoder().encode(value);
+  const archive = writeZip([
+    { path: 'gedcom.ged', bytes: encode('0 @I1@ INDI\n1 NAME Paul /Rivet/\n1 OBJE @M1@\n0 @M1@ OBJE\n1 FILE media/acte.pdf\n0 TRLR') },
+    { path: 'media/acte.pdf', bytes: encode('%PDF-1.7') },
+  ]);
+  await page.goto('/arbre/exemple');
+  await page.locator('#file').setInputFiles({ name: 'Rivet.zip', mimeType: 'application/zip', buffer: Buffer.from(await archive.arrayBuffer()) });
+  await expect(page.locator('#tree-status')).toHaveText('Enregistré sur cet appareil');
+  await expect(page.locator('#file-status')).toBeEmpty();
+  await page.reload();
+  await expect(page.locator('#filename')).toHaveText('Rivet');
+  const waiting = page.waitForEvent('download');
+  await menuAction(page, /Exporter avec les photos/);
+  const entries = readZip(await readFile(await (await waiting).path()));
+  const document = entries.find(entry => entry.path.endsWith('.pdf'));
+  expect(document?.path).toMatch(/^medias\//);
+  expect(new TextDecoder().decode(await document.read())).toBe('%PDF-1.7');
+});

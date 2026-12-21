@@ -45,3 +45,13 @@ test('a tree without any mark is shared whole', () => {
   assert.equal(hasConfidential(project), false);
   assert.equal(text, exportGedcom(project));
 });
+
+test('private auxiliary records are removed even when they cite each other', () => {
+  const { text } = share([
+    '0 HEAD', '0 @I1@ INDI', '1 NAME Paul /Rivet/',
+    '0 @I2@ INDI', '1 NAME Rose /Secret/', '1 RESN PRIVACY', '1 NOTE @N1@',
+    '0 @N1@ NOTE Note privée', '1 NOTE @N2@',
+    '0 @N2@ NOTE Autre note privée', '1 NOTE @N1@', '0 TRLR',
+  ]);
+  assert.doesNotMatch(text, /privée|@N1@|@N2@/);
+});

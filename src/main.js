@@ -3,8 +3,7 @@ import './style.css';
 import './home.css';
 import { demo } from './demo.js';
 import { branchNeighbors, initialBranch, visibleBranch } from './branch.js';
-import { associationRole, buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel, isDisproven, nameKey, namedRoles, parseGedcom, readGedcom } from './gedcom.js';
-import { importReport } from './import-report.js';
+import { associationRole, buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel, isDisproven, nameKey, namedRoles, parseGedcom } from './gedcom.js';
 import { hasConfidential, shareableCopy } from './share-export.js';
 import { cardDetailZoom, cardWidth, layoutTree, lineColors, paintTree } from './tree.js';
 import { emptyTree, exportGedcom, readPersonFields } from './person-editor.js';
@@ -18,7 +17,7 @@ import { ConflictError, addCloudRelative, createCloudTree, currentAccount, delet
 import { createActReader } from './act-view.js';
 import { createAuth } from './auth-view.js';
 import { emailCodeUrl, signOutAccount } from './account.js';
-import { addMedia, adoptFiles, fileExtension, maxFileBytes, mediaFolder, mediaItems, mediaTypes, storedNames } from './media.js';
+import { addMedia, mediaFolder, mediaItems, storedNames } from './media.js';
 import { deleteFile, forgetTree, readFile, writeFile } from './media-store.js';
 import { homeMarkup } from './home.js';
 import { neighbour, shortcutFor, shortcutHelp } from './shortcuts.js';
@@ -26,7 +25,7 @@ import { setMarkup } from './markup.js';
 import { createMedia } from './media-view.js';
 import { createMenu } from './menu.js';
 import { appInstalled, installHint, onInstallChange, promptInstall, startServiceWorker } from './install.js';
-import { isZip, readZip, writeZip } from './zip.js';
+import { writeZip } from './zip.js';
 import { describeChange, diffRecords, revertChange } from './history.js';
 import { addLocalChange, listLocalChanges, loadLocalChange } from './local-history.js';
 import { createMergeDialog } from './merge-view.js';
@@ -384,6 +383,7 @@ function renderPermissions() {
 
 // What the file just imported holds that could not be used, until the notice is closed.
 let importIssues = [];
+let importedFiles = null;
 
 /** Under the bar: an imported tree that is not saved yet, and what its file holds that could not be used. */
 function renderImportNotice() {
@@ -395,7 +395,7 @@ function renderImportNotice() {
   const count = importIssues.reduce((total, group) => total + group.count, 0);
   notice.innerHTML = `<div class="notice-row">
       ${unsaved ? `<p><strong>Importé, pas encore enregistré.</strong> <span>Il disparaîtra si tu recharges la page.</span></p>
-        <button id="save-import" class="import" type="button">Enregistrer cet arbre</button>` : '<p><strong>Arbre importé et enregistré.</strong></p>'}
+        <button id="save-import" class="import" type="button" ${readingImport ? 'disabled' : ''}>Enregistrer cet arbre</button>` : '<p><strong>Arbre importé et enregistré.</strong></p>'}
       ${unsaved ? '' : `<button id="close-notice" class="icon-button" type="button" aria-label="Fermer ce message">${icon('x')}</button>`}
     </div>
     ${count ? `<details${open ? ' open' : ''}><summary>${plural(count, 'anomalie')} dans le fichier</summary>
@@ -410,7 +410,7 @@ $('#import-notice').addEventListener('click', async event => {
     importIssues = [];
     renderImportNotice();
   }
-  if (button?.id !== 'save-import' || savingPerson) return;
+  if (button?.id !== 'save-import' || savingPerson || readingImport) return;
   button.disabled = savingPerson = true;
   $('#file-status').textContent = '';
   try {
@@ -433,6 +433,7 @@ const branchDirections = {
 const mountedCards = new Map();
 let view = { x: 0, y: 0, zoom: 1 };
 let importVersion = 0;
+let readingImport;
 
 let treeKey;
 function newTreeKey() {
@@ -456,6 +457,7 @@ function setData(next, filename, isDemo, tree = null) {
   sourceName = filename;
   demoActive = isDemo;
   importIssues = [];
+  importedFiles = null;
   renderPermissions();
   media.reset();
   renderToolsBadge();
@@ -638,13 +640,18 @@ function profile(person, sections) {
     </button>`;
   }
 
-  function details(nodes, parent = null, visited = new Set(), limit = { left: mostDetails, told: false }, depth = 0) {
-    return nodes.filter(hasContent).map(node => {
+  const limit = { left: mostDetails, told: false };
+  function details(nodes, parent = null, visited = new Set(), depth = 0) {
+    const rows = [];
+    for (const node of nodes) {
       if (limit.left <= 0 || depth > deepestDetail) {
-        if (limit.told) return '';
-        limit.told = true;
-        return '<div class="datum"><dd class="datum-value">La suite n’est pas affichée ici, elle reste dans l’arbre et dans l’export.</dd></div>';
+        if (!limit.told) {
+          limit.told = true;
+          rows.push('<div class="datum"><dd class="datum-value">La suite n’est pas affichée ici, elle reste dans l’arbre et dans l’export.</dd></div>');
+        }
+        break;
       }
+      if (!hasContent(node)) continue;
       limit.left--;
       const target = data.records.get(node.value);
       let relative = data.people.get(node.value);
@@ -676,11 +683,12 @@ function profile(person, sections) {
       text = readableValue(text);
       const inline = (compactFields.has(node.tag) || namedRoles.has(node.tag)) && text && !children.some(hasContent) && !relative;
       const shownChildren = children.filter(hasContent);
-      return `<div class="datum${inline ? ' datum-inline' : ''}"><dt>${html(label)}</dt>
+      rows.push(`<div class="datum${inline ? ' datum-inline' : ''}"><dt>${html(label)}</dt>
         ${relative && !familyReference ? `<dd>${personLink(relative)}</dd>` : text ? `<dd class="datum-value">${html(text)}</dd>` : ''}
-        ${shownChildren.length ? `<dd><dl>${details(shownChildren, node, reference ? new Set([...visited, reference.id]) : visited, limit, depth + 1)}</dl></dd>` : ''}
-      </div>`;
-    }).join('');
+        ${shownChildren.length ? `<dd><dl>${details(shownChildren, node, reference ? new Set([...visited, reference.id]) : visited, depth + 1)}</dl></dd>` : ''}
+      </div>`);
+    }
+    return rows.join('');
   }
 
   function lifeEvent(node, label = eventLabel(node)) {
@@ -885,7 +893,10 @@ function renderVisibleCards() {
     const card = document.createElement('article');
     card.dataset.person = id;
     card.className = 'person-card';
-    card.style.cssText = `left:${x}px;top:${y}px;--card-height:${cardHeight}px;--card-width:${cardWidth}px`;
+    card.style.left = `${x}px`;
+    card.style.top = `${y}px`;
+    card.style.setProperty('--card-height', `${cardHeight}px`);
+    card.style.setProperty('--card-width', `${cardWidth}px`);
     mountedCards.set(id, card);
     updateCard(id);
     fragment.append(card);
@@ -1361,7 +1372,7 @@ document.addEventListener('keydown', event => {
   const place = opened.length ? { [profileDialog.id]: 'person', 'tools-dialog': 'tools', [editor.id]: 'edit' }[opened.at(-1).element.id] ?? '' : 'tree';
   const action = shortcutFor(event, place, typing);
   // Arrows belong to the radio buttons and the scrolling areas that have the focus.
-  if (!action || event.repeat && !['move', 'zoomIn', 'zoomOut'].includes(action.name)) return;
+  if (!action || event.repeat && !['move', 'pan', 'zoomIn', 'zoomOut'].includes(action.name)) return;
   event.preventDefault();
   shortcuts[action.name](action.value);
 });
@@ -1381,6 +1392,8 @@ const shortcuts = {
   fit: () => fit(),
   fullscreen: () => fullscreenButton.click(),
   move: walk,
+  pan: direction => pan(direction === 'left' ? 100 : direction === 'right' ? -100 : 0,
+    direction === 'up' ? 100 : direction === 'down' ? -100 : 0),
   tool: tab => (tab !== 'history' || canEdit()) && tools.open(tab, tab === 'kinship' ? { a: activePersonId() } : null),
   save: () => $('#person-form').requestSubmit(),
   'person-edit': () => canEdit() && openEditor(selected),
@@ -1431,30 +1444,32 @@ fileInput.addEventListener('change', () => {
 });
 
 async function importFile(file) {
+  if (storingImport || savingPerson) return;
   const current = ++importVersion;
+  stopImportRead();
+  const controller = new AbortController();
+  readingImport = controller;
+  renderImportNotice();
   $('#file-status').textContent = 'Lecture du fichier…';
   try {
-    const { project, files } = await readImport(file);
+    const { project, files, issues } = await readImport(file, controller.signal);
     if (current !== importVersion) return;
+    readingImport = null;
     const name = file.name.replace(/\.(?:zip|gdz)$/i, '');
     setData(project, name, false);
     rememberTree(null);
     $('#file-status').textContent = '';
-    importIssues = importReport(project);
+    importIssues = issues;
+    importedFiles = files.size ? files : null;
     renderImportNotice();
-    // Photos have to be kept somewhere at once; a GED alone is only stored on this device once modified.
+    // The account and archives with files are saved immediately. A plain local GED can be saved on request.
     if (account || files.size) {
       $('#file-status').textContent = account ? 'Enregistrement dans ton compte…' : 'Enregistrement sur cet appareil…';
       storingImport = true;
       renderImportNotice();
       try {
-        await storeProject(project, name);
-        const missed = canStoreFiles() ? await putFiles(activeTree.id, files) : files.size;
-        media.reset();
-        // The cards were drawn before their portraits could be read.
-        for (const id of mountedCards.keys()) updateCard(id);
-        syncProfile();
-        if (current === importVersion) $('#file-status').textContent = missed ? `${plural(missed, 'photo ou document n’a', 'photos ou documents n’ont')} pas pu être enregistré${missed > 1 ? 's' : ''}.` : '';
+        const missed = await storeProject(project, name);
+        if (current === importVersion && !missed) $('#file-status').textContent = '';
       } catch (error) {
         if (current === importVersion) $('#file-status').textContent = `${error.message || 'Enregistrement impossible.'} L’arbre reste ouvert.`;
       } finally {
@@ -1464,32 +1479,39 @@ async function importFile(file) {
     }
   } catch (error) {
     if (current === importVersion) $('#file-status').textContent = error.message || 'Impossible de lire ce fichier.';
+  } finally {
+    if (readingImport === controller) stopImportRead();
   }
 }
 
-/** Reads a GEDCOM, alone or in an archive with its photos (GEDZIP). */
-async function readImport(file) {
-  const files = new Map();
-  if (!isZip(new Uint8Array(await file.slice(0, 4).arrayBuffer()))) return { project: await readGedcom(file), files };
-  const entries = readZip(new Uint8Array(await file.arrayBuffer()));
-  const gedcom = entries.find(entry => /\.ged(?:com)?$/i.test(entry.path));
-  if (!gedcom) throw new Error('Cette archive ne contient pas de fichier GEDCOM (.ged).');
-  const project = await readGedcom(new Blob([await gedcom.read()]));
-  const supplied = new Map();
-  for (const entry of entries) {
-    if (entry === gedcom || entry.size > maxFileBytes) continue;
-    const bytes = await entry.read();
-    const extension = fileExtension(bytes);
-    if (extension) supplied.set(entry.path, { extension, bytes });
-  }
-  for (const [path, name] of adoptFiles(project, supplied)) {
-    const { bytes, extension } = supplied.get(path);
-    files.set(name, new Blob([bytes], { type: mediaTypes[extension] }));
-  }
-  return { project, files };
+function stopImportRead() {
+  if (!readingImport) return;
+  readingImport.abort();
+  readingImport = null;
+  renderImportNotice();
 }
+
+function readImport(file, signal) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./import-worker.js', import.meta.url), { type: 'module' });
+    const finish = (callback, value) => {
+      signal.removeEventListener('abort', abort);
+      worker.terminate();
+      callback(value);
+    };
+    const abort = () => finish(reject, new DOMException('Import interrompu.', 'AbortError'));
+    signal.addEventListener('abort', abort, { once: true });
+    worker.onmessage = ({ data: result }) => result.error ? finish(reject, new Error(result.error)) : finish(resolve, result);
+    worker.onerror = () => finish(reject, new Error('Impossible de lancer la lecture du fichier.'));
+    worker.onmessageerror = () => finish(reject, new Error('Impossible de récupérer le résultat de la lecture.'));
+    worker.postMessage(file);
+  });
+}
+
 function loadDemo() {
+  if (storingImport) return;
   importVersion++;
+  stopImportRead();
   $('#file-status').textContent = '';
   setData(parseGedcom(demo), 'Famille Moreau', true);
 }
@@ -1609,7 +1631,7 @@ async function fillTreeMenu() {
 const { open: openTreeMenu, close: closeTreeMenu } = createMenu(treeButton, treeMenu, fillTreeMenu);
 treeMenu.addEventListener('click', event => {
   const choice = event.target.closest('button');
-  if (!choice || choice.disabled) return;
+  if (!choice || choice.disabled || storingImport) return;
   if (choice.hasAttribute('data-forget')) {
     if (choice.dataset.confirm) forgetActiveTree();
     else {
@@ -1718,7 +1740,9 @@ async function forgetActiveTree() {
 
 /** Resolves to false when the tree could not be opened, null when something else was opened meanwhile. */
 async function openSavedTree(id) {
+  if (storingImport) return false;
   const current = ++importVersion;
+  stopImportRead();
   try {
     const { tree, project } = isCloudId(id) ? await loadCloudTree(id) : await loadLocalTree(id)
       .then(({ tree, roots }) => ({ tree, project: buildProject(roots) }));
@@ -1783,7 +1807,9 @@ function leaveEditor(closeAll) {
 }
 
 function openEditor(id = null, link = null, prefill = {}, section = '') {
+  if (storingImport) return;
   importVersion++;
+  stopImportRead();
   $('#file-status').textContent = '';
   editing = { id, link, newTree: demoActive && !id && !link };
   const person = data.people.get(id);
@@ -1844,6 +1870,7 @@ function sharedFields(form) {
 
 // change: { action, subject, undoes, base } describes what is being saved, for the history of the tree.
 async function storeProject(project, name, { base = data, ...entry } = {}) {
+  const files = importedFiles;
   const records = entry.action ? diffRecords(base.roots, project.roots) : [];
   const change = records.length ? { ...entry, records } : null;
   const ignored = activeTree ? null : loadIgnored();
@@ -1882,6 +1909,15 @@ async function storeProject(project, name, { base = data, ...entry } = {}) {
   renderPermissions();
   renderToolsBadge();
   navigation.sync();
+  if (!files) return 0;
+  // Keep the original attachments in memory if creating the tree failed and the user tries again.
+  importedFiles = null;
+  const missed = canStoreFiles() ? await putFiles(activeTree.id, files) : files.size;
+  if (missed) $('#file-status').textContent = `${plural(missed, 'photo ou document manquant', 'photos ou documents manquants')}.`;
+  media.reset();
+  for (const id of mountedCards.keys()) updateCard(id);
+  syncProfile();
+  return missed;
 }
 
 // --- Photos and documents ------------------------------------------------------
@@ -2799,7 +2835,7 @@ const navigation = createNavigation({
     return true;
   },
   hold() {
-    if (savingPerson || renaming || mergeDialog.busy()) return true;
+    if (savingPerson || storingImport || renaming || mergeDialog.busy()) return true;
     if (editor.open && personEditor.dirty()) personEditor.requestClose();
     else if (actReader.busy()) actReader.requestClose();
     else return false;

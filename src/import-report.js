@@ -7,7 +7,17 @@ const shown = 50;
 
 /** Returns [{ title, count, items }], empty when everything was understood; items holds the first ones as text. */
 export function importReport(project) {
-  const groups = { missing: [], wrong: [], partners: [], twice: [] };
+  const group = title => ({ title, count: 0, items: [] });
+  const groups = {
+    missing: group('Liens vers une fiche absente du fichier'),
+    wrong: group('Liens vers une fiche du mauvais type, ignorés'),
+    partners: group('Unions contradictoires, ignorées'),
+    twice: group('Numéros de fiche utilisés deux fois : seule la dernière fiche est affichée'),
+  };
+  const add = (group, item) => {
+    group.count++;
+    if (group.items.length < shown) group.items.push(item().slice(0, 240));
+  };
   const nameOf = id => project.people.get(id)?.name;
   const owner = record => {
     if (record.tag === 'INDI') return nameOf(record.id) ?? record.id;
@@ -16,7 +26,7 @@ export function importReport(project) {
   };
   const seen = new Set();
   for (const record of project.roots) {
-    if (record.id && seen.has(record.id)) groups.twice.push(record.id);
+    if (record.id && seen.has(record.id)) add(groups.twice, () => record.id);
     seen.add(record.id);
     const pending = record.children.map(node => ({ node, parent: record }));
     while (pending.length) {
@@ -26,20 +36,17 @@ export function importReport(project) {
       // "@file:id@" points into another file.
       if (!id || id.includes(':')) continue;
       const target = project.records.get(id);
-      const text = `${owner(record)} : ${gedcomFieldLabel(node, parent.tag)} ${id}`;
-      if (!target) groups.missing.push(text);
-      else if (parent === record && expected[node.tag] && target.tag !== expected[node.tag]) groups.wrong.push(text);
+      const text = () => `${owner(record)} : ${gedcomFieldLabel(node, parent.tag)} ${id}`;
+      if (!target) add(groups.missing, text);
+      else if (parent === record && expected[node.tag] && target.tag !== expected[node.tag]) add(groups.wrong, text);
       else if (node.tag === 'FAMS' && parent === record && !project.families.get(id).parents.has(record.id)) {
-        groups.partners.push(`${owner(record)} n’est pas dans le couple de la famille ${id}`);
+        add(groups.partners, () => `${owner(record)} n’est pas dans le couple de la famille ${id}`);
       }
     }
   }
   const { count, lines } = project.skipped ?? { count: 0, lines: [] };
   return [
-    { title: 'Lignes illisibles, laissées de côté', count, items: lines.map(line => `Ligne ${line.number} : ${line.text}`) },
-    { title: 'Liens vers une fiche absente du fichier', items: groups.missing },
-    { title: 'Liens vers une fiche du mauvais type, ignorés', items: groups.wrong },
-    { title: 'Unions contradictoires, ignorées', items: groups.partners },
-    { title: 'Numéros de fiche utilisés deux fois : seule la dernière fiche est affichée', items: groups.twice },
-  ].map(group => ({ count: group.items.length, ...group, items: group.items.slice(0, shown) })).filter(group => group.count);
+    { title: 'Lignes illisibles, laissées de côté', count, items: lines.slice(0, shown).map(line => `Ligne ${line.number} : ${line.text}`) },
+    ...Object.values(groups),
+  ].filter(group => group.count);
 }
