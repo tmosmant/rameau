@@ -113,10 +113,9 @@ export function createTools(dialog, host) {
     results().relation = { key: `${a} ${b}`, value: found };
     if (!found) return empty('waypoints', 'Aucun lien trouvé', `Rien ne relie ${html(person(a).name)} et ${html(person(b).name)} dans cet arbre.`);
     if (found.type === 'same') return empty('user', 'C’est la même personne', 'Choisis deux personnes différentes.');
-    const { link } = found;
     const back = found.type === 'chain' ? null : findRelationship(project(), b, a);
     const facts = [back && `Dans l’autre sens : ${back.sentence}`, found.detail,
-      link && link.up && link.down ? `Parenté au ${link.up + link.down}e degré.` : '',
+      ...found.details ?? [],
       ...found.others.map(other => other.ancestors.length
         ? `Autre lien : ${other.title}, par ${other.ancestors.map(id => person(id).name).join(' et ')}.` : `Aussi : ${other.title}.`)].filter(Boolean);
     return `<div class="kin-result"><div><p class="kin-sentence">${html(found.sentence)}</p>${facts.map(text => `<p>${html(text)}</p>`).join('')}</div>
