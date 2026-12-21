@@ -1,5 +1,6 @@
 import { fanLimit } from './ancestor-chart.js';
 import { visibleBranch } from './branch.js';
+import { setMarkup } from './markup.js';
 import { ancestorList, ancestorTreeDrawing, descendantDepth, descendantList, drawingSheets, fanDrawing, pageMargin, papers, planSheets, profileDocument, treeDrawing } from './print.js';
 import { ancestorSlots } from './sosa.js';
 
@@ -15,16 +16,20 @@ const drawings = new Set(['tree', 'ancestorTree', 'fan']);
 const sheetWord = count => `${count} feuille${count > 1 ? 's' : ''}`;
 
 /**
- * The print window. The browser makes the PDF, from its own print dialog.
- * host: { icon, html, getProject, activePerson, view, sosa, treeName, profile, meta, loadPictures }
+ * Printing, without a button: Ctrl+P (or Cmd+P) opens the window that offers the choices, and the browser's own
+ * print command, which a page cannot stop, prints what is on screen. The browser also makes the PDF.
+ * host: { icon, html, getProject, activePerson, view, sosa, treeName, profile, meta, loadPictures, onScreen }
+ * onScreen() tells what is open: { blocked } when there is nothing to print, { document } for a ready-made one, { kind }.
  */
 export function createPrinting(dialog, host) {
   const { icon, html } = host;
   const body = dialog.querySelector('.print-body');
   const paperRoot = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'print-root' }));
-  const pageStyle = document.head.appendChild(document.createElement('style'));
+  // A constructed sheet: the site's Content-Security-Policy refuses the text of a style element.
+  const pageStyle = new CSSStyleSheet();
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, pageStyle];
   let kind = 'tree', personId = null, generations = 0, paper = 'A4', size = 'large';
-  let drawing = null, candidates = [];
+  let drawing = null, candidates = [], prepared = false;
 
   const project = () => host.getProject();
   const person = () => project().people.get(personId);
@@ -93,13 +98,13 @@ export function createPrinting(dialog, host) {
       const [width, height] = (plan.landscape ? [long, short] : [short, long]).map(value => value * mm);
       const gap = 6;
       const scale = Math.min((room.width - gap * (plan.columns - 1)) / (plan.columns * width), (room.height - gap * (plan.rows - 1)) / (plan.rows * height));
-      box.innerHTML = `<div class="preview-sheets" style="grid-template-columns:repeat(${plan.columns},${width * scale}px);grid-auto-rows:${height * scale}px;gap:${gap}px">${sheets.map(sheet =>
-        `<div class="preview-paper" style="grid-column:${sheet.column + 1};grid-row:${sheet.row + 1}"><div style="padding:${pageMargin}mm;transform:scale(${scale})">${sheet.html}</div></div>`).join('')}</div>
-        <p>${sheetWord(sheets.length)} ${paper}, ${plan.landscape ? 'paysage' : 'portrait'}${plan.unit < 0.13 ? ' · <strong>texte très petit</strong>' : ''}</p>`;
+      setMarkup(box, `<div class="preview-sheets" data-style="grid-template-columns:repeat(${plan.columns},${width * scale}px);grid-auto-rows:${height * scale}px;gap:${gap}px">${sheets.map(sheet =>
+        `<div class="preview-paper" data-style="grid-column:${sheet.column + 1};grid-row:${sheet.row + 1}"><div data-style="padding:${pageMargin}mm;transform:scale(${scale})">${sheet.html}</div></div>`).join('')}</div>
+        <p>${sheetWord(sheets.length)} ${paper}, ${plan.landscape ? 'paysage' : 'portrait'}${plan.unit < 0.13 ? ' · <strong>texte très petit</strong>' : ''}</p>`);
     } else {
       const width = short * mm;
       const scale = Math.min(room.width / width, room.height / (long * mm));
-      box.innerHTML = `<div class="preview-sheets"><div class="preview-paper" style="width:${width * scale}px;height:${long * mm * scale}px"><div style="width:${short}mm;padding:${pageMargin}mm;transform:scale(${scale})">${makeDocument()}</div></div></div><p></p>`;
+      setMarkup(box, `<div class="preview-sheets"><div class="preview-paper" data-style="width:${width * scale}px;height:${long * mm * scale}px"><div data-style="width:${short}mm;padding:${pageMargin}mm;transform:scale(${scale})">${makeDocument()}</div></div></div><p></p>`);
       host.loadPictures(box);
       const pages = Math.ceil(box.querySelector('.paper-document').offsetHeight / ((long - 2 * pageMargin) * mm));
       box.querySelector(':scope > p').textContent = `${pages > 1 ? 'Environ ' : ''}${sheetWord(pages)} ${paper}${pages > 1 ? ' · première page' : ''}`;
@@ -119,18 +124,63 @@ export function createPrinting(dialog, host) {
     if (focus) body.querySelector(focus)?.focus();
   }
 
-  /** Hands a document to the browser's print dialog, which also saves it as a PDF. */
-  async function print(content, { landscape = false, sheet = 'A4', fileName } = {}) {
-    paperRoot.innerHTML = content;
+  /** Puts a document on the paper that the browser prints. */
+  function lay({ content, landscape = false, sheet = 'A4', fileName }) {
+    setMarkup(paperRoot, content);
     document.body.classList.add('has-paper');
-    pageStyle.textContent = `@page { size: ${sheet} ${landscape ? 'landscape' : 'portrait'}; margin: ${pageMargin}mm; }`;
-    await host.loadPictures(paperRoot);
+    pageStyle.replaceSync(`@page { size: ${sheet} ${landscape ? 'landscape' : 'portrait'}; margin: ${pageMargin}mm; }`);
     const before = document.title;
     // Browsers suggest the title of the page as the name of the PDF.
     document.title = fileName.replace(/[\\/:*?"<>|]/g, '-');
     window.addEventListener('afterprint', () => { document.title = before; }, { once: true });
+    return host.loadPictures(paperRoot);
+  }
+  /** The document chosen in the window. */
+  function chosen() {
+    if (!drawings.has(kind)) return { content: makeDocument(), sheet: paper, fileName: title() };
+    const paperDrawing = makeDrawing('paper-arc');
+    const plan = planSheets(paperDrawing, paper, size);
+    return { content: drawingSheets(paperDrawing, plan, title()).map(sheet => sheet.html).join(''), landscape: plan.landscape, sheet: paper, fileName: title() };
+  }
+  async function print(request) {
+    prepared = true;
+    await lay(request);
     window.print();
   }
+
+  /** Starts from what is on screen. */
+  function choose(next) {
+    const { mode, chart, root } = host.view();
+    const active = host.activePerson();
+    candidates = mode === 'ancestors' && !next && active !== root ? [root, active] : [active];
+    [personId] = candidates;
+    kind = next ?? (mode === 'ancestors' ? chart === 'fan' ? 'fan' : 'ancestorTree' : 'tree');
+    generations = mode === 'ancestors' && !next ? host.view().generations : 0;
+    size = kind === 'fan' ? 'page' : 'large';
+  }
+
+  document.addEventListener('keydown', event => {
+    if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'p') return;
+    const { blocked, document: ready, kind: next = null } = host.onScreen();
+    if (blocked) return;
+    event.preventDefault();
+    if (event.repeat || dialog.open) return;
+    if (ready) return void print(ready);
+    choose(next);
+    dialog.showModal();
+    render('[name="print-kind"]:checked');
+  });
+  // Printing started from the menu of the browser: there is no time left to ask anything.
+  window.addEventListener('beforeprint', () => {
+    if (prepared) return void (prepared = false);
+    const { blocked, document: ready, kind: next = null } = host.onScreen();
+    if (blocked) return document.body.classList.remove('has-paper');
+    if (dialog.open) return void lay(chosen());
+    if (ready) return void lay(ready);
+    choose(next);
+    size = 'page';
+    lay(chosen());
+  });
 
   body.addEventListener('change', event => {
     const { id, name: field, value } = event.target;
@@ -146,26 +196,8 @@ export function createPrinting(dialog, host) {
   });
   dialog.addEventListener('click', event => {
     if (event.target === dialog || event.target.closest('[data-close]')) return dialog.close();
-    if (!event.target.closest('[data-print]')) return;
-    if (!drawings.has(kind)) return print(makeDocument(), { sheet: paper, fileName: title() });
-    const paperDrawing = makeDrawing('paper-arc');
-    const plan = planSheets(paperDrawing, paper, size);
-    print(drawingSheets(paperDrawing, plan, title()).map(sheet => sheet.html).join(''), { landscape: plan.landscape, sheet: paper, fileName: title() });
+    if (event.target.closest('[data-print]')) print(chosen());
   });
 
-  return {
-    open(next = null) {
-      const { mode, chart, root } = host.view();
-      const active = host.activePerson();
-      candidates = mode === 'ancestors' && !next && active !== root ? [root, active] : [active];
-      [personId] = candidates;
-      kind = next ?? (mode === 'ancestors' ? chart === 'fan' ? 'fan' : 'ancestorTree' : 'tree');
-      generations = mode === 'ancestors' && !next ? host.view().generations : 0;
-      size = kind === 'fan' ? 'page' : 'large';
-      if (!dialog.open) dialog.showModal();
-      render('[name="print-kind"]:checked');
-    },
-    print,
-    close() { if (dialog.open) dialog.close(); },
-  };
+  return { close() { if (dialog.open) dialog.close(); } };
 }
