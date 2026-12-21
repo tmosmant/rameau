@@ -1,4 +1,4 @@
-// API de Rameau : comptes (connexion par Cloudflare Access), arbres enregistrés dans D1,
+// API de Rameau : comptes (email et mot de passe, voir auth.js), arbres enregistrés dans D1,
 // partage en lecture seule et écriture limitée à une fiche, photos et documents dans R2.
 // Les ressources statiques (dist/) sont servies par Cloudflare ; seul /api/* passe par ce Worker.
 import { parseGedcom } from '../src/gedcom.js';
@@ -6,7 +6,8 @@ import { exportGedcom, savePerson } from '../src/person-editor.js';
 import { changeActions, diffRecords, historyLimit } from '../src/history.js';
 import { planLink } from '../src/kinship.js';
 import { fileExtension, maxFileBytes, mediaNamePattern, mediaTypes } from '../src/media.js';
-import { accessEmail } from './access.js';
+import { authRoute, currentUser, requireUser, withSession } from './auth.js';
+import { HttpError, json, normalizeEmail, readJson, secure } from './http.js';
 import { explainFailure, extract, extractionInput, readingInput, transcribe } from './acts.js';
 
 // D1 refuse une valeur de plus de 2 Mo : on garde de la marge.
@@ -20,63 +21,6 @@ const maxActCalls = 40;
 const relativeRoles = new Set(['parent', 'child']);
 const personFields = ['given', 'surname', 'suffix', 'sex', 'birthDate', 'birthPlace', 'deathDate', 'deathPlace', 'job', 'residence', 'note'];
 
-class HttpError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
-}
-
-const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
-  status,
-  headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers },
-});
-
-function secure(response) {
-  const headers = new Headers(response.headers);
-  headers.set('Cache-Control', 'no-store');
-  headers.set('X-Content-Type-Options', 'nosniff');
-  headers.set('Referrer-Policy', 'no-referrer');
-  return new Response(response.body, { status: response.status, headers });
-}
-
-export function normalizeEmail(value) {
-  const email = String(value ?? '').trim().toLowerCase();
-  if (email.length > 254 || !/^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+$/.test(email)) {
-    throw new HttpError(400, 'Cette adresse email n’est pas valide.');
-  }
-  return email;
-}
-
-async function readJson(request) {
-  if (!request.headers.get('Content-Type')?.startsWith('application/json')) {
-    throw new HttpError(415, 'Requête attendue en JSON.');
-  }
-  try {
-    return await request.json();
-  } catch {
-    throw new HttpError(400, 'Requête illisible.');
-  }
-}
-
-async function currentUser(request, env) {
-  const email = await accessEmail(request, env);
-  if (!email) return null;
-  let user = await env.DB.prepare('SELECT id, email FROM users WHERE email = ?').bind(email).first();
-  if (!user) {
-    await env.DB.prepare('INSERT INTO users (id, email, created_at) VALUES (?, ?, ?) ON CONFLICT (email) DO NOTHING')
-      .bind(crypto.randomUUID(), email, Date.now()).run();
-    user = await env.DB.prepare('SELECT id, email FROM users WHERE email = ?').bind(email).first();
-  }
-  return user;
-}
-
-async function requireUser(request, env) {
-  const user = await currentUser(request, env);
-  if (!user) throw new HttpError(401, 'Connecte-toi pour continuer.');
-  return user;
-}
-
 // --- Arbres ------------------------------------------------------------------
 
 const treeColumns = 't.id, t.name, t.people, t.revision, t.updated_at AS updatedAt';
@@ -87,6 +31,8 @@ async function treeAccess(env, user, id) {
   if (!tree) return null;
   const { owner_id: ownerId, ...meta } = tree;
   if (ownerId === user.id) return { ...meta, role: 'owner', nodes: [] };
+  // Les partages se font par adresse : il faut l'avoir prouvée (code reçu par email) pour en profiter.
+  if (!user.verified) return null;
   const [share, grants] = await Promise.all([
     env.DB.prepare('SELECT 1 AS found FROM tree_shares WHERE tree_id = ? AND email = ?').bind(id, user.email).first(),
     env.DB.prepare('SELECT person_id FROM node_grants WHERE tree_id = ? AND email = ?').bind(id, user.email).all(),
@@ -112,6 +58,8 @@ async function listTrees(env, user) {
       WHERE t.owner_id <> ?2 AND t.id IN (SELECT tree_id FROM tree_shares WHERE email = ?1 UNION SELECT tree_id FROM node_grants WHERE email = ?1)
       ORDER BY t.updated_at DESC`).bind(user.email, user.id).all(),
   ]);
+  // Sans adresse prouvée, on dit seulement combien d'arbres attendent la confirmation.
+  if (!user.verified) return json({ owned: owned.results, shared: [], waiting: shared.results.length });
   return json({ owned: owned.results, shared: shared.results });
 }
 
@@ -483,16 +431,11 @@ async function route(request, env) {
   if (!['GET', 'HEAD'].includes(method) && request.headers.get('Origin') !== url.origin) {
     throw new HttpError(403, 'Requête refusée.');
   }
-  // Lien de connexion : Access demande le code reçu par email avant d'arriver ici, puis on revient à l'appli.
-  if (pathname === '/api/auth/login' && method === 'GET') {
-    await requireUser(request, env);
-    const target = url.searchParams.get('retour') ?? '/';
-    const safe = target.startsWith('/') && !target.startsWith('//') && !target.startsWith('/\\') ? target : '/';
-    return new Response(null, { status: 302, headers: { Location: new URL(safe, url.origin).href } });
-  }
+  const auth = await authRoute(request, env, url);
+  if (auth) return auth;
   if (pathname === '/api/me' && method === 'GET') {
     const user = await currentUser(request, env);
-    return json({ user: user ? { email: user.email, files: Boolean(env.MEDIA), acts: Boolean(env.AI) } : null });
+    return json({ user: user ? { email: user.email, verified: user.verified, files: Boolean(env.MEDIA), acts: Boolean(env.AI) } : null });
   }
 
   const user = await requireUser(request, env);
@@ -542,9 +485,9 @@ export default {
     const { pathname } = new URL(request.url);
     if (!pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
     try {
-      return secure(await route(request, env));
+      return secure(withSession(request, await route(request, env)));
     } catch (error) {
-      if (error instanceof HttpError) return secure(json({ error: error.message }, error.status));
+      if (error instanceof HttpError) return secure(json({ error: error.message, ...error.extra }, error.status));
       console.error(error);
       return secure(json({ error: 'Erreur du serveur. Réessaie plus tard.' }, 500));
     }

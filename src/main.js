@@ -10,8 +10,10 @@ import { eventChildren, eventLabel, familyEventLabel, hasContent, visibleEvents 
 import { profileSections } from './profile-sections.js';
 import { familyOverview, linkPeople, planLink, unlinkPerson } from './kinship.js';
 import { deleteLocalTree, listLocalTrees, loadLocalTree, renameLocalTree, saveLocalTree } from './local-trees.js';
-import { ConflictError, addCloudRelative, createCloudTree, currentAccount, deleteCloudTree, downloadFile, extractAct, forgetAccount, grantPerson, isCloudId, listCloudChanges, listCloudTrees, listShares, loadCloudChange, loadCloudTree, removeFile, renameCloudTree, revokePerson, saveCloudTree, shareTree, signInUrl, signOutUrl, transcribeAct, unshareTree, uploadFile } from './cloud.js';
+import { ConflictError, addCloudRelative, createCloudTree, currentAccount, deleteCloudTree, downloadFile, extractAct, forgetAccount, grantPerson, isCloudId, listCloudChanges, listCloudTrees, listShares, loadCloudChange, loadCloudTree, removeFile, renameCloudTree, revokePerson, saveCloudTree, shareTree, signInUrl, transcribeAct, unshareTree, uploadFile } from './cloud.js';
 import { createActReader } from './act-view.js';
+import { createAuth } from './auth-view.js';
+import { emailCodeUrl, signOutAccount } from './account.js';
 import { addMedia, adoptFiles, fileExtension, maxFileBytes, mediaFolder, mediaItems, mediaTypes, storedNames } from './media.js';
 import { deleteFile, forgetTree, readFile, writeFile } from './media-store.js';
 import { setMarkup } from './markup.js';
@@ -31,7 +33,7 @@ import { bindTouchNavigation } from './touch-navigation.js';
 import { matchRanges, searchPeople, searchTerms } from './person-search.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
-const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down,merge,link,undo-2,redo-2,scan-text}.svg', { eager: true, query: '?raw', import: 'default' });
+const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down,merge,link,undo-2,redo-2,scan-text,key-round,fingerprint,shield-check,smartphone,eye-off,copy,lock-keyhole,mail-check,badge-check}.svg', { eager: true, query: '?raw', import: 'default' });
 const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '';
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -310,7 +312,7 @@ document.querySelector('#app').innerHTML = `
       <p id="welcome-notice" class="welcome-notice" role="status" hidden></p>
       <div class="welcome-actions">
         <div class="welcome-option">
-          <a id="welcome-sign-in" class="import welcome-action" href="/api/auth/login">${icon('mail')} Se connecter</a>
+          <a id="welcome-sign-in" class="import welcome-action" href="/api/auth/login">${icon('log-in')} Se connecter</a>
           <small>Sauvegardé en ligne, sur tous tes appareils</small>
         </div>
         <div class="welcome-option">
@@ -327,7 +329,7 @@ document.querySelector('#app').innerHTML = `
               <li>Chaque modification est enregistrée en ligne.</li>
               <li>Tu retrouves tes arbres sur ordinateur, tablette et téléphone.</li>
               <li>Tu peux partager un arbre en lecture, ou ouvrir une fiche à un proche pour qu’il la complète.</li>
-              <li>Pas de mot de passe : un code arrive par email, le compte est créé à la première connexion.</li>
+              <li>Un email et un mot de passe, ou une passkey (Touch ID, Face ID). Tu restes connecté un mois.</li>
             </ul>
           </div>
           <div>
@@ -1477,6 +1479,8 @@ async function fillTreeMenu() {
     <p class="menu-label">Mes arbres en ligne${cloud.offline ? ' · copies hors ligne' : ''}</p>
     ${cloudError ? `<p class="menu-empty">${html(cloudError)}</p>` : cloudRows.join('') || '<p class="menu-empty">Aucun pour l’instant. Un arbre importé ou créé est enregistré dans ton compte.</p>'}
     ${sharedRows.length ? `<p class="menu-label">Partagés avec moi</p>${sharedRows.join('')}` : ''}
+    ${cloud.waiting ? `<p class="menu-label">Partagés avec moi</p><a role="menuitem" class="menu-link" href="${html(emailCodeUrl())}"><span class="menu-check">${icon('mail-check')}</span>
+      <span class="menu-text"><strong>${plural(cloud.waiting, 'arbre t’attend', 'arbres t’attendent')}</strong><small>Confirme ton adresse avec un code reçu par email pour ${cloud.waiting > 1 ? 'les' : 'l’'}ouvrir.</small></span></a>` : ''}
     ${activeTree && !activeTree.cloud && !account.offline ? `<button type="button" role="menuitem" data-upload><span class="menu-check">${icon('cloud')}</span>
       <span class="menu-text"><strong>Copier « ${html(activeTree.name)} » dans mon compte</strong><small>Pour le retrouver sur tous tes appareils et le partager.</small></span></button>` : ''}
     <hr>` : `
@@ -2334,6 +2338,7 @@ const { close: closeAccountMenu } = createMenu($('#account'), accountMenu, () =>
   accountMenu.innerHTML = `${account ? `<p class="menu-account"><strong>${html(account.email)}</strong>
       ${account.offline ? 'Hors ligne : tes arbres en ligne sont en lecture seule.' : 'Tes arbres en ligne te suivent sur tous tes appareils.'}</p><hr>`
     : `<a role="menuitem" class="menu-link" href="/api/auth/login"><span class="menu-check">${icon('log-in')}</span><span class="menu-text"><strong>Se connecter</strong></span></a>`}
+    ${account && !account.offline ? entry('data-security', 'shield-check', 'Sécurité du compte') : ''}
     ${entry('data-settings', 'settings-2', 'Réglages')}
     ${account ? entry('data-logout', 'log-out', 'Se déconnecter') : ''}`;
 });
@@ -2342,12 +2347,14 @@ accountMenu.addEventListener('click', event => {
   if (!choice) return;
   closeAccountMenu(true);
   if (choice.hasAttribute('data-settings')) openSettings();
+  if (choice.hasAttribute('data-security')) auth.openSecurity();
   if (choice.hasAttribute('data-logout')) signOut();
 });
 async function signOut() {
   if (activeTree?.cloud) rememberTree(null);
+  await signOutAccount();
   await forgetAccount();
-  location.assign(signOutUrl(`${location.origin}/?deconnecte`));
+  location.assign('/?deconnecte');
 }
 
 // Without an account or a tree on this device, Rameau starts by explaining the two ways to use it.
@@ -2462,11 +2469,15 @@ new ResizeObserver(() => {
   draw();
 }).observe(viewport);
 
-// Come back to the same tree and profile after signing in.
+// Sign-in links open the sign-in window; it then comes back to the same tree and profile.
+const auth = createAuth({ icon, html });
 document.addEventListener('click', event => {
   const link = event.target.closest('a[href^="/api/auth/login"]');
-  if (link) link.href = signInUrl();
+  if (!link) return;
+  event.preventDefault();
+  auth.open('signin');
 });
+auth.handleReturn();
 
 // Back online: replace the offline copy by the current tree.
 window.addEventListener('online', async () => {
