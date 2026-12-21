@@ -164,7 +164,7 @@ document.querySelector('#app').innerHTML = `
       <span class="account-avatar">${icon('circle-user-round')}</span>
       <span class="account-who"><small>Connecté avec</small><strong id="account-address"></strong></span>
     </div>
-    <ul class="welcome-points account-points">
+    <ul class="account-points">
       <li>${icon('cloud')} Tes arbres sont enregistrés en ligne à chaque modification.</li>
       <li>${icon('monitor-smartphone')} Tu les retrouves sur tous tes appareils en te connectant avec cette adresse.</li>
       <li>${icon('users')} Tu peux les partager avec ta famille depuis le bouton « Partager ».</li>
@@ -175,39 +175,71 @@ document.querySelector('#app').innerHTML = `
     </div>
   </dialog>
   <section id="welcome" class="welcome" aria-labelledby="welcome-title" hidden>
+    <div class="welcome-glow" aria-hidden="true"><i></i><i></i><i></i></div>
     <div class="welcome-inner">
       <div class="brand welcome-brand"><div class="brand-icon">${icon('sprout')}</div><span>Rameau<span class="brand-dot">.</span></span></div>
-      <h1 id="welcome-title">Bienvenue sur Rameau</h1>
-      <p class="welcome-lead">Explore et complète ton arbre généalogique. Choisis comment tu veux travailler : tu pourras changer d’avis plus tard.</p>
+      <svg class="welcome-tree" viewBox="0 0 320 210" aria-hidden="true">
+          <g class="tree-links" fill="none">
+            <path class="l1" d="M160 172 C160 150 100 150 100 128"/>
+            <path class="l1" d="M160 172 C160 150 220 150 220 128"/>
+            <path class="l2" d="M100 106 C100 84 60 84 60 62"/>
+            <path class="l2" d="M100 106 C100 84 130 84 130 62"/>
+            <path class="l2" d="M220 106 C220 84 190 84 190 62"/>
+            <path class="l2" d="M220 106 C220 84 260 84 260 62"/>
+            <path class="l3" d="M60 40 C60 26 40 26 40 14"/>
+            <path class="l3" d="M130 40 C130 26 150 26 150 14"/>
+            <path class="l3" d="M260 40 C260 26 280 26 280 14"/>
+          </g>
+          <g class="tree-nodes">
+            <circle class="n0 me" cx="160" cy="184" r="13"/>
+            <circle class="n1 sage" cx="100" cy="117" r="11"/>
+            <circle class="n1 rose" cx="220" cy="117" r="11"/>
+            <circle class="n2 sage" cx="60" cy="51" r="9"/>
+            <circle class="n2 rose" cx="130" cy="51" r="9"/>
+            <circle class="n2 sage" cx="190" cy="51" r="9"/>
+            <circle class="n2 rose" cx="260" cy="51" r="9"/>
+            <circle class="n3 leaf" cx="40" cy="10" r="5"/>
+            <circle class="n3 leaf" cx="150" cy="10" r="5"/>
+            <circle class="n3 leaf" cx="280" cy="10" r="5"/>
+          </g>
+        </svg>
+      <h1 id="welcome-title">Ton arbre, branche par branche</h1>
+      <p class="welcome-lead">Explore, complète et partage ta généalogie.</p>
       <p id="welcome-notice" class="welcome-notice" role="status" hidden></p>
-      <div class="welcome-choices">
-        <article class="welcome-choice recommended">
-          <span class="welcome-tag">Recommandé</span>
-          <div class="welcome-icon">${icon('cloud')}</div>
-          <h2>Avec un compte</h2>
-          <p>Tout est sauvegardé en ligne : tu retrouves tes arbres plus tard.</p>
-          <ul class="welcome-points">
-            <li>${icon('cloud')} Chaque modification est enregistrée en ligne</li>
-            <li>${icon('monitor-smartphone')} Tes arbres sur ton ordinateur, ta tablette et ton téléphone</li>
-            <li>${icon('users')} Partage en lecture, ou ouvre une fiche à un proche pour qu’il la complète</li>
-            <li>${icon('file-up')} Import et export de fichiers GEDCOM</li>
-          </ul>
-          <a id="welcome-sign-in" class="import welcome-action" href="/api/auth/login">${icon('mail')} Se connecter avec mon email</a>
-          <small class="welcome-note">Pas de mot de passe : tu reçois un code par email. Le compte est créé à la première connexion.</small>
-        </article>
-        <article class="welcome-choice">
-          <div class="welcome-icon guest">${icon('hard-drive')}</div>
-          <h2>En invité</h2>
-          <p>Sans compte, tout reste dans ce navigateur, sur cet appareil.</p>
-          <ul class="welcome-points">
-            <li>${icon('wifi-off')} Rien n’est envoyé sur internet</li>
-            <li>${icon('hard-drive')} Tes arbres sont gardés dans ce navigateur uniquement</li>
-            <li>${icon('file-up')} Import et export de fichiers GEDCOM</li>
-          </ul>
-          <button id="welcome-guest" type="button" class="secondary welcome-action">Continuer en invité</button>
-          <small class="welcome-note">Si tu vides les données du navigateur, les arbres non exportés sont perdus.</small>
-        </article>
+      <div class="welcome-actions">
+        <div class="welcome-option">
+          <a id="welcome-sign-in" class="import welcome-action" href="/api/auth/login">${icon('mail')} Se connecter</a>
+          <small>Sauvegardé en ligne, sur tous tes appareils</small>
+        </div>
+        <div class="welcome-option">
+          <button id="welcome-guest" type="button" class="secondary welcome-action">${icon('hard-drive')} Continuer en invité</button>
+          <small>Tout reste dans ce navigateur</small>
+        </div>
       </div>
+      <details class="welcome-more">
+        <summary>Quelle différence entre les deux ?${icon('chevron-down')}</summary>
+        <div class="welcome-compare">
+          <div>
+            <h2>${icon('cloud')} Avec un compte</h2>
+            <ul>
+              <li>Chaque modification est enregistrée en ligne.</li>
+              <li>Tu retrouves tes arbres sur ordinateur, tablette et téléphone.</li>
+              <li>Tu peux partager un arbre en lecture, ou ouvrir une fiche à un proche pour qu’il la complète.</li>
+              <li>Pas de mot de passe : un code arrive par email, le compte est créé à la première connexion.</li>
+            </ul>
+          </div>
+          <div>
+            <h2>${icon('hard-drive')} En invité</h2>
+            <ul>
+              <li>Rien n’est envoyé sur internet.</li>
+              <li>Tes arbres restent dans ce navigateur, sur cet appareil uniquement.</li>
+              <li>Si tu vides les données du navigateur, les arbres non exportés sont perdus.</li>
+              <li>Tu peux te connecter plus tard et copier tes arbres dans ton compte.</li>
+            </ul>
+          </div>
+        </div>
+        <p class="welcome-both">${icon('file-up')} Dans les deux cas, tu importes et exportes tes fichiers GEDCOM.</p>
+      </details>
     </div>
   </section>
   <dialog id="settings-dialog" aria-labelledby="settings-title">
