@@ -13,6 +13,7 @@
     "lucide-static": "0.563.0"
   },
   "devDependencies": {
-    "vite": "^7.3.0"
+    "vite": "^7.3.0",
+    "wrangler": "4.176.2"
   }
 }

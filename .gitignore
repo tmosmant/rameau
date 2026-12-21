@@ -5,3 +5,4 @@ dist/
 *.ged
 *.gedcom
 *.gedzip
+.wrangler/

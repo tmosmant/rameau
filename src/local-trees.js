@@ -65,3 +65,14 @@ export async function saveLocalTree(tree, project) {
     };
   });
 }
+
+export async function deleteLocalTree(id) {
+  const db = await openStorage();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(['trees', 'records'], 'readwrite');
+    transaction.objectStore('trees').delete(id);
+    transaction.objectStore('records').delete(id);
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(new Error('Impossible de supprimer cet arbre de cet appareil.'));
+  });
+}

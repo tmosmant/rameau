@@ -5,12 +5,12 @@ import { associationRole, buildProject, formatGedcomDate, formatPlace, gedcomFie
 import { cardDetailZoom, cardWidth, layoutTree, paintTree } from './tree.js';
 import { emptyTree, exportGedcom, readPersonFields, savePerson } from './person-editor.js';
 import { familyOverview, linkPeople, planLink, unlinkPerson } from './kinship.js';
-import { listLocalTrees, loadLocalTree, saveLocalTree } from './local-trees.js';
+import { deleteLocalTree, listLocalTrees, loadLocalTree, saveLocalTree } from './local-trees.js';
 import { bindTouchNavigation } from './touch-navigation.js';
 import { matchRanges, searchPeople, searchTerms } from './person-search.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
-const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,scan,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink}.svg', { eager: true, query: '?raw', import: 'default' });
+const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,scan,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2}.svg', { eager: true, query: '?raw', import: 'default' });
 const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '';
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -1000,7 +1000,11 @@ async function openTreeMenu() {
     ${rows.join('') || '<p class="menu-empty">Aucun pour l’instant. Un arbre importé est enregistré ici dès sa première modification.</p>'}
     <hr>
     ${item({ attrs: 'data-demo', checked: demoActive, title: 'Arbre d’exemple', detail: 'Famille Moreau', symbol: icon('sprout') })}
-    <button type="button" role="menuitem" data-import><span class="menu-check">${icon('upload')}</span><span class="menu-text"><strong>Importer un fichier GEDCOM…</strong></span></button>`;
+    <button type="button" role="menuitem" data-import><span class="menu-check">${icon('upload')}</span><span class="menu-text"><strong>Importer un fichier GEDCOM…</strong></span></button>
+    ${activeTree ? `<hr><button type="button" role="menuitem" class="menu-danger" data-forget>
+      <span class="menu-check">${icon('trash-2')}</span>
+      <span class="menu-text"><strong>Supprimer « ${html(activeTree.name)} » de cet appareil</strong><small>Exporte d’abord le GED si tu veux en garder une copie.</small></span>
+    </button>` : ''}`;
   treeMenu.hidden = false;
   treeButton.setAttribute('aria-expanded', 'true');
   (treeMenu.querySelector('[aria-checked="true"]:not(:disabled)') ?? treeMenuItems()[0])?.focus({ preventScroll: true });
@@ -1012,6 +1016,16 @@ treeButton.addEventListener('click', () => {
 treeMenu.addEventListener('click', event => {
   const choice = event.target.closest('button');
   if (!choice || choice.disabled) return;
+  if (choice.hasAttribute('data-forget')) {
+    if (choice.dataset.confirm) forgetActiveTree();
+    else {
+      // Deleting cannot be undone: the first click only asks for confirmation.
+      choice.dataset.confirm = 'true';
+      choice.querySelector('strong').textContent = 'Confirmer la suppression ?';
+      choice.querySelector('small').textContent = 'L’arbre sera effacé de ce navigateur. Le fichier GED d’origine n’est pas touché.';
+    }
+    return;
+  }
   closeTreeMenu();
   if (choice.dataset.tree && choice.dataset.tree !== activeTree?.id) openSavedTree(choice.dataset.tree);
   if (choice.hasAttribute('data-demo') && !demoActive) {
@@ -1038,6 +1052,22 @@ treeMenu.addEventListener('keydown', event => {
 document.addEventListener('click', event => {
   if (!event.composedPath().includes(treeMenu.parentElement)) closeTreeMenu();
 });
+
+async function forgetActiveTree() {
+  const tree = activeTree;
+  if (!tree) return;
+  closeTreeMenu(true);
+  try {
+    await deleteLocalTree(tree.id);
+  } catch (error) {
+    $('#file-status').textContent = error.message || 'Impossible de supprimer cet arbre.';
+    return;
+  }
+  if (activeTree?.id !== tree.id) return;
+  loadDemo();
+  rememberTree(null);
+  $('#file-status').textContent = `« ${tree.name} » a été supprimé de cet appareil.`;
+}
 
 async function openSavedTree(id, route = null) {
   const current = ++importVersion;
@@ -1112,6 +1142,8 @@ function openEditor(id = null, link = null, prefill = {}) {
 async function storeProject(project, name) {
   const tree = activeTree ?? { id: newTreeKey(), revision: 0, name };
   activeTree = await saveLocalTree(tree, project);
+  // Ask the browser not to evict saved trees when storage runs low.
+  navigator.storage?.persist?.().catch(() => {});
   rememberTree(activeTree.id);
   sourceName = activeTree.name;
   demoActive = false;
