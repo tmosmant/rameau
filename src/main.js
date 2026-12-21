@@ -3,12 +3,13 @@ import { demo } from './demo.js';
 import { branchNeighbors, initialBranch, visibleBranch } from './branch.js';
 import { associationRole, buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel, nameKey, parseGedcom, readGedcom } from './gedcom.js';
 import { cardDetailZoom, cardWidth, layoutTree, paintTree } from './tree.js';
-import { emptyTree, exportGedcom, readPersonFields, relationshipFamilies, relationshipLabels, savePerson } from './person-editor.js';
+import { emptyTree, exportGedcom, readPersonFields, savePerson } from './person-editor.js';
+import { familyOverview, linkPeople, planLink, unlinkPerson } from './kinship.js';
 import { listLocalTrees, loadLocalTree, saveLocalTree } from './local-trees.js';
 import { bindTouchNavigation } from './touch-navigation.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
-const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,search,settings-2,network,file-text,upload,rotate-ccw,scan,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right}.svg', { eager: true, query: '?raw', import: 'default' });
+const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,search,settings-2,network,file-text,upload,rotate-ccw,scan,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink}.svg', { eager: true, query: '?raw', import: 'default' });
 const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '';
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -107,13 +108,6 @@ document.querySelector('#app').innerHTML = `
               </select></div>
             </div>
           </fieldset>
-          <fieldset id="editor-relationship" hidden>
-            <legend>Lien familial</legend>
-            <div class="editor-grid">
-              <div class="editor-field"><label for="editor-link">Lien</label><select name="relationship" id="editor-link">${Object.entries(relationshipLabels).map(([role, label]) => `<option value="${role}">${label}</option>`).join('')}</select></div>
-              <div class="editor-field"><label for="editor-family">Famille</label><select name="family" id="editor-family"></select></div>
-            </div>
-          </fieldset>
           <fieldset>
             <legend>Événements</legend>
             <div class="editor-grid">
@@ -140,6 +134,18 @@ document.querySelector('#app').innerHTML = `
       </div>
     </form>
     <ul id="editor-suggestions" role="listbox" aria-label="Suggestions de l’arbre" hidden></ul>
+  </dialog>
+  <dialog id="link-dialog" aria-labelledby="link-title">
+    <div class="dialog-header"><h2 id="link-title"></h2><button id="close-link" class="icon-button" type="button" aria-label="Fermer">${icon('x')}</button></div>
+    <p id="link-context"></p>
+    <label class="link-search">${icon('search')}<input id="link-search" type="search" aria-label="Rechercher une personne de l’arbre" aria-controls="link-results" placeholder="Rechercher une personne de l’arbre…" autocomplete="off"></label>
+    <div id="link-results"></div>
+    <div id="link-warning" role="alert" hidden><p></p><button id="link-confirm" type="button" class="import">Relier quand même</button></div>
+    <p id="link-error" role="alert"></p>
+    <div class="dialog-footer">
+      <button id="cancel-link" class="secondary" type="button">Annuler</button>
+      <button id="create-relative" class="import" type="button">${icon('user-plus')} Créer une nouvelle personne</button>
+    </div>
   </dialog>
   <dialog id="settings-dialog" aria-labelledby="settings-title">
     <div class="dialog-header"><h2 id="settings-title">Réglages</h2><form method="dialog"><button class="icon-button" aria-label="Fermer">${icon('x')}</button></form></div>
@@ -427,36 +433,54 @@ function profile(person, branchControls) {
     return !family?.[node.tag === 'FAMC' ? 'children' : 'parents'].has(person.id);
   });
   const timeline = events.map(node => lifeEvent(node)).join('');
-  const familyDetails = [...person.families].map(family => {
-    const origin = family.children.has(person.id);
+  const familyExtra = family => {
+    if (!family) return '';
     const nodes = family.node.children.filter(node => !familyMemberTags.has(node.tag));
     const links = person.node.children.filter(node => familyReferences.has(node.tag) && node.value === family.id &&
       family[node.tag === 'FAMC' ? 'children' : 'parents'].has(person.id));
     const occasions = visibleEvents(nodes.filter(node => familyEvents.has(node.tag)));
     const extra = [...nodes.filter(node => !familyEvents.has(node.tag)), ...links.flatMap(link => link.children)].filter(hasContent);
-    const members = [...new Set([...family.parents, ...family.children])].filter(id => id !== person.id).map(id => {
-      const parent = family.parents.has(id);
-      const role = parent ? (origin ? 'Parent' : 'Partenaire') : (origin ? 'Fratrie' : 'Enfant');
-      return personLink(data.people.get(id), role);
-    }).join('');
-    return `<div class="family-group">
-      <h4>${origin ? 'Famille d’origine' : 'Famille fondée'}</h4>
-      ${members || '<p>Aucun autre membre renseigné.</p>'}
-      ${occasions.length ? `<ol class="life-events family-events">${occasions.map(node => lifeEvent(node, familyEventLabel(family, node))).join('')}</ol>` : ''}
-      ${extra.length ? `<dl>${details(extra)}</dl>` : ''}
-    </div>`;
-  }).join('');
+    return `${occasions.length ? `<ol class="life-events family-events">${occasions.map(node => lifeEvent(node, familyEventLabel(family, node))).join('')}</ol>` : ''}
+      ${extra.length ? `<dl>${details(extra)}</dl>` : ''}`;
+  };
+  const member = (id, role, family) => {
+    const relative = data.people.get(id);
+    return `<div class="kin-row">${personLink(relative, role)}<button type="button" class="kin-detach" data-unlink="${html(family.id)}"
+      data-member="${html(id)}" aria-label="${html(`Détacher ${relative.name} de cette famille`)}" title="Détacher de cette famille">${icon('unlink')}</button></div>`;
+  };
+  const slot = (role, family, label) =>
+    `<button type="button" class="kin-add" data-link="${role}" data-family="${html(family?.id ?? '')}">${icon('plus')} ${label}</button>`;
+  const gendered = (id, female, male, other) => ({ F: female, M: male })[data.people.get(id).sex] ?? other;
+  const { origins, unions } = familyOverview(data, person.id);
+  const originGroups = (origins.length ? origins : [{ family: null, parents: [], siblings: [] }]).map(({ family, parents, siblings }, index) => `
+    <div class="family-group">
+      <h4>${origins.length > 1 ? `Famille d’origine ${index + 1}` : 'Parents et fratrie'}</h4>
+      ${parents.map(id => member(id, gendered(id, 'Mère', 'Père', 'Parent'), family)).join('')}
+      ${parents.length < 2 ? slot('parent', family, parents.length ? 'Ajouter l’autre parent' : 'Ajouter un parent') : ''}
+      ${familyExtra(family)}
+      ${siblings.map(id => member(id, gendered(id, 'Sœur', 'Frère', 'Fratrie'), family)).join('')}
+      ${slot('sibling', family, 'Ajouter un frère ou une sœur')}
+    </div>`).join('');
+  const unionGroups = unions.map(({ family, partners, children }) => `
+    <div class="family-group">
+      <h4>${partners.length ? `Union avec ${html(partners.map(id => data.people.get(id).name).join(' et '))}` : 'Union, partenaire non renseigné'}</h4>
+      ${partners.map(id => member(id, 'Partenaire', family)).join('')}
+      ${partners.length ? '' : slot('partner', family, 'Ajouter le partenaire')}
+      ${familyExtra(family)}
+      ${children.map(id => member(id, gendered(id, 'Fille', 'Fils', 'Enfant'), family)).join('')}
+      ${slot('child', family, 'Ajouter un enfant')}
+    </div>`).join('');
+  const familyDetails = `${originGroups}${unionGroups}<div class="family-group">${unions.length ? slot('partner', null, 'Nouvelle union') :
+    slot('partner', null, 'Ajouter un partenaire') + slot('child', null, 'Ajouter un enfant')}</div>`;
   const centerAction = mode === 'full' || rootId !== person.id
     ? `<button type="button" class="branch-center secondary" data-center="${html(person.id)}">${icon('network')} Voir autour de cette personne</button>` : '';
   return `<div class="profile-content" tabindex="0" aria-label="Informations sur ${html(person.name)}">
       ${timeline ? `<section class="profile-section"><h3>Événements</h3><ol class="life-events">${timeline}</ol></section>` : ''}
-      ${familyDetails ? `<section class="profile-section"><h3>Famille</h3>${familyDetails}</section>` : ''}
+      <section class="profile-section"><h3>Famille</h3>${familyDetails}</section>
       ${information.length ? `<section class="profile-section"><h3>Autres informations</h3><dl>${details(information)}</dl></section>` : ''}
-      ${!timeline && !familyDetails && !information.length ? '<p class="profile-empty">Aucune autre information dans le fichier.</p>' : ''}
     </div>
     <div class="profile-actions">
       <button type="button" class="branch-center secondary" data-edit="${html(person.id)}">${icon('pencil')} Modifier la fiche</button>
-      <button type="button" class="branch-center secondary" data-relative="${html(person.id)}">${icon('user-plus')} Ajouter un proche</button>
       ${branchControls}${centerAction}
     </div>`;
 }
@@ -767,8 +791,10 @@ for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
 cards.addEventListener('click', event => {
   const edit = event.target.closest('[data-edit]');
   if (edit) return openEditor(edit.dataset.edit);
-  const related = event.target.closest('[data-relative]');
-  if (related) return openEditor(null, related.dataset.relative);
+  const link = event.target.closest('[data-link]');
+  if (link) return openLinkDialog(link.closest('[data-person]').dataset.person, link.dataset.link, link.dataset.family);
+  const unlink = event.target.closest('[data-unlink]');
+  if (unlink) return detachMember(unlink);
   const extend = event.target.closest('[data-extend]');
   if (extend) return extendBranch(extend.closest('[data-person]').dataset.person, extend.dataset.extend);
   const center = event.target.closest('[data-center]');
@@ -945,19 +971,6 @@ savedTrees.addEventListener('change', () => {
   if (savedTrees.value) openSavedTree(savedTrees.value);
 });
 
-function renderFamilyOptions() {
-  if (!editing?.anchorId) return;
-  const { relationship, family } = personForm.elements;
-  const choices = relationshipFamilies(data, editing.anchorId, relationship.value);
-  family.replaceChildren(new Option('Nouvelle famille', ''));
-  for (const group of choices) {
-    const others = [...new Set([...group.parents, ...group.children])]
-      .filter(id => id !== editing.anchorId).map(id => data.people.get(id).name);
-    family.add(new Option(others.join(' · ') || 'Famille existante', group.id));
-  }
-  if (choices.length === 1) family.value = choices[0].id;
-}
-personForm.elements.relationship.addEventListener('change', renderFamilyOptions);
 
 let indexedProject;
 let suggestionIndex;
@@ -987,12 +1000,11 @@ function prepareEditorSuggestions(project) {
   }, 0);
 }
 
-function openEditor(id = null, anchorId = null) {
+function openEditor(id = null, link = null, prefill = {}) {
   importVersion++;
   $('#file-status').textContent = '';
-  editing = { id, anchorId, newTree: demoActive && !id && !anchorId };
+  editing = { id, link, newTree: demoActive && !id && !link };
   const person = data.people.get(id);
-  const anchor = data.people.get(anchorId);
   personForm.reset();
   const sex = personForm.elements.sex;
   sex.querySelector('[data-imported]')?.remove();
@@ -1002,17 +1014,179 @@ function openEditor(id = null, anchorId = null) {
     option.dataset.imported = '';
     sex.add(option);
   }
-  for (const [field, value] of Object.entries(values)) personForm.elements[field].value = value;
-  $('#editor-title').textContent = person ? 'Modifier la fiche' : anchor ? 'Ajouter un proche' : 'Ajouter une personne';
-  const context = person?.name ?? anchor?.name ?? (editing.newTree ? 'Cette fiche commencera un nouvel arbre local.' : '');
+  for (const [field, value] of Object.entries({ ...values, ...prefill })) personForm.elements[field].value = value;
+  $('#editor-title').textContent = person ? 'Modifier la fiche' : link ? linkTitle(link) : 'Ajouter une personne';
+  const context = person?.name ?? (link ? linkContext(link) : editing.newTree ? 'Cette fiche commencera un nouvel arbre local.' : '');
   $('#editor-context').textContent = context;
   $('#editor-context').hidden = !context;
-  $('#editor-relationship').hidden = !anchor;
-  renderFamilyOptions();
   $('#editor-error').textContent = '';
   editor.showModal();
   personForm.elements.given.focus();
   prepareEditorSuggestions(data);
+}
+
+async function storeProject(project, name) {
+  const tree = activeTree ?? { id: newTreeKey(), revision: 0, name };
+  activeTree = await saveLocalTree(tree, project);
+  rememberTree(activeTree.id);
+  sourceName = activeTree.name;
+  demoActive = false;
+  invalidateEditorSuggestions();
+  data = project;
+  $('#filename').textContent = sourceName;
+  $('#demo').hidden = false;
+  $('#tree-status').textContent = 'Enregistré sur cet appareil.';
+  refreshSavedTrees().catch(() => {});
+}
+
+const linkDialog = $('#link-dialog');
+const linkSearch = $('#link-search');
+let linking = null;
+
+function linkTitle({ anchorId, role, familyId }) {
+  const unions = familyOverview(data, anchorId).unions.length;
+  return {
+    parent: 'Ajouter un parent', sibling: 'Ajouter un frère ou une sœur',
+    partner: familyId ? 'Ajouter le partenaire' : unions ? 'Nouvelle union' : 'Ajouter un partenaire', child: 'Ajouter un enfant',
+  }[role];
+}
+
+function linkContext({ anchorId, role, familyId }) {
+  const family = data.families.get(familyId);
+  if (role === 'child' && family?.parents.size) {
+    return `Enfant de ${[...family.parents].map(id => data.people.get(id).name).join(' et ')}`;
+  }
+  const labels = { parent: 'Parent de', sibling: 'Frère ou sœur de', partner: 'Partenaire de', child: 'Enfant de' };
+  return `${labels[role]} ${data.people.get(anchorId).name}`;
+}
+
+function relativePrefill({ anchorId, role, familyId }) {
+  const anchor = readPersonFields(data.people.get(anchorId).node);
+  const family = data.families.get(familyId);
+  if (role === 'sibling') return { surname: anchor.surname };
+  if (role === 'child') {
+    const father = [...(family?.parents ?? [anchorId])].find(id => data.people.get(id).sex === 'M');
+    return { surname: father ? readPersonFields(data.people.get(father).node).surname : anchor.surname };
+  }
+  if (role === 'parent') {
+    const other = [...(family?.parents ?? [])].map(id => data.people.get(id).sex)[0];
+    return other === 'M' ? { sex: 'F' } : other === 'F' ? { sex: 'M', surname: anchor.surname } : {};
+  }
+  return {};
+}
+
+function openLinkDialog(anchorId, role, familyId = '') {
+  if (savingPerson) return;
+  linking = { anchorId, role, familyId, pending: null };
+  $('#link-title').textContent = linkTitle(linking);
+  $('#link-context').textContent = linkContext(linking);
+  linkSearch.value = '';
+  $('#link-error').textContent = planLink(data, linking).error ?? '';
+  renderLinkResults();
+  linkDialog.showModal();
+  linkSearch.focus();
+}
+
+function renderLinkResults() {
+  $('#link-warning').hidden = true;
+  linking.pending = null;
+  const query = normalize(linkSearch.value).trim().split(/\s+/).filter(Boolean);
+  const results = $('#link-results');
+  if (!query.length) {
+    results.innerHTML = '<p class="link-hint">Cherche la personne si elle est déjà dans l’arbre, sinon crée-la.</p>';
+    return;
+  }
+  const matches = [];
+  for (const person of data.people.values()) {
+    if (person.id !== linking.anchorId && query.every(term => normalize(person.aliases).includes(term))) matches.push(person);
+    if (matches.length === 8) break;
+  }
+  results.innerHTML = matches.length ? matches.map(person => {
+    const { error } = planLink(data, { ...linking, personId: person.id });
+    return `<button type="button" class="link-result" data-candidate="${html(person.id)}"${error ? ' disabled' : ''}>
+      <strong>${html(person.name)}</strong><small>${html(error || fields.dates[1](person) || 'Dates inconnues')}</small></button>`;
+  }).join('') : '<p class="link-hint">Personne de ce nom dans l’arbre.</p>';
+}
+
+async function applyLink(personId) {
+  if (savingPerson) return;
+  const request = { anchorId: linking.anchorId, role: linking.role, familyId: linking.familyId, personId };
+  $('#link-error').textContent = '';
+  try {
+    const project = linkPeople(data, request);
+    savingPerson = true;
+    await storeProject(project, sourceName);
+    linkDialog.close();
+    if (mode === 'branch') visible.add(personId);
+    rebuild();
+    openPerson(request.anchorId, true, false);
+  } catch (error) {
+    $('#link-error').textContent = error.message || 'Impossible de relier ces personnes.';
+  } finally {
+    savingPerson = false;
+  }
+}
+
+linkSearch.addEventListener('input', renderLinkResults);
+linkSearch.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' || event.isComposing) return;
+  event.preventDefault();
+  $('#link-results .link-result:not(:disabled)')?.click();
+});
+$('#link-results').addEventListener('click', event => {
+  const candidate = event.target.closest('[data-candidate]');
+  if (!candidate || candidate.disabled) return;
+  const id = candidate.dataset.candidate;
+  const { warnings = [] } = planLink(data, { ...linking, personId: id });
+  if (!warnings.length) return applyLink(id);
+  linking.pending = id;
+  for (const item of $('#link-results').querySelectorAll('.link-result')) item.classList.toggle('chosen', item === candidate);
+  $('#link-warning p').textContent = warnings.join(' ');
+  $('#link-warning').hidden = false;
+  $('#link-confirm').focus();
+});
+$('#link-confirm').onclick = () => { if (linking?.pending) applyLink(linking.pending); };
+$('#create-relative').onclick = () => {
+  if (savingPerson) return;
+  const { anchorId, role, familyId } = linking;
+  const link = { anchorId, role, familyId };
+  const { error } = planLink(data, link);
+  if (error) return void ($('#link-error').textContent = error);
+  const prefill = { ...relativePrefill(link) };
+  const typed = linkSearch.value.trim().split(/\s+/).filter(Boolean);
+  if (typed.length) prefill.given = typed.join(' ');
+  linkDialog.close();
+  openEditor(null, link, prefill);
+};
+for (const id of ['#close-link', '#cancel-link']) {
+  $(id).onclick = () => { if (!savingPerson) linkDialog.close(); };
+}
+linkDialog.addEventListener('cancel', event => {
+  if (savingPerson) event.preventDefault();
+});
+
+async function detachMember(button) {
+  if (savingPerson) return;
+  const anchorId = button.closest('[data-person]').dataset.person;
+  const { unlink: familyId, member } = button.dataset;
+  if (!button.classList.contains('armed')) {
+    // Ask for a second click rather than a browser dialog.
+    button.classList.add('armed');
+    button.innerHTML = 'Détacher ?';
+    button.setAttribute('aria-label', `Confirmer : détacher ${data.people.get(member).name}`);
+    return;
+  }
+  try {
+    const project = unlinkPerson(data, familyId, member);
+    savingPerson = true;
+    await storeProject(project, sourceName);
+    rebuild();
+    openPerson(data.people.has(anchorId) ? anchorId : member, true, false);
+  } catch (error) {
+    $('#tree-status').textContent = error.message || 'Impossible de détacher cette personne.';
+  } finally {
+    savingPerson = false;
+  }
 }
 
 $('#new-person').onclick = () => openEditor();
@@ -1028,36 +1202,23 @@ personForm.addEventListener('submit', async event => {
   event.preventDefault();
   if (savingPerson || !editing) return;
   const fields = Object.fromEntries(new FormData(personForm));
-  const { id, anchorId, newTree } = editing;
-  const relationship = anchorId ? { anchorId, role: fields.relationship, familyId: fields.family } : null;
+  const { id, link, newTree } = editing;
   const base = newTree ? emptyTree() : data;
   $('#editor-error').textContent = '';
   try {
-    const saved = savePerson(base, id, fields, relationship);
+    const saved = savePerson(base, id, fields, link);
     savingPerson = true;
     $('#editor-fields').disabled = true;
     $('#save-person').disabled = $('#cancel-editor').disabled = $('#close-editor').disabled = true;
-    const tree = activeTree ?? {
-      id: newTreeKey(), revision: 0,
-      name: newTree ? saved.project.people.get(saved.id).name : sourceName,
-    };
-    activeTree = await saveLocalTree(tree, saved.project);
-    rememberTree(activeTree.id);
-    sourceName = activeTree.name;
-    demoActive = false;
-    invalidateEditorSuggestions();
-    data = saved.project;
-    $('#filename').textContent = sourceName;
-    $('#demo').hidden = false;
-    $('#tree-status').textContent = 'Enregistré sur cet appareil.';
+    await storeProject(saved.project, newTree ? saved.project.people.get(saved.id).name : sourceName);
     editor.close();
-    if (newTree || (!id && !anchorId)) setBranchRoot(saved.id);
+    if (newTree || (!id && !link)) setBranchRoot(saved.id);
     else {
       if (!id && mode === 'branch') visible.add(saved.id);
       rebuild();
     }
-    openPerson(saved.id, true, !id);
-    refreshSavedTrees().catch(() => {});
+    if (link) openPerson(link.anchorId, true, false);
+    else openPerson(saved.id, true, !id);
   } catch (error) {
     $('#editor-error').textContent = error.message || 'Impossible d’enregistrer cette fiche.';
   } finally {
@@ -1081,6 +1242,7 @@ window.addEventListener('popstate', () => {
   const route = readPersonRoute();
   if (editor.open) editor.close();
   if (dialog.open) dialog.close();
+  if (linkDialog.open) linkDialog.close();
   results.hidden = true;
   if (route.tree === treeKey || (route.saved && route.saved === activeTree?.id)) {
     showPersonRoute(route);

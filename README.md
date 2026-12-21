@@ -9,8 +9,9 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 1. Clique sur **Importer un fichier** et sélectionne ton fichier `.ged`. Un arbre de démonstration est disponible au démarrage.
 2. Recherche une personne par prénom ou par nom, puis ouvre sa fiche pour consulter ses événements et ses liens familiaux.
 3. Choisis **Vue centrée** pour explorer les proches d’une personne, ou **Arbre complet** pour voir l’ensemble. Le plein écran conserve la recherche et les commandes de navigation.
-4. Ajoute une personne, crée un proche depuis une fiche ou modifie les informations d’une personne existante. Le formulaire propose des valeurs issues de l’arbre pour les noms, lieux, dates et professions.
-5. Clique sur **Exporter** dans la barre du haut pour télécharger le GED mis à jour.
+4. Ajoute une personne ou modifie les informations d’une personne existante. Le formulaire propose des valeurs issues de l’arbre pour les noms, lieux, dates et professions.
+5. Dans la section **Famille** d’une fiche, chaque emplacement (parent, frère ou sœur, partenaire, enfant d’une union) a un bouton **+**. Il permet de relier une personne déjà présente dans l’arbre ou d’en créer une nouvelle ; la famille GEDCOM concernée est déduite de l’emplacement. Le bouton de détachement retire un lien après confirmation. Les liens impossibles (boucle, troisième parent…) sont refusés et les écarts d’âge improbables signalés.
+6. Clique sur **Exporter** dans la barre du haut pour télécharger le GED mis à jour.
 
 Dans **Réglages**, tu peux choisir les champs visibles sur les fiches repliées et restaurer les préférences par défaut.
 
