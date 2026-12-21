@@ -413,3 +413,4 @@ dialog p { color: var(--muted); font-size: 13px; line-height: 1.4; margin: 6px 0
 }
 #editor-suggestions li:hover, #editor-suggestions li[aria-selected="true"] { background: #eaf0e6; }
 .family-group .family-events { margin: 6px 0 8px; }
+.family-group + .family-actions { margin-top: 0; }

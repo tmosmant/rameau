@@ -434,9 +434,11 @@ function profile(person, branchControls) {
     return !family?.[node.tag === 'FAMC' ? 'children' : 'parents'].has(person.id);
   });
   const timeline = events.map(node => lifeEvent(node)).join('');
-  const familyExtra = family => {
+  // In a family of origin, the couple's own events (marriage, witnesses…) belong on the parents' profiles:
+  // only what the file says about this person's filiation is shown here.
+  const familyExtra = (family, couple) => {
     if (!family) return '';
-    const nodes = family.node.children.filter(node => !familyMemberTags.has(node.tag));
+    const nodes = couple ? family.node.children.filter(node => !familyMemberTags.has(node.tag)) : [];
     const links = person.node.children.filter(node => familyReferences.has(node.tag) && node.value === family.id &&
       family[node.tag === 'FAMC' ? 'children' : 'parents'].has(person.id));
     const occasions = visibleEvents(nodes.filter(node => familyEvents.has(node.tag)));
@@ -458,7 +460,7 @@ function profile(person, branchControls) {
       <h4>${origins.length > 1 ? `Famille d’origine ${index + 1}` : 'Parents et fratrie'}</h4>
       ${parents.map(id => member(id, gendered(id, 'Mère', 'Père', 'Parent'), family)).join('')}
       ${parents.length < 2 ? slot('parent', family, parents.length ? 'Ajouter l’autre parent' : 'Ajouter un parent') : ''}
-      ${familyExtra(family)}
+      ${familyExtra(family, false)}
       ${siblings.map(id => member(id, gendered(id, 'Sœur', 'Frère', 'Fratrie'), family)).join('')}
       ${slot('sibling', family, 'Ajouter un frère ou une sœur')}
     </div>`).join('');
@@ -467,11 +469,11 @@ function profile(person, branchControls) {
       <h4>${partners.length ? `Union avec ${html(partners.map(id => data.people.get(id).name).join(' et '))}` : 'Union, partenaire non renseigné'}</h4>
       ${partners.map(id => member(id, 'Partenaire', family)).join('')}
       ${partners.length ? '' : slot('partner', family, 'Ajouter le partenaire')}
-      ${familyExtra(family)}
+      ${familyExtra(family, true)}
       ${children.map(id => member(id, gendered(id, 'Fille', 'Fils', 'Enfant'), family)).join('')}
       ${slot('child', family, 'Ajouter un enfant')}
     </div>`).join('');
-  const familyDetails = `${originGroups}${unionGroups}<div class="family-group">${unions.length ? slot('partner', null, 'Nouvelle union') :
+  const familyDetails = `${originGroups}${unionGroups}<div class="family-group family-actions">${unions.length ? slot('partner', null, 'Nouvelle union') :
     slot('partner', null, 'Ajouter un partenaire') + slot('child', null, 'Ajouter un enfant')}</div>`;
   const centerAction = mode === 'full' || rootId !== person.id
     ? `<button type="button" class="branch-center secondary" data-center="${html(person.id)}">${icon('network')} Voir autour de cette personne</button>` : '';
