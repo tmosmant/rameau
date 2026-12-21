@@ -1,17 +1,19 @@
 import { monthNames } from './dates.js';
 import { familyOverview } from './kinship.js';
 import { keyDates, weddingName } from './key-dates.js';
+import { createLists } from './lists-view.js';
 import { searchPeople } from './person-search.js';
 import { findRelationship } from './relationship.js';
 import { checkTree } from './tree-checks.js';
 
-const tabs = { dates: ['Dates à fêter', 'cake'], kinship: ['Lien de parenté', 'waypoints'], checks: ['Vérification', 'list-checks'] };
+const tabs = { dates: ['Dates à fêter', 'cake'], kinship: ['Lien de parenté', 'waypoints'], checks: ['Vérification', 'list-checks'], lists: ['Listes', 'list'], stats: ['Statistiques', 'chart-no-axes-column'] };
 const pageSize = 60;
 const shortMonths = ['janv.', 'févr.', 'mars', 'avril', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 
 /**
- * The tools window: coming anniversaries, relationship between two people, and checks of the tree.
- * host: { icon, html, getProject, lifespan, avatarTone, canEdit, openPerson, editPerson, showPath, loadIgnored, saveIgnored }
+ * The tools window: coming anniversaries, relationship between two people, checks of the tree, lists and figures.
+ * host: { icon, html, getProject, lifespan, avatarTone, canEdit, openPerson, editPerson, showPath, loadIgnored, saveIgnored,
+ *   sosaRoot, treeName, printDocument }
  */
 export function createTools(dialog, host) {
   const { icon, html } = host;
@@ -22,6 +24,7 @@ export function createTools(dialog, host) {
   let shown = pageSize;
   let pair = { a: null, b: null };
   let cached = { project: null };
+  const lists = createLists(body, host, () => render());
 
   const project = () => host.getProject();
   // Results are kept until the tree or the day changes.
@@ -204,7 +207,7 @@ export function createTools(dialog, host) {
   function render() {
     for (const side of ['a', 'b']) if (!person(pair[side])) pair[side] = null;
     renderTabs();
-    body.innerHTML = tab === 'dates' ? datesMarkup() : tab === 'kinship' ? kinshipMarkup() : checksMarkup();
+    body.innerHTML = tab === 'dates' ? datesMarkup() : tab === 'kinship' ? kinshipMarkup() : tab === 'lists' ? lists.listsMarkup() : tab === 'stats' ? lists.statsMarkup() : checksMarkup();
   }
   function refresh() {
     if (!dialog.open) return;
@@ -213,6 +216,7 @@ export function createTools(dialog, host) {
     body.scrollTop = scrollTop;
   }
   function open(next = tab, people = null) {
+    if (!dialog.open || next !== tab) lists.reset();
     tab = next;
     shown = pageSize;
     if (people) pair = { a: null, b: null, ...people };
