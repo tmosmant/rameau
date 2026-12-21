@@ -1,9 +1,11 @@
 import { ageText, readDate, sortDay } from './dates.js';
 import { formatGedcomDate } from './gedcom.js';
+import { regionAt } from './regions.js';
 
-// Landmarks of French history to place a life in its time: what changed daily life,
+// Landmarks of French history, and of Savoy before 1860, to place a life in its time: what changed daily life,
 // and what explains the records genealogists read.
 
+// The last column says where an event is shown: by default in France, which includes Savoy while it was French.
 const events = [
   ['AUG 1539', 'Ordonnance de Villers-Cotterêts', 'les curés doivent tenir des registres de baptêmes, en français pour les actes officiels'],
   ['APR 1598', 'Édit de Nantes', 'fin des guerres de Religion'],
@@ -13,13 +15,13 @@ const events = [
   ['JAN 1709', 'Grand Hiver', 'froid extrême et famine'],
   ['1 SEP 1715', 'Mort de Louis XIV'],
   ['10 MAY 1774', 'Louis XVI devient roi'],
-  ['14 JUL 1789', 'Prise de la Bastille', 'début de la Révolution'],
+  ['14 JUL 1789', 'Prise de la Bastille', 'début de la Révolution', 'both'],
   ['20 SEP 1792', 'Création de l’état civil', 'les mairies remplacent les paroisses'],
   ['21 JAN 1793', 'Exécution de Louis XVI'],
   ['5 SEP 1798', 'Service militaire obligatoire', 'loi Jourdan sur la conscription'],
   ['2 DEC 1804', 'Sacre de Napoléon'],
-  ['18 JUN 1815', 'Bataille de Waterloo', 'fin de l’Empire'],
-  ['1816', 'Année sans été', 'mauvaises récoltes dans toute l’Europe'],
+  ['18 JUN 1815', 'Bataille de Waterloo', 'fin de l’Empire', 'both'],
+  ['1816', 'Année sans été', 'mauvaises récoltes dans toute l’Europe', 'both'],
   ['JUL 1830', 'Révolution de Juillet', 'les Trois Glorieuses'],
   ['1832', 'Épidémie de choléra'],
   ['24 FEB 1848', 'Deuxième République', 'suffrage universel masculin, abolition de l’esclavage'],
@@ -52,8 +54,22 @@ const events = [
   ['17 MAR 2020', 'Premier confinement', 'pandémie de Covid-19'],
 ];
 
+const savoyEvents = [
+  ['1720', 'Le duc de Savoie devient roi de Sardaigne'],
+  ['1728', 'Début du cadastre sarde', 'les « mappes », où chaque parcelle a son propriétaire'],
+  ['SEP 1742', 'Occupation espagnole', 'jusqu’en février 1749'],
+  ['1771', 'Édit d’affranchissement', 'les droits dus aux seigneurs peuvent être rachetés'],
+  ['22 SEP 1792', 'Les troupes françaises entrent en Savoie'],
+  ['27 NOV 1792', 'La Savoie devient française', 'département du Mont-Blanc'],
+  ['30 MAY 1814', 'Une partie de la Savoie redevient sarde'],
+  ['20 NOV 1815', 'Toute la Savoie redevient sarde', 'les curés tiennent de nouveau l’état civil'],
+  ['4 MAR 1848', 'Statut albertin', 'le royaume de Sardaigne a une constitution'],
+  ['APR 1860', 'Plébiscite sur le rattachement à la France'],
+  ['14 JUN 1860', 'La Savoie devient française', 'départements de la Savoie et de la Haute-Savoie'],
+];
+
 // Each period runs until the start of the next one.
-const periods = [
+const frenchPeriods = [
   ['1 JAN 1000', 'Ancien Régime'],
   ['14 JUL 1789', 'Révolution'],
   ['9 NOV 1799', 'Consulat et Empire'],
@@ -65,25 +81,53 @@ const periods = [
   ['10 JUL 1940', 'Occupation et Libération'],
   ['27 OCT 1946', 'IVe République'],
   ['4 OCT 1958', 'Ve République'],
-].map(([date, label], index) => ({ label, index, start: readDate(date).start }));
+];
+const annexed = readDate('27 NOV 1792').start;
+const returned = readDate('20 NOV 1815').start;
+const french = readDate('14 JUN 1860').start;
+const dated = list => list.map(([date, label]) => ({ label, start: readDate(date).start }));
+const france = dated(frenchPeriods);
+const during = (from, to) => france.map((period, index) => ({ label: period.label, start: Math.max(period.start, from), end: france[index + 1]?.start ?? Infinity }))
+  .filter(period => period.end > from && period.start < to).map(({ label, start }) => ({ label, start }));
+const periods = {
+  france,
+  savoy: [
+    ...dated([['1 JAN 1000', 'États de Savoie'], ['1 JAN 1720', 'Royaume de Sardaigne'], ['1 SEP 1742', 'Occupation espagnole'], ['1 FEB 1749', 'Royaume de Sardaigne']]),
+    ...during(annexed, returned).filter(period => period.label !== 'Restauration'),
+    { label: 'Royaume de Sardaigne', start: returned },
+    ...during(french, Infinity),
+  ],
+};
 
-const landmarks = events.map(([value, label, detail = '']) => {
+const landmarks = [...events, ...savoyEvents.map(([date, label, detail = '']) => [date, label, detail, 'savoy'])].map(([value, label, detail = '', region = 'france']) => {
   const date = readDate(value);
-  return { kind: 'context', tag: '', label, detail, people: [], place: '', date, when: formatGedcomDate(value) };
-});
+  const shared = region === 'both' || region === 'france' && (date.start >= french || date.start >= annexed && date.start < returned);
+  return { kind: 'context', tag: '', label, detail, people: [], place: '', date, when: formatGedcomDate(value), regions: shared ? ['france', 'savoy'] : [region] };
+}).sort((a, b) => a.date.start - b.date.start);
 
-/** The landmarks lived through by someone, in order, with their age. */
-export function landmarksDuring({ start, end, birth }) {
+const everywhere = [{ start: -Infinity, region: 'france' }];
+
+/** The landmarks lived through by someone, in order, with their age. regions: see regionsLived. */
+export function landmarksDuring({ start, end, birth }, regions = everywhere) {
   if (start === null) return [];
-  return landmarks.filter(({ date }) => date.start > start && date.end < end)
+  return landmarks.filter(({ date, regions: shown }) => date.start > start && date.end < end && shown.includes(regionAt(regions, date.start)))
     .map(entry => ({ ...entry, age: ageText(birth, entry.date) }));
 }
 
-/** The political periods between two days, cut to that span. */
-export function periodsDuring(start, end) {
-  return periods.map((period, index) => ({
-    ...period, start: Math.max(period.start, start), end: Math.min(periods[index + 1]?.start ?? Infinity, end),
-  })).filter(period => period.end > period.start);
+/** The political periods between two days, cut to that span and following the moves between regions. */
+export function periodsDuring(start, end, regions = everywhere) {
+  const found = [];
+  regions.forEach((stay, index) => {
+    const [from, to] = [Math.max(stay.start, start), Math.min(regions[index + 1]?.start ?? Infinity, end)];
+    const list = periods[stay.region];
+    list.forEach((period, at) => {
+      const [opens, closes] = [Math.max(period.start, from), Math.min(list[at + 1]?.start ?? Infinity, to)];
+      if (closes <= opens) return;
+      if (found.at(-1)?.label === period.label) found.at(-1).end = closes;
+      else found.push({ label: period.label, start: opens, end: closes });
+    });
+  });
+  return found;
 }
 
 /** Slips the landmarks between the events of a life, which keeps its own order. */

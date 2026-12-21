@@ -1,5 +1,6 @@
 import { calendarDay, daysPerYear, fullYears, sortDay } from './dates.js';
 import { landmarksDuring, periodsDuring, withLandmarks } from './landmarks.js';
+import { regionsLived } from './regions.js';
 import { gatherPoints } from './timeline-strip.js';
 import { personTimeline } from './timeline.js';
 
@@ -9,7 +10,7 @@ const yearOf = day => new Date(day * 864e5).getUTCFullYear();
 const pointGap = 24;
 
 // width: the room for the strip in pixels, which decides how many points fit side by side.
-function strip({ entries, start, end, living }, { html, width, context }) {
+function strip({ entries, start, end, living }, { html, width, context, regions }) {
   if (start === null || end - start < daysPerYear) return '';
   const span = end - start;
   const at = day => Math.max(0, Math.min(1, (day - start) / span)) * width;
@@ -33,10 +34,10 @@ function strip({ entries, start, end, living }, { html, width, context }) {
         tabindex="-1" data-style="${left(group.x)}" title="${html(text)}">${group.points.length > 1 ? group.points.length : ''}</button>`;
     }).join('')}</div>`;
   };
-  const bands = context ? `<div class="strip-periods">${periodsDuring(start, end).map(period => {
+  const bands = context ? `<div class="strip-periods">${periodsDuring(start, end, regions).map((period, index) => {
     const [from, to] = [at(period.start), at(period.end)];
     // A name that does not fit is left to the tooltip.
-    return `<span class="${period.index % 2 ? 'is-odd' : ''}" data-style="${left(from)};width:${((to - from) / width * 100).toFixed(2)}%" title="${html(`${period.label} (${yearOf(period.start)} – ${yearOf(period.end)})`)}">${to - from > period.label.length * 6.3 + 10 ? html(period.label) : ''}</span>`;
+    return `<span class="${index % 2 ? 'is-odd' : ''}" data-style="${left(from)};width:${((to - from) / width * 100).toFixed(2)}%" title="${html(`${period.label} (${yearOf(period.start)} – ${yearOf(period.end)})`)}">${to - from > period.label.length * 6.3 + 10 ? html(period.label) : ''}</span>`;
   }).join('')}</div>` : '';
   return `<div class="life-strip${living ? ' is-living' : ''}" aria-hidden="true">
     ${lane(['own', 'union', 'fact'])}${lane(['relative'])}
@@ -48,6 +49,7 @@ function strip({ entries, start, end, living }, { html, width, context }) {
 /** The timeline of a person, as shown in place of the profile's sections. */
 export function timelineMarkup(project, person, { icon, html, relatives, context, width, canEdit }) {
   const timeline = personTimeline(project, person.id);
+  const regions = regionsLived(project, timeline);
   const hasRelatives = timeline.entries.some(entry => entry.kind === 'relative');
   if (!relatives) timeline.entries = timeline.entries.filter(entry => entry.kind !== 'relative');
   const { entries, undated, living, birth } = timeline;
@@ -64,7 +66,7 @@ export function timelineMarkup(project, person, { icon, html, relatives, context
         ${entry.detail || entry.place ? `<small>${html([entry.detail, entry.place].filter(Boolean).join(' · '))}</small>` : ''}</div>
       ${entry.age ? `<span class="moment-age">${html(entry.age)}</span>` : ''}
     </li>`;
-  const landmarks = landmarksDuring(timeline);
+  const landmarks = landmarksDuring(timeline, regions);
   const rows = context ? withLandmarks(entries, landmarks) : entries;
   const today = calendarDay();
   const age = living && birth && (birth.exact ? `${fullYears(birth, today)} ans` : `vers ${today.year - birth.year} ans`);
@@ -77,7 +79,7 @@ export function timelineMarkup(project, person, { icon, html, relatives, context
         ${landmarks.length ? `<label class="switch"><input type="checkbox" data-timeline-option="context"${context ? ' checked' : ''}> Contexte historique</label>` : ''}
       </div>
     </div>
-    ${strip(timeline, { html, width, context })}
+    ${strip(timeline, { html, width, context, regions })}
     <ol class="moments">${rows.map(entry => row(entry, entry.kind === 'context' ? null : entries.indexOf(entry))).join('')}${age ? `<li class="moment is-today"><span class="moment-date">Aujourd’hui</span><div class="moment-text"></div><span class="moment-age">${age}</span></li>` : ''}</ol>
     ${undated.length ? `<h4 class="tool-heading">Sans date</h4><ol class="moments">${undated.map(entry => row(entry, null)).join('')}</ol>` : ''}
   </div>`;

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readDate } from '../src/dates.js';
 import { landmarksDuring, periodsDuring, withLandmarks } from '../src/landmarks.js';
+import { regionOf, regionsLived } from '../src/regions.js';
+import { parseGedcom } from '../src/gedcom.js';
 import { gatherPoints } from '../src/timeline-strip.js';
 import { personTimeline } from '../src/timeline.js';
 import { tree } from './helpers/tree.js';
@@ -54,4 +56,43 @@ test('political periods are cut to the life', () => {
   const day = value => readDate(value).start;
   assert.deepEqual(periodsDuring(day('1 JAN 1860'), day('1 JAN 1950')).map(item => item.label),
     ['Second Empire', 'IIIe République', 'Occupation et Libération', 'IVe République']);
+});
+
+test('someone from Savoy has the history of Savoy until 1860', () => {
+  const savoy = parseGedcom(`0 HEAD
+0 @A@ INDI
+1 NAME Jean /Roy/
+1 BIRT
+2 DATE 1 MAY 1780
+2 PLAC Bozel
+1 DEAT
+2 DATE 1 MAY 1862
+2 PLAC Montagny, Savoie
+0 @B@ INDI
+1 NAME Luc /Vial/
+1 BIRT
+2 DATE 1 MAY 1810
+2 PLAC Bozel, Savoie
+1 OCCU Maçon
+2 DATE 1840
+2 PLAC Paris, Seine
+1 DEAT
+2 DATE 1 MAY 1855
+2 PLAC Paris, Seine
+0 TRLR`);
+  assert.deepEqual(['Bozel', 'Bozel, Isère', 'Evian 74', 'Vincennes (94)', 'La Roche, Département du Mont Blanc', '', '22 ans en 1806', 'Remich'].map(place => regionOf(savoy, place)),
+    ['savoy', 'france', 'savoy', 'france', 'savoy', null, null, null]);
+  const read = id => {
+    const timeline = personTimeline(savoy, id, new Date(2026, 0, 1));
+    const regions = regionsLived(savoy, timeline);
+    return [periodsDuring(timeline.start, timeline.end, regions), landmarksDuring(timeline, regions)].map(list => list.map(item => item.label));
+  };
+  const [periods, landmarks] = read('@A@');
+  assert.deepEqual(periods, ['Royaume de Sardaigne', 'Révolution', 'Consulat et Empire', 'Royaume de Sardaigne', 'Second Empire']);
+  assert.ok(landmarks.includes('Statut albertin') && landmarks.includes('Sacre de Napoléon') && landmarks.includes('Bataille de Waterloo'));
+  assert.ok(!landmarks.includes('Deuxième République') && !landmarks.includes('La Savoie et Nice cédées à la France'));
+  // Having moved to Paris, he lives under the French regimes.
+  const [moved, seen] = read('@B@');
+  assert.deepEqual(moved, ['Consulat et Empire', 'Royaume de Sardaigne', 'Monarchie de Juillet', 'IIe République', 'Second Empire']);
+  assert.ok(seen.includes('Deuxième République') && !seen.includes('Statut albertin'));
 });
