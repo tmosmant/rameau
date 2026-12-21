@@ -1,0 +1,271 @@
+import { addMedia, fileExtension, maxFileBytes, mediaItems, putMediaFirst, removeMedia, renameMedia } from './media.js';
+
+const longestSide = 2600;
+
+/** Makes a chosen file ready to keep: photos are turned upright, reduced and stripped of their GPS position. */
+async function prepareFile(file) {
+  const bytes = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+  const title = file.name.replace(/\.[^.]+$/, '');
+  if (fileExtension(bytes) === 'pdf') {
+    if (file.size > maxFileBytes) throw new Error(`« ${file.name} » est trop volumineux (10 Mo maximum).`);
+    return { name: `${crypto.randomUUID()}.pdf`, title, blob: new Blob([file], { type: 'application/pdf' }) };
+  }
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    throw new Error(`« ${file.name} » n’est pas lisible par ce navigateur. Choisis une photo JPEG ou PNG, ou un PDF.`);
+  }
+  const scale = Math.min(1, longestSide / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+  if (!blob) throw new Error(`« ${file.name} » n’a pas pu être préparée.`);
+  return { name: `${crypto.randomUUID()}.jpg`, title, blob };
+}
+
+/**
+ * The gallery of a profile and its viewer.
+ * host: { icon, html, getProject, treeId, personId, canAdd, canEdit, load(name), save(change), refresh }
+ * save({ files, change }) keeps the files, applies change(project) → { project, orphans } and stores the tree.
+ */
+export function createMedia(dialog, input, host) {
+  const { icon, html } = host;
+  const urls = new Map();
+  let shown = 0;
+  let busy = false;
+  let target = null;
+
+  const items = () => {
+    const person = host.getProject().people.get(host.personId());
+    return person ? mediaItems(host.getProject(), person) : [];
+  };
+  const fallbackLabel = item => item.label || (item.image ? 'Photo' : 'Document');
+
+  // Each file is read once, then stays available while its tree is open.
+  function url(name) {
+    const tree = host.treeId();
+    if (!tree || !name) return Promise.reject(new Error('Fichier absent.'));
+    const key = `${tree}/${name}`;
+    if (!urls.has(key)) {
+      const pending = host.load(name).then(blob => URL.createObjectURL(blob));
+      urls.set(key, pending);
+      pending.catch(() => urls.delete(key));
+    }
+    return urls.get(key);
+  }
+
+  function reset() {
+    for (const pending of urls.values()) pending.then(value => URL.revokeObjectURL(value), () => {});
+    urls.clear();
+    if (dialog.open) dialog.close();
+  }
+
+  function thumbnail(item, index) {
+    return `<li><button type="button" class="media-thumb" data-media="${index}" title="${html(fallbackLabel(item))}">
+      <span class="media-frame"${item.image && item.name ? ` data-file="${html(item.name)}"` : ''}>${icon(item.image ? 'image' : 'file-text')}</span>
+      <span class="media-label">${html(fallbackLabel(item))}</span></button></li>`;
+  }
+
+  /** The gallery, or an empty string when there is nothing to show nor to add. */
+  function markup() {
+    const list = items();
+    if (!list.length && !host.canAdd()) return '';
+    return `<section class="profile-section">
+      <div class="section-title">${icon('image')}<h3>Photos et documents</h3>${host.canAdd()
+        ? `<button type="button" class="section-edit" data-media-add aria-label="Ajouter une photo ou un document">${icon('plus')} Ajouter</button>` : ''}</div>
+      <div class="profile-card">${list.length ? `<ul class="media-grid">${list.map(thumbnail).join('')}</ul>`
+        : '<p class="profile-empty">Aucune photo pour l’instant. Ajoute un portrait, un acte scanné ou un PDF.</p>'}</div>
+    </section>`;
+  }
+
+  function fill(frame, name) {
+    url(name).then(source => {
+      if (!frame.isConnected) return;
+      const image = document.createElement('img');
+      image.src = source;
+      image.alt = '';
+      frame.replaceChildren(image);
+    }, () => frame.classList.add('is-missing'));
+  }
+
+  /** Loads the pictures of the gallery, and the first one as the portrait. */
+  function hydrate(root, avatar) {
+    for (const frame of root.querySelectorAll('[data-file]')) fill(frame, frame.dataset.file);
+    const portrait = items().find(item => item.image && item.name);
+    if (!portrait) return;
+    const person = host.personId();
+    url(portrait.name).then(source => {
+      if (host.personId() !== person) return;
+      const image = document.createElement('img');
+      image.src = source;
+      image.alt = '';
+      avatar.replaceChildren(image);
+    }, () => { /* The initials stay. */ });
+  }
+
+  async function add(files) {
+    if (busy || !files.length || !target) return;
+    const { person, tree } = target;
+    target = null;
+    busy = true;
+    host.status(files.length > 1 ? 'Ajout des fichiers…' : 'Ajout du fichier…', false);
+    try {
+      const prepared = [];
+      for (const file of files) prepared.push(await prepareFile(file));
+      if (host.treeId() !== tree || host.personId() !== person) throw new Error('La fiche a changé pendant la préparation : rien n’a été ajouté.');
+      await host.save({ files: prepared, change: project => ({ project: addMedia(project, person, prepared), orphans: [] }) });
+      host.refresh();
+    } catch (error) {
+      host.status(error.message || 'Impossible d’ajouter ce fichier.', true);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function choose() {
+    target = { person: host.personId(), tree: host.treeId() };
+    input.click();
+  }
+  input.addEventListener('change', () => {
+    const files = [...input.files];
+    input.value = '';
+    add(files);
+  });
+
+  const $ = selector => dialog.querySelector(selector);
+
+  function render() {
+    const list = items();
+    if (!list.length) return dialog.close();
+    shown = (shown + list.length) % list.length;
+    const item = list[shown];
+    const editable = host.canEdit();
+    dialog.innerHTML = `
+      <div class="media-head">
+        ${editable ? `<input id="media-title" type="text" maxlength="200" value="${html(item.title)}" placeholder="Ajouter un titre" aria-label="Titre">`
+          : `<h2>${html(fallbackLabel(item))}</h2>`}
+        <button class="icon-button" type="button" data-close aria-label="Fermer">${icon('x')}</button>
+      </div>
+      <div class="media-stage">
+        ${list.length > 1 ? `<button type="button" class="icon-button" data-step="-1" aria-label="Précédent">${icon('chevron-left')}</button>` : ''}
+        <div class="media-view">${icon(item.image ? 'image' : 'file-text')}<p>${item.name ? 'Chargement…'
+          : `Ce fichier n’a pas été importé avec l’arbre.<br><small>${html(item.path)}</small>`}</p></div>
+        ${list.length > 1 ? `<button type="button" class="icon-button" data-step="1" aria-label="Suivant">${icon('chevron-right')}</button>` : ''}
+      </div>
+      <p class="media-error" role="alert"></p>
+      <div class="media-foot">
+        <span>${list.length > 1 ? `${shown + 1} sur ${list.length}` : ''}</span>
+        ${editable && item.image && list.findIndex(other => other.image) !== shown
+          ? `<button type="button" class="secondary" data-first>${icon('star')} <span>Utiliser comme portrait</span></button>` : ''}
+        <a class="secondary" data-download hidden>${icon('download')} <span>Télécharger</span></a>
+        ${editable ? `<button type="button" class="danger" data-remove>${icon('trash-2')} <span>Supprimer</span></button>` : ''}
+      </div>`;
+    if (!item.name) return;
+    const view = $('.media-view');
+    url(item.name).then(source => {
+      if (!view.isConnected) return;
+      const link = $('[data-download]');
+      link.href = source;
+      link.download = `${(item.title || fallbackLabel(item)).replace(/[\\/:*?"<>|]/g, '-')}.${item.name.split('.').at(-1)}`;
+      link.hidden = false;
+      if (!item.image) return void (view.querySelector('p').textContent = 'Document PDF : télécharge-le pour le lire.');
+      const image = document.createElement('img');
+      image.src = source;
+      image.alt = fallbackLabel(item);
+      view.replaceChildren(image);
+    }, error => {
+      if (view.isConnected) view.querySelector('p').textContent = error.message || 'Ce fichier est introuvable.';
+    });
+  }
+
+  async function update(change, follow) {
+    if (busy) return false;
+    busy = true;
+    try {
+      await host.save({ files: [], change });
+      follow?.();
+      host.refresh();
+      if (dialog.open) render();
+      return true;
+    } catch (error) {
+      if (dialog.open) $('.media-error').textContent = error.message || 'Impossible d’enregistrer ce changement.';
+      return false;
+    } finally {
+      busy = false;
+    }
+  }
+
+  function open(index) {
+    shown = index;
+    render();
+    dialog.showModal();
+    // Do not start by editing the title.
+    $('[data-close]').focus();
+  }
+
+  // The title is saved when leaving its field, whatever the way out.
+  async function saveTitle() {
+    const field = $('#media-title');
+    const item = items()[shown];
+    if (!field || !item || field.value.trim() === item.title) return true;
+    const person = host.personId();
+    const title = field.value;
+    return update(project => ({ project: renameMedia(project, person, item, title), orphans: [] }));
+  }
+  async function close() {
+    if (busy) return;
+    if (await saveTitle()) dialog.close();
+  }
+  async function step(by) {
+    if (busy || !await saveTitle()) return;
+    shown += by;
+    render();
+    $(`[data-step="${by}"]`)?.focus();
+  }
+
+  dialog.addEventListener('click', async event => {
+    if (event.target === dialog || event.target.closest('[data-close]')) return close();
+    const stepper = event.target.closest('[data-step]');
+    if (stepper) return step(Number(stepper.dataset.step));
+    const person = host.personId();
+    if (event.target.closest('[data-first]') && await saveTitle()) {
+      const item = items()[shown];
+      return update(project => ({ project: putMediaFirst(project, person, item), orphans: [] }), () => { shown = 0; });
+    }
+    const remove = event.target.closest('[data-remove]');
+    if (!remove) return;
+    if (!remove.classList.contains('armed')) {
+      remove.classList.add('armed');
+      remove.querySelector('span').textContent = 'Confirmer la suppression ?';
+      return;
+    }
+    const item = items()[shown];
+    update(project => removeMedia(project, person, item));
+  });
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    close();
+  });
+  dialog.addEventListener('keydown', event => {
+    if (event.target.matches('input')) {
+      if (event.key === 'Enter' && !event.isComposing) {
+        event.preventDefault();
+        saveTitle();
+      }
+      return;
+    }
+    if (items().length < 2) return;
+    if (event.key === 'ArrowLeft') step(-1);
+    if (event.key === 'ArrowRight') step(1);
+  });
+
+  return { markup, hydrate, open, choose, reset };
+}

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { describeChange, diffRecords, revertChange, withUndone } from '../src/history.js';
+import { canUndo, describeChange, diffRecords, revertChange, withUndone } from '../src/history.js';
 import { linkPeople, unlinkPerson } from '../src/kinship.js';
+import { addMedia } from '../src/media.js';
 import { exportGedcom, savePerson } from '../src/person-editor.js';
 import { tree } from './helpers/tree.js';
 
@@ -48,4 +49,14 @@ test('an added person with relatives of their own is not removed by an undo', ()
   const { project, id } = savePerson(start, null, { given: 'Léa' }, { anchorId: '@C@', role: 'child' });
   const next = savePerson(project, null, { given: 'Tom' }, { anchorId: id, role: 'child' }).project;
   assert.throws(() => revertChange(next, diffRecords(start.roots, project.roots)), /a encore changé/);
+});
+
+test('a deleted photo stays in the history but cannot come back', () => {
+  const start = family();
+  const added = addMedia(start, '@A@', [{ name: '11111111-1111-4111-8111-111111111111.jpg', title: 'Mariage' }]);
+  assert.deepEqual(describeChange(added, diffRecords(start.roots, added.roots)), [
+    { title: 'Paul Roy', status: 'changed', lines: [{ label: 'Document', before: '', after: 'Mariage' }] },
+    { title: 'Photo ou document', status: 'added', lines: [{ label: 'Titre', before: '', after: 'Mariage' }] },
+  ]);
+  assert.deepEqual([canUndo('media'), canUndo('unmedia')], [true, false]);
 });

@@ -1,6 +1,6 @@
-import { changeActions, withUndone } from './history.js';
+import { canUndo, changeActions, withUndone } from './history.js';
 
-const symbols = { create: 'user-plus', edit: 'pencil', link: 'link', unlink: 'unlink', merge: 'merge', undo: 'undo-2', redo: 'redo-2' };
+const symbols = { create: 'user-plus', edit: 'pencil', link: 'link', unlink: 'unlink', merge: 'merge', media: 'image', unmedia: 'trash-2', undo: 'undo-2', redo: 'redo-2' };
 const pageSize = 60;
 const maxLines = 14;
 
@@ -53,7 +53,7 @@ export function createHistoryTab(host, { empty, refresh }) {
           ${icon('chevron-down')}
         </button>
         ${undone ? '<span class="change-state">Annulée</span>'
-          : `<button type="button" class="section-edit" data-undo="${revision}"${state.busy ? ' disabled' : ''}
+          : !canUndo(action) ? '<span class="change-state">Définitif</span>' : `<button type="button" class="section-edit" data-undo="${revision}"${state.busy ? ' disabled' : ''}
             aria-label="${html(`Annuler : ${changeActions[action]}, ${subject}`)}">${icon('undo-2')} ${action === 'undo' ? 'Rétablir' : 'Annuler'}</button>`}
       </div>
       ${open ? `<div class="change-details">${detailsMarkup(revision)}</div>` : ''}</li>`;

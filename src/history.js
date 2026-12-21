@@ -5,8 +5,12 @@ import { buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel } from '.
 
 export const historyLimit = 200;
 export const changeActions = {
-  create: 'Fiche ajoutée', edit: 'Fiche modifiée', link: 'Lien ajouté', unlink: 'Lien retiré', merge: 'Fiches fusionnées', undo: 'Annulation', redo: 'Rétablissement',
+  create: 'Fiche ajoutée', edit: 'Fiche modifiée', link: 'Lien ajouté', unlink: 'Lien retiré', merge: 'Fiches fusionnées',
+  media: 'Photos ou documents modifiés', unmedia: 'Photo ou document supprimé', undo: 'Annulation', redo: 'Rétablissement',
 };
+
+/** The file of a deleted photo is erased, so bringing its record back would show nothing. */
+export const canUndo = action => action !== 'unmedia';
 
 const linkTags = new Set(['HUSB', 'WIFE', 'PART', 'CHIL', 'FAMC', 'FAMS']);
 const signature = node => JSON.stringify([node.tag, node.id ?? '', node.value, node.children.map(signature)]);
@@ -49,7 +53,8 @@ function difference(before, after) {
 const links = record => record.children.filter(child => linkTags.has(child.tag)).map(signature).sort().join('\n');
 
 const recordName = record => {
-  const text = record?.tag === 'INDI' ? first(record, 'NAME')?.value.replace(/[/_]/g, ' ') : first(record, 'TITL')?.value;
+  const text = record?.tag === 'INDI' ? first(record, 'NAME')?.value.replace(/[/_]/g, ' ')
+    : record?.tag === 'OBJE' ? (first(first(record, 'FILE'), 'TITL') ?? first(record, 'TITL'))?.value || 'Sans titre' : first(record, 'TITL')?.value;
   return text?.replace(/\s+/g, ' ').trim() || '';
 };
 
@@ -148,7 +153,8 @@ export function describeChange(project, records) {
     const children = node.tag === 'NAME' ? node.children.filter(child => !['GIVN', 'SURN'].includes(child.tag)) : node.children;
     return [...own, ...children.flatMap(child => flatten(child, node.tag, label))];
   }
-  const read = record => record ? record.children.filter(node => !hidden(record, node)).flatMap(node => flatten(node, record.tag)) : [];
+  // The name under which Rameau keeps a file means nothing to a reader.
+  const read = record => record?.tag === 'OBJE' ? [{ label: 'Titre', text: recordName(record) }] : record ? record.children.filter(node => !hidden(record, node)).flatMap(node => flatten(node, record.tag)) : [];
 
   return records.map(({ before, after }) => {
     const record = after ?? before;
@@ -175,7 +181,7 @@ export function describeChange(project, records) {
     for (const line of added) lines.push({ label: line.label, before: '', after: line.text });
     const partners = record.children.filter(child => ['HUSB', 'WIFE', 'PART'].includes(child.tag)).map(child => nameOf(child.value));
     const title = record.tag === 'FAM' ? partners.length ? `Famille de ${partners.join(' et ')}` : 'Famille sans parents'
-      : record.tag === 'SOUR' ? `Source « ${recordName(record)} »` : recordName(record) || 'Fiche';
+      : record.tag === 'OBJE' ? 'Photo ou document' : record.tag === 'SOUR' ? `Source « ${recordName(record)} »` : recordName(record) || 'Fiche';
     return { title, status: !before ? 'added' : !after ? 'removed' : 'changed', lines };
   }).filter(item => item.lines.length || item.status !== 'changed');
 }

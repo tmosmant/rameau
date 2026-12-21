@@ -2,19 +2,23 @@
 // Les arbres en ligne ont un identifiant « cloud:<uuid> » côté navigateur.
 import { parseGedcom } from './gedcom.js';
 import { exportGedcom } from './person-editor.js';
+import { cloudPrefix, isCloudId } from './cloud-id.js';
+import { forgetOnlineTrees, forgetTree, listTreeCopies, readTreeCopy, writeTreeCopy } from './media-store.js';
 
-export const cloudPrefix = 'cloud:';
-export const isCloudId = id => typeof id === 'string' && id.startsWith(cloudPrefix);
+export { cloudPrefix, isCloudId };
 const serverId = id => id.slice(cloudPrefix.length);
 const clientTree = tree => ({ ...tree, id: cloudPrefix + tree.id, cloud: true });
 
 export class ConflictError extends Error {}
 
-async function request(path, { method = 'GET', body, form } = {}) {
+async function request(path, { method = 'GET', body, form, file } = {}) {
   const headers = {};
   let payload;
   if (form) payload = form;
-  else if (body !== undefined) {
+  else if (file) {
+    headers['Content-Type'] = file.type;
+    payload = file;
+  } else if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
     payload = JSON.stringify(body);
   }
@@ -23,7 +27,9 @@ async function request(path, { method = 'GET', body, form } = {}) {
     // Without a valid sign-in, Access answers with a redirect to its login page.
     response = await fetch(path, { method, headers, body: payload, credentials: 'same-origin', redirect: 'manual' });
   } catch {
-    throw new Error('Connexion au serveur impossible. Vérifie ta connexion internet.');
+    const error = new Error('Connexion au serveur impossible. Vérifie ta connexion internet.');
+    error.offline = true;
+    throw error;
   }
   if (response.type === 'opaqueredirect' || response.status === 401) {
     const error = new Error('Ta connexion a expiré. Reconnecte-toi pour continuer.');
@@ -47,15 +53,46 @@ async function decompress(response) {
   return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).text();
 }
 
-export async function currentAccount() {
-  try {
-    const response = await fetch('/api/me', { credentials: 'same-origin', redirect: 'manual' });
-    if (!response.ok || !response.headers.get('Content-Type')?.includes('json')) return null;
-    return (await response.json()).user;
-  } catch {
-    return null;
-  }
+const accountKey = 'rameau-account';
+function rememberedEmail() {
+  try { return localStorage.getItem(accountKey); } catch { return null; }
 }
+
+/** Forgets the account on this device, with the copies of its trees kept for offline use. */
+export async function forgetAccount() {
+  if (!rememberedEmail()) return;
+  try {
+    await forgetOnlineTrees();
+    localStorage.removeItem(accountKey);
+  } catch { /* Tried again at the next start. */ }
+}
+
+export async function currentAccount() {
+  // Offline, the last account stays open on the copies kept on this device.
+  const offline = () => {
+    const email = rememberedEmail();
+    return email ? { email, files: false, offline: true } : null;
+  };
+  let response;
+  try {
+    response = await fetch('/api/me', { credentials: 'same-origin', redirect: 'manual' });
+  } catch {
+    return offline();
+  }
+  if (response.status >= 500) return offline();
+  let user = null;
+  try {
+    if (response.ok && response.headers.get('Content-Type')?.includes('json')) user = (await response.json()).user;
+  } catch {
+    return offline();
+  }
+  if (user?.email !== rememberedEmail()) await forgetAccount();
+  if (user) try { localStorage.setItem(accountKey, user.email); } catch { /* No offline copies then. */ }
+  return user;
+}
+
+// Copies are a convenience: failing to keep one must not disturb the online tree.
+const keepCopy = (tree, gedcom) => writeTreeCopy(tree, gedcom).catch(() => {});
 
 // Cloudflare Access shows its own sign-in page (code sent by email), then comes back here.
 export function signInUrl(back = location.pathname + location.hash) {
@@ -66,20 +103,41 @@ export function signInUrl(back = location.pathname + location.hash) {
 export const signOutUrl = back => `/cdn-cgi/access/logout?returnTo=${encodeURIComponent(back)}`;
 
 export async function listCloudTrees() {
-  const { owned, shared } = await (await request('/api/trees')).json();
-  return { owned: owned.map(clientTree), shared: shared.map(clientTree) };
+  try {
+    const { owned, shared } = await (await request('/api/trees')).json();
+    return { owned: owned.map(clientTree), shared: shared.map(clientTree) };
+  } catch (error) {
+    if (!error.offline) throw error;
+    const trees = (await listTreeCopies()).map(copy => copy.tree).sort((a, b) => b.updatedAt - a.updatedAt);
+    return {
+      offline: true,
+      owned: trees.filter(tree => tree.role === 'owner'),
+      shared: trees.filter(tree => tree.role !== 'owner').map(tree => ({ ...tree, nodes: tree.nodes.length })),
+    };
+  }
 }
 
 export async function loadCloudTree(id) {
-  const response = await request(`/api/trees/${serverId(id)}/gedcom`);
+  let response;
+  try {
+    response = await request(`/api/trees/${serverId(id)}/gedcom`);
+  } catch (error) {
+    if (error.status === 404) await forgetTree(id).catch(() => {});
+    const copy = error.offline && await readTreeCopy(id).catch(() => null);
+    if (!copy) throw error;
+    return { tree: { ...copy.tree, offline: true }, project: parseGedcom(copy.gedcom) };
+  }
   const tree = clientTree(JSON.parse(decodeURIComponent(response.headers.get('X-Tree'))));
-  return { tree, project: parseGedcom(await decompress(response)) };
+  const gedcom = await decompress(response);
+  const project = parseGedcom(gedcom);
+  await keepCopy(tree, gedcom);
+  return { tree, project };
 }
 
 // The tree, with the change that led to it when there is one (see history.js).
-async function treeForm(project, change) {
+async function treeForm(gedcom, change) {
   const form = new FormData();
-  form.set('gedcom', new Blob([await compress(exportGedcom(project))], { type: 'application/gzip' }));
+  form.set('gedcom', new Blob([await compress(gedcom)], { type: 'application/gzip' }));
   if (change) {
     const { records, ...entry } = change;
     form.set('entry', JSON.stringify(entry));
@@ -90,15 +148,26 @@ async function treeForm(project, change) {
 
 export async function createCloudTree(name, project, change = null) {
   const query = new URLSearchParams({ name, people: project.people.size });
-  const response = await request(`/api/trees?${query}`, { method: 'POST', form: await treeForm(project, change) });
-  return clientTree(await response.json());
+  const gedcom = exportGedcom(project);
+  const response = await request(`/api/trees?${query}`, { method: 'POST', form: await treeForm(gedcom, change) });
+  const tree = clientTree(await response.json());
+  await keepCopy(tree, gedcom);
+  return tree;
 }
 
 export async function saveCloudTree(tree, project, change = null) {
   const query = new URLSearchParams({ revision: tree.revision, people: project.people.size });
-  const response = await request(`/api/trees/${serverId(tree.id)}/gedcom?${query}`, { method: 'PUT', form: await treeForm(project, change) });
-  return clientTree(await response.json());
+  const gedcom = exportGedcom(project);
+  const response = await request(`/api/trees/${serverId(tree.id)}/gedcom?${query}`, { method: 'PUT', form: await treeForm(gedcom, change) });
+  const saved = clientTree(await response.json());
+  await keepCopy(saved, gedcom);
+  return saved;
 }
+
+const filePath = (id, name) => `/api/trees/${serverId(id)}/files/${name}`;
+export const uploadFile = (id, name, file) => request(filePath(id, name), { method: 'PUT', file });
+export const downloadFile = async (id, name) => (await request(filePath(id, name))).blob();
+export const removeFile = (id, name) => request(filePath(id, name), { method: 'DELETE' });
 
 /** Changes of an online tree, newest first, without their content. */
 export async function listCloudChanges(id) {
@@ -116,6 +185,7 @@ export async function renameCloudTree(id, name) {
 
 export async function deleteCloudTree(id) {
   await request(`/api/trees/${serverId(id)}`, { method: 'DELETE' });
+  await forgetTree(id).catch(() => {});
 }
 
 export async function addCloudRelative(id, { anchorId, role, familyId }, fields) {
