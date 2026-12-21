@@ -2,7 +2,7 @@
 
 Rameau est une application web de généalogie qui permet d’explorer et de modifier un arbre à partir d’un fichier GEDCOM.
 
-[Ouvrir Rameau](https://tmosmant.github.io/rameau/)
+[Ouvrir Rameau](https://rameau.mosmant.fr/)
 
 ## Utiliser Rameau
 
@@ -39,4 +39,4 @@ npm run preview
 
 ## Déploiement
 
-[Le workflow GitHub Pages](.github/workflows/pages.yml) exécute les tests et publie le résultat de la compilation après chaque push sur `main`. Les fichiers sont compilés avec des chemins relatifs pour le sous-répertoire `/rameau/`.
+Rameau est hébergé sur Cloudflare Workers, à l’adresse [rameau.mosmant.fr](https://rameau.mosmant.fr/). Après chaque push sur `main`, Cloudflare Workers Builds lance `npm run build` puis `npx wrangler deploy`, qui publie le dossier `dist` en ressources statiques.
