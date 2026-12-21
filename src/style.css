@@ -502,6 +502,10 @@ a.secondary { color: inherit; text-decoration: none; }
 #tree-menu .menu-link:hover, #tree-menu .menu-link:focus-visible { background: #edf2ea; outline: none; }
 .link-button { border: 0; background: none; padding: 0; color: var(--green); font-weight: 600; text-decoration: underline; font-size: inherit; }
 #file-status a { color: var(--green); font-weight: 600; }
+#rename-form label { display: block; margin: 14px 0 6px; font-size: 13px; font-weight: 600; }
+#rename-name { width: 100%; height: 40px; border: 1px solid #dcdfd4; border-radius: 8px; padding: 0 11px; background: #fff; font-size: 14px; }
+#rename-error { color: #8e4632; margin: 10px 0 0; }
+#rename-error:empty { display: none; }
 #share-dialog { width: min(480px, calc(100% - 24px)); }
 #share-dialog h3 { display: flex; align-items: center; gap: 7px; }
 #share-dialog h3 svg { width: 15px; height: 15px; color: var(--green); }

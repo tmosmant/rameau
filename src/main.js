@@ -9,8 +9,8 @@ import { createPersonEditor } from './person-editor-view.js';
 import { eventChildren, eventLabel, familyEventLabel, hasContent, visibleEvents } from './events.js';
 import { profileSections } from './profile-sections.js';
 import { familyOverview, linkPeople, planLink, unlinkPerson } from './kinship.js';
-import { deleteLocalTree, listLocalTrees, loadLocalTree, saveLocalTree } from './local-trees.js';
-import { ConflictError, addCloudRelative, createCloudTree, currentAccount, deleteCloudTree, grantPerson, isCloudId, listCloudTrees, listShares, loadCloudTree, revokePerson, saveCloudTree, shareTree, signInUrl, signOutUrl, unshareTree } from './cloud.js';
+import { deleteLocalTree, listLocalTrees, loadLocalTree, renameLocalTree, saveLocalTree } from './local-trees.js';
+import { ConflictError, addCloudRelative, createCloudTree, currentAccount, deleteCloudTree, grantPerson, isCloudId, listCloudTrees, listShares, loadCloudTree, renameCloudTree, revokePerson, saveCloudTree, shareTree, signInUrl, signOutUrl, unshareTree } from './cloud.js';
 import { createTools } from './tools-view.js';
 import { timelineMarkup } from './timeline-view.js';
 import { bindTouchNavigation } from './touch-navigation.js';
@@ -167,6 +167,18 @@ document.querySelector('#app').innerHTML = `
       <button id="create-relative" class="import" type="button">${icon('user-plus')} Créer une nouvelle personne</button>
     </div>
   </dialog>
+  <dialog id="rename-dialog" aria-labelledby="rename-title">
+    <div class="dialog-header"><h2 id="rename-title">Renommer l’arbre</h2><button id="close-rename" class="icon-button" type="button" aria-label="Fermer">${icon('x')}</button></div>
+    <form id="rename-form">
+      <label for="rename-name">Nom de l’arbre</label>
+      <input id="rename-name" type="text" maxlength="200" autocomplete="off" required>
+      <p id="rename-error" role="alert"></p>
+      <div class="dialog-footer">
+        <button id="cancel-rename" class="secondary" type="button">Annuler</button>
+        <button id="save-rename" class="import" type="submit">Renommer</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="share-dialog" aria-labelledby="share-title">
     <div class="dialog-header"><h2 id="share-title">Partager</h2><button id="close-share" class="icon-button" type="button" aria-label="Fermer">${icon('x')}</button></div>
     <p id="share-tree-name"></p>
@@ -304,6 +316,7 @@ let savingPerson = false;
 let activeTree = null;
 let sourceName = '';
 let demoActive = true;
+let storingImport = false;
 let account = null;
 
 // A shared tree is read-only, except for the profiles its owner opened to this account:
@@ -1112,12 +1125,15 @@ fileInput.addEventListener('change', async () => {
     $('#file-status').textContent = '';
     if (account) {
       $('#file-status').textContent = 'Enregistrement dans ton compte…';
+      storingImport = true;
       try {
         await storeProject(project, file.name);
         writePersonRoute(null, false);
         if (current === importVersion) $('#file-status').textContent = '';
       } catch (error) {
         if (current === importVersion) $('#file-status').textContent = `${error.message || 'Enregistrement impossible.'} L’arbre reste ouvert : il sera enregistré à la première modification.`;
+      } finally {
+        storingImport = false;
       }
     }
   } catch (error) {
@@ -1218,6 +1234,7 @@ async function openTreeMenu() {
     ${rows.join('') || '<p class="menu-empty">Aucun pour l’instant. Un arbre importé est enregistré ici dès sa première modification.</p>'}
     <hr>` : ''}
     ${item({ attrs: 'data-demo', checked: demoActive, title: 'Arbre d’exemple', detail: 'Famille Moreau', symbol: icon('sprout') })}
+    ${canRename() ? `<button type="button" role="menuitem" data-rename><span class="menu-check">${icon('pencil')}</span><span class="menu-text"><strong>Renommer « ${html(sourceName)} »…</strong></span></button>` : ''}
     <button type="button" role="menuitem" data-import><span class="menu-check">${icon('upload')}</span><span class="menu-text"><strong>Importer un fichier GEDCOM…</strong></span></button>
     <button type="button" role="menuitem" data-export><span class="menu-check">${icon('download')}</span><span class="menu-text"><strong>Exporter cet arbre en GEDCOM</strong></span></button>
     ${ownsActive ? `<hr><button type="button" role="menuitem" class="menu-danger" data-forget>
@@ -1253,6 +1270,7 @@ treeMenu.addEventListener('click', event => {
     loadDemo();
     rememberTree(null);
   }
+  if (choice.hasAttribute('data-rename')) openRename();
   if (choice.hasAttribute('data-import')) fileInput.click();
   if (choice.hasAttribute('data-export')) exportTree();
   if (choice.hasAttribute('data-upload')) uploadActiveTree();
@@ -1274,6 +1292,64 @@ treeMenu.addEventListener('keydown', event => {
 });
 document.addEventListener('click', event => {
   if (!event.composedPath().includes(treeMenu.parentElement)) closeTreeMenu();
+});
+
+// The example cannot be renamed, nor can a tree shared by someone else.
+const canRename = () => !demoActive && !storingImport && canEdit();
+const renameDialog = $('#rename-dialog');
+const renameInput = $('#rename-name');
+let renaming = false;
+
+function openRename() {
+  if (!canRename()) return;
+  treeButton.focus({ preventScroll: true });
+  renameInput.value = sourceName;
+  $('#rename-error').textContent = '';
+  renameDialog.showModal();
+  renameInput.select();
+}
+
+$('#rename-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (renaming) return;
+  const name = renameInput.value.trim();
+  if (!name) {
+    $('#rename-error').textContent = 'Donne un nom à cet arbre.';
+    return;
+  }
+  if (name === sourceName) return renameDialog.close();
+  const tree = activeTree;
+  renaming = true;
+  $('#save-rename').disabled = true;
+  $('#rename-error').textContent = '';
+  try {
+    if (!tree) {
+      // Renaming an imported file is its first change: it gets saved under the new name.
+      await storeProject(data, name);
+      writePersonRoute(selected ?? focused ?? null, Boolean(selected));
+    } else {
+      const renamed = tree.cloud ? await renameCloudTree(tree.id, name) : await renameLocalTree(tree.id, name);
+      if (activeTree?.id === tree.id) {
+        // Keep our revision: a newer one on the server means changes that are not loaded here.
+        activeTree = { ...activeTree, name: renamed.name };
+        sourceName = renamed.name;
+        $('#filename').textContent = sourceName;
+      }
+    }
+    renderActivePerson();
+    renameDialog.close();
+  } catch (error) {
+    $('#rename-error').textContent = error.message || 'Impossible de renommer cet arbre.';
+  } finally {
+    renaming = false;
+    $('#save-rename').disabled = false;
+  }
+});
+for (const id of ['#close-rename', '#cancel-rename']) {
+  $(id).onclick = () => { if (!renaming) renameDialog.close(); };
+}
+renameDialog.addEventListener('cancel', event => {
+  if (renaming) event.preventDefault();
 });
 
 async function forgetActiveTree() {

@@ -16,7 +16,7 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 - **Import et export GEDCOM** : le fichier `.ged` est lu localement, modifié dans l’appli, puis réexporté.
 - **Arbre interactif** sur Canvas, en **vue centrée** sur une personne ou en **arbre complet**, avec zoom, recentrage, plein écran et navigation au pavé tactile ou au doigt.
 - **Interface compacte** : une barre de navigation et une ligne pour la personne active, pour laisser la place à l’arbre sur les petits écrans.
-- **Menu des arbres** : un clic sur le nom de l’arbre ouvre un menu qui liste les arbres enregistrés sur l’appareil, l’arbre d’exemple, l’import et l’export d’un fichier.
+- **Menu des arbres** : un clic sur le nom de l’arbre ouvre un menu qui liste les arbres enregistrés sur l’appareil, l’arbre d’exemple, l’import et l’export d’un fichier. L’arbre ouvert peut y être renommé ou supprimé.
 - **Recherche** par nom ou prénom avec suggestions, accessible avec la touche `/`, y compris en plein écran.
 - **Fiches détaillées** : consultation et modification dans la même fenêtre, section par section ; événements, lieux, professions, parrains et marraines, témoins, heure, poids et taille, circonstances du décès, mariages civil et religieux (champs des exports Cent Familles compris).
 - **Section Famille** : chaque emplacement (parents, frères et sœurs, partenaires, enfants de chaque union) a un bouton **+** pour relier une personne existante ou en créer une nouvelle. Les liens impossibles sont refusés et les écarts d’âge improbables signalés.
