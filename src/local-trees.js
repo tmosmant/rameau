@@ -1,0 +1,67 @@
+let connection;
+
+function openStorage() {
+  if (!connection) {
+    connection = new Promise((resolve, reject) => {
+      const request = indexedDB.open('rameau-trees', 1);
+      request.onupgradeneeded = () => {
+        request.result.createObjectStore('trees', { keyPath: 'id' });
+        request.result.createObjectStore('records');
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(new Error('Le stockage local est indisponible.'));
+    }).catch(error => {
+      connection = undefined;
+      throw error;
+    });
+  }
+  return connection;
+}
+
+function result(request) {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export async function listLocalTrees() {
+  const db = await openStorage();
+  const trees = await result(db.transaction('trees').objectStore('trees').getAll());
+  return trees.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export async function loadLocalTree(id) {
+  const db = await openStorage();
+  const transaction = db.transaction(['trees', 'records']);
+  const [tree, roots] = await Promise.all([
+    result(transaction.objectStore('trees').get(id)),
+    result(transaction.objectStore('records').get(id)),
+  ]);
+  if (!tree || !roots) throw new Error('Cet arbre enregistré est introuvable.');
+  return { tree, roots };
+}
+
+export async function saveLocalTree(tree, project) {
+  const db = await openStorage();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(['trees', 'records'], 'readwrite');
+    const trees = transaction.objectStore('trees');
+    const next = { ...tree, revision: tree.revision + 1, updatedAt: Date.now() };
+    let conflict = false;
+    transaction.oncomplete = () => resolve(next);
+    transaction.onabort = () => reject(new Error(conflict
+      ? 'Cet arbre a changé dans un autre onglet. Rouvre la version enregistrée avant de modifier la fiche.'
+      : 'Impossible d’enregistrer sur cet appareil. Tes saisies sont encore dans le formulaire.'));
+    const check = trees.get(tree.id);
+    check.onsuccess = () => {
+      if ((check.result?.revision ?? 0) !== tree.revision) {
+        conflict = true;
+        transaction.abort();
+        return;
+      }
+      trees.put(next);
+      transaction.objectStore('records').put(project.roots, tree.id);
+    };
+  });
+}

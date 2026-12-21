@@ -56,6 +56,12 @@ export function parseGedcom(source) {
     (parent ? parent.children : roots).push(node);
     stack[level] = node;
   }
+  const project = buildProject(roots);
+  if (!project.people.size) throw new Error('Ce fichier ne contient aucune fiche individuelle GEDCOM.');
+  return project;
+}
+
+export function buildProject(roots) {
   const records = new Map(roots.filter(node => node.id).map(node => [node.id, node]));
   const people = new Map();
   const families = new Map();
@@ -103,8 +109,7 @@ export function parseGedcom(source) {
   for (const family of families.values()) {
     for (const id of [...family.parents, ...family.children]) people.get(id).families.add(family);
   }
-  if (!people.size) throw new Error('Ce fichier ne contient aucune fiche individuelle GEDCOM.');
-  return { people, families, records };
+  return { roots, people, families, records };
 }
 
 export async function readGedcom(file) {

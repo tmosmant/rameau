@@ -1,10 +1,14 @@
 import './style.css';
 import { demo } from './demo.js';
 import { branchNeighbors, initialBranch, visibleBranch } from './branch.js';
-import { formatGedcomDate, gedcomFieldLabel, parseGedcom, readGedcom } from './gedcom.js';
+import { buildProject, formatGedcomDate, gedcomFieldLabel, parseGedcom, readGedcom } from './gedcom.js';
 import { cardDetailZoom, cardWidth, layoutTree, paintTree } from './tree.js';
+import { emptyTree, exportGedcom, readPersonFields, relationshipFamilies, relationshipLabels, savePerson } from './person-editor.js';
+import { listLocalTrees, loadLocalTree, saveLocalTree } from './local-trees.js';
+import { bindTouchNavigation } from './touch-navigation.js';
+import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
-const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,search,settings-2,network,file-text,upload,rotate-ccw,scan,minus,plus,mouse-pointer-2,x,chevron-down,chevron-right}.svg', { eager: true, query: '?raw', import: 'default' });
+const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,search,settings-2,network,file-text,upload,rotate-ccw,scan,download,pencil,user-plus,minus,plus,mouse-pointer-2,x,chevron-down,chevron-right}.svg', { eager: true, query: '?raw', import: 'default' });
 const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '';
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -33,11 +37,12 @@ document.querySelector('#app').innerHTML = `
   <header class="topbar">
     <div class="brand"><div class="brand-icon">${icon('sprout')}</div><span>Rameau<span class="brand-dot">.</span></span></div>
     <div class="search-wrap"><label class="search">${icon('search')}<input id="search" type="search" aria-label="Rechercher par nom ou prénom" aria-controls="results" placeholder="Rechercher un nom, un prénom…" autocomplete="off"><kbd>/</kbd></label><div id="results" hidden></div></div>
-    <div class="topbar-actions">
-      <button id="import" class="import">${icon('upload')} Importer un fichier</button>
+    <nav class="topbar-actions" aria-label="Fichier et réglages">
+      <button id="import" class="import" aria-label="Importer un fichier">${icon('upload')} <span>Importer<span class="wide-action-label"> un fichier</span></span></button>
+      <button id="export" class="secondary" aria-label="Exporter le GED">${icon('download')} <span>Exporter<span class="wide-action-label"> le GED</span></span></button>
       <input id="file" type="file" accept=".ged,.gedcom,text/plain" hidden>
       <button class="settings secondary" id="settings" aria-label="Réglages">${icon('settings-2')} <span>Réglages</span></button>
-    </div>
+    </nav>
   </header>
     <main>
       <div class="tree-header">
@@ -47,10 +52,13 @@ document.querySelector('#app').innerHTML = `
           <div class="source-row">
             ${icon('file-text')} <span id="filename"></span>
             <button id="demo" class="text-button" hidden>${icon('rotate-ccw')} Revenir à l’exemple</button>
+            <select id="local-trees" aria-label="Ouvrir un arbre enregistré" hidden></select>
           </div>
           <p id="file-status" role="status"></p>
+          <p id="tree-status" role="status"></p>
         </div>
         <div class="tree-controls">
+          <button id="new-person" class="import">${icon('user-plus')} Ajouter une personne</button>
           <div class="view-switch" role="group" aria-label="Vue de l’arbre">
             <button id="branch-view" type="button" aria-pressed="true">Vue centrée</button>
             <button id="full-view" type="button" aria-pressed="false">Arbre complet</button>
@@ -68,8 +76,63 @@ document.querySelector('#app').innerHTML = `
           <button id="in" title="Zoomer" aria-label="Zoomer">${icon('plus')}</button>
         </div>
       </div>
-      <footer>${icon('mouse-pointer-2')} <span class="touchpad-hint">Pavé tactile · Deux doigts pour déplacer l’arbre, pincez pour zoomer.</span><span class="touch-hint">Touchez une fiche pour voir ses informations.</span></footer>
+      <footer>${icon('mouse-pointer-2')} <span class="touchpad-hint">Pavé tactile · Deux doigts pour déplacer l’arbre, pincez pour zoomer.</span><span class="touch-hint">Glissez pour déplacer l’arbre. Pincez à deux doigts pour zoomer.</span></footer>
     </main>
+  <dialog id="person-editor" aria-labelledby="editor-title">
+    <form id="person-form">
+      <div class="dialog-header">
+        <h2 id="editor-title"></h2>
+        <button id="close-editor" class="icon-button" type="button" aria-label="Fermer">${icon('x')}</button>
+      </div>
+      <div class="editor-body">
+        <p id="editor-context" hidden></p>
+        <fieldset id="editor-fields">
+          <fieldset>
+            <legend>Identité</legend>
+            <div class="editor-grid">
+              <label>Prénom(s)<input name="given"></label>
+              <label>Nom de famille<input name="surname"></label>
+              <label>Suffixe<input name="suffix"></label>
+              <div class="editor-field"><label for="editor-sex">Sexe</label><select name="sex" id="editor-sex">
+                <option value="">Non renseigné</option><option value="F">Féminin</option>
+                <option value="M">Masculin</option><option value="X">Autre</option><option value="U">Inconnu</option>
+              </select></div>
+            </div>
+          </fieldset>
+          <fieldset id="editor-relationship" hidden>
+            <legend>Lien familial</legend>
+            <div class="editor-grid">
+              <div class="editor-field"><label for="editor-link">Lien</label><select name="relationship" id="editor-link">${Object.entries(relationshipLabels).map(([role, label]) => `<option value="${role}">${label}</option>`).join('')}</select></div>
+              <div class="editor-field"><label for="editor-family">Famille</label><select name="family" id="editor-family"></select></div>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Événements</legend>
+            <div class="editor-grid">
+              <label>Date de naissance<input name="birthDate" placeholder="JJ/MM/AAAA ou année"></label>
+              <label>Lieu de naissance<input name="birthPlace"></label>
+              <label>Date de décès<input name="deathDate" placeholder="JJ/MM/AAAA ou année"></label>
+              <label>Lieu de décès<input name="deathPlace"></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Autres informations</legend>
+            <div class="editor-grid">
+              <label>Profession<input name="job"></label>
+              <label>Résidence<input name="residence"></label>
+            </div>
+            <label class="editor-note">Note<textarea name="note" rows="3"></textarea></label>
+          </fieldset>
+        </fieldset>
+      </div>
+      <p id="editor-error" role="alert"></p>
+      <div class="dialog-footer">
+        <button id="cancel-editor" class="secondary" type="button">Annuler</button>
+        <button id="save-person" class="import" type="submit">Enregistrer</button>
+      </div>
+    </form>
+    <ul id="editor-suggestions" role="listbox" aria-label="Suggestions de l’arbre" hidden></ul>
+  </dialog>
   <dialog id="settings-dialog" aria-labelledby="settings-title">
     <div class="dialog-header"><h2 id="settings-title">Réglages</h2><form method="dialog"><button class="icon-button" aria-label="Fermer">${icon('x')}</button></form></div>
     <h3>Fiches repliées</h3>
@@ -89,6 +152,14 @@ const cards = $('.cards');
 const search = $('#search');
 const results = $('#results');
 const dialog = $('#settings-dialog');
+const editor = $('#person-editor');
+const personForm = $('#person-form');
+const savedTrees = $('#local-trees');
+let editing = null;
+let savingPerson = false;
+let activeTree = null;
+let sourceName = '';
+let demoActive = true;
 
 let data, layout, cardHeight, selected, focused, searchMatches;
 let rootId, visible, mode = 'branch';
@@ -100,8 +171,60 @@ const mountedCards = new Map();
 let view = { x: 0, y: 0, zoom: 1 };
 let importVersion = 0;
 
-function setData(next, filename, isDemo) {
+function readPersonRoute() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  const person = params.get('personne');
+  const stored = history.state?.rameau;
+  if (stored?.person === person) return stored;
+  const saved = params.get('arbre');
+  return { person, saved, tree: saved ?? 'demo', mode: 'branch', expanded: Boolean(person) };
+}
+
+let treeKey;
+function newTreeKey() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  return Array.from(crypto.getRandomValues(new Uint32Array(4)), value => value.toString(36)).join('-');
+}
+
+function writePersonRoute(person, expanded, navigate = false) {
+  const previous = readPersonRoute();
+  const saved = activeTree?.id ?? null;
+  const route = { tree: treeKey, saved, person, expanded, mode, root: rootId };
+  const url = new URL(location.href);
+  const params = new URLSearchParams();
+  if (person) {
+    params.set('personne', person);
+    if (saved) params.set('arbre', saved);
+  }
+  url.hash = params.toString();
+  const method = navigate && (previous.person !== person || previous.tree !== treeKey) ? 'pushState' : 'replaceState';
+  history[method]({ ...history.state, rameau: route }, '', url);
+}
+
+function showPersonRoute(route) {
+  const person = data.people.has(route.person) ? route.person : null;
+  const root = data.people.has(route.root) ? route.root : person;
+  if (route.mode === 'full') {
+    if (mode !== 'full' || !person) setMode('full');
+  } else if (root && (mode !== 'branch' || root !== rootId)) {
+    setBranchRoot(root);
+  } else if (!person) {
+    setMode('branch');
+  }
+  if (!person) return;
+  if (!layout.positions.has(person)) setBranchRoot(person);
+  openPerson(person, route.expanded !== false, true, false);
+}
+
+function setData(next, filename, isDemo, tree = null, route = null) {
+  invalidateEditorSuggestions();
   data = next;
+  treeKey = tree?.id ?? (isDemo ? 'demo' : newTreeKey());
+  activeTree = tree;
+  sourceName = filename;
+  demoActive = isDemo;
+  savedTrees.value = tree?.id ?? '';
+  $('#tree-status').textContent = tree ? 'Enregistré sur cet appareil.' : '';
   selected = focused = null;
   search.value = '';
   results.hidden = true;
@@ -113,6 +236,12 @@ function setData(next, filename, isDemo) {
       families.some(family => family.parents.has(person.id) && family.children.size);
   });
   setBranchRoot(first?.id ?? data.people.keys().next().value);
+  if (route && (route.tree === treeKey || (tree && route.saved === tree.id))) {
+    showPersonRoute(route);
+    writePersonRoute(selected ?? focused ?? null, Boolean(selected));
+  } else {
+    writePersonRoute(null, false);
+  }
 }
 
 function setBranchRoot(id) {
@@ -145,6 +274,11 @@ function rebuild() {
 const vitalEvents = ['BIRT', 'CHR', 'BAPM', 'DEAT', 'BURI'];
 const familyReferences = new Set(['FAMC', 'FAMS']);
 const familyMemberTags = new Set(['HUSB', 'WIFE', 'PART', 'CHIL']);
+const compactFields = new Set(['DATE', 'TIME', '_HOR', 'AGE', 'SEX', 'PLAC']);
+
+function readableValue(text) {
+  return text.trim().replace(/\r\n?/g, '\n').replace(/\n(?:[ \t]*\n){2,}/g, '\n\n');
+}
 
 function profile(person, branchControls) {
   function personLink(relative, role = '') {
@@ -167,8 +301,10 @@ function profile(person, branchControls) {
       if (node.tag === 'SEX') text = fields.sex[1]({ sex: text });
       if (node.tag === 'DATE') text = formatGedcomDate(text);
       if (text === 'Y' && ['DEAT', 'BIRT', 'MARR', 'DIV'].includes(node.tag)) text = 'Oui';
-      return `<div class="datum"><dt>${html(gedcomFieldLabel(node))}</dt>
-        ${relative && !familyReference ? `<dd>${personLink(relative)}</dd>` : text ? `<dd>${html(text)}</dd>` : ''}
+      text = readableValue(text);
+      const inline = compactFields.has(node.tag) && text && !children.length && !relative;
+      return `<div class="datum${inline ? ' datum-inline' : ''}"><dt>${html(gedcomFieldLabel(node))}</dt>
+        ${relative && !familyReference ? `<dd>${personLink(relative)}</dd>` : text ? `<dd class="datum-value">${html(text)}</dd>` : ''}
         ${children.length ? `<dd><dl>${details(children, reference ? new Set([...visited, reference.id]) : visited)}</dl></dd>` : ''}
       </div>`;
     }).join('');
@@ -190,8 +326,8 @@ function profile(person, branchControls) {
     const extra = node.children.filter(child => child !== date && child !== place);
     return `<li class="life-event">
       <div class="life-heading"><strong>${html(gedcomFieldLabel(node))}</strong>${date ? `<span>${html(formatGedcomDate(date.value))}</span>` : ''}</div>
-      ${place ? `<div class="life-place">${html(place.value)}</div>` : ''}
-      ${node.value && node.value !== 'Y' ? `<div class="life-place">${html(node.value)}</div>` : ''}
+      ${place ? `<div class="life-place datum-value">${html(readableValue(place.value))}</div>` : ''}
+      ${node.value && node.value !== 'Y' ? `<div class="life-place datum-value">${html(readableValue(node.value))}</div>` : ''}
       ${extra.length ? `<dl>${details(extra)}</dl>` : ''}
     </li>`;
   }).join('');
@@ -220,7 +356,11 @@ function profile(person, branchControls) {
       ${information.length ? `<section class="profile-section"><h3>Autres informations</h3><dl>${details(information)}</dl></section>` : ''}
       ${!timeline && !familyDetails && !information.length ? '<p class="profile-empty">Aucune autre information dans le fichier.</p>' : ''}
     </div>
-    ${centerAction || branchControls ? `<div class="profile-actions">${branchControls}${centerAction}</div>` : ''}`;
+    <div class="profile-actions">
+      <button type="button" class="branch-center secondary" data-edit="${html(person.id)}">${icon('pencil')} Modifier la fiche</button>
+      <button type="button" class="branch-center secondary" data-relative="${html(person.id)}">${icon('user-plus')} Ajouter un proche</button>
+      ${branchControls}${centerAction}
+    </div>`;
 }
 
 function cardMarkup(person) {
@@ -311,7 +451,7 @@ const profileWidth = 398;
 const profileInset = 14;
 const profileBottomSpace = 62;
 
-function openPerson(id, expanded, center) {
+function openPerson(id, expanded, center, remember = true) {
   const previous = new Set([selected, focused, id]);
   selected = expanded ? id : null;
   focused = id;
@@ -337,6 +477,7 @@ function openPerson(id, expanded, center) {
     draw();
   }
   card?.querySelector('.card-toggle')?.focus({ preventScroll: true });
+  if (remember) writePersonRoute(id, expanded, expanded);
 }
 
 function draw() {
@@ -398,6 +539,17 @@ function zoomAtPointer(event, multiplier) {
     event.clientY - rect.top - viewport.clientTop);
 }
 
+function pan(dx, dy) {
+  view.x += dx;
+  view.y += dy;
+  scheduleDraw();
+}
+
+const touch = bindTouchNavigation(viewport, {
+  pan,
+  zoom: (scale, clientX, clientY) => zoomAtPointer({ clientX, clientY }, scale),
+});
+
 let pinchScale = null;
 viewport.addEventListener('wheel', event => {
   if (!event.ctrlKey && event.target.closest('.profile-content')) return;
@@ -406,21 +558,19 @@ viewport.addEventListener('wheel', event => {
   const dx = event.deltaX * (mode === 1 ? 16 : mode === 2 ? viewport.clientWidth : 1);
   const dy = event.deltaY * (mode === 1 ? 16 : mode === 2 ? viewport.clientHeight : 1);
   if (event.ctrlKey) {
-    if (pinchScale === null) zoomAtPointer(event, Math.exp(-dy * 0.004));
+    if (pinchScale === null && !touch.active) zoomAtPointer(event, Math.exp(-dy * 0.004));
     return;
   }
-  view.x -= dx;
-  view.y -= dy;
-  scheduleDraw();
+  pan(-dx, -dy);
 }, { passive: false });
 
 // Safari reports a cumulative scale through native gesture events.
 viewport.addEventListener('gesturestart', event => {
   event.preventDefault();
-  pinchScale = 1;
+  if (!touch.active) pinchScale = 1;
 }, { passive: false });
 viewport.addEventListener('gesturechange', event => {
-  if (pinchScale === null || !Number.isFinite(event.scale) || event.scale <= 0) return;
+  if (touch.active || pinchScale === null || !Number.isFinite(event.scale) || event.scale <= 0) return;
   event.preventDefault();
   zoomAtPointer(event, event.scale / pinchScale);
   pinchScale = event.scale;
@@ -433,7 +583,7 @@ viewport.addEventListener('gestureend', event => {
 
 let drag;
 viewport.addEventListener('pointerdown', event => {
-  if (event.button !== 0 || event.target.closest('button, .person-card, .zoom, .legend')) return;
+  if (event.pointerType === 'touch' || event.button !== 0 || event.target.closest('button, .person-card, .zoom, .legend')) return;
   drag = { x: event.clientX - view.x, y: event.clientY - view.y, id: event.pointerId };
   viewport.setPointerCapture(event.pointerId);
   viewport.classList.add('dragging');
@@ -445,17 +595,23 @@ viewport.addEventListener('pointermove', event => {
   scheduleDraw();
 });
 for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-  viewport.addEventListener(name, () => {
+  viewport.addEventListener(name, event => {
+    if (drag?.id !== event.pointerId) return;
     drag = null;
     viewport.classList.remove('dragging');
   });
 }
 cards.addEventListener('click', event => {
+  const edit = event.target.closest('[data-edit]');
+  if (edit) return openEditor(edit.dataset.edit);
+  const related = event.target.closest('[data-relative]');
+  if (related) return openEditor(null, related.dataset.relative);
   const extend = event.target.closest('[data-extend]');
   if (extend) return extendBranch(extend.closest('[data-person]').dataset.person, extend.dataset.extend);
   const center = event.target.closest('[data-center]');
   if (center) {
     setBranchRoot(center.dataset.center);
+    writePersonRoute(rootId, false, true);
     return mountedCards.get(rootId)?.querySelector('.card-toggle')?.focus({ preventScroll: true });
   }
   const jump = event.target.closest('[data-jump]');
@@ -503,7 +659,7 @@ document.addEventListener('click', event => {
   if (!event.target.closest('.search-wrap')) results.hidden = true;
 });
 document.addEventListener('keydown', event => {
-  if (event.key === '/' && !dialog.open && !event.target.matches('input, textarea, [contenteditable]')) {
+  if (event.key === '/' && !dialog.open && !editor.open && !event.target.matches('input, textarea, [contenteditable]')) {
     event.preventDefault();
     search.focus();
   }
@@ -522,17 +678,21 @@ fileInput.addEventListener('change', async () => {
     const project = await readGedcom(file);
     if (current !== importVersion) return;
     setData(project, file.name, false);
+    rememberTree(null);
     $('#file-status').textContent = '';
   } catch (error) {
     if (current === importVersion) $('#file-status').textContent = error.message || 'Impossible de lire ce fichier.';
   }
 });
-function loadDemo() {
+function loadDemo(route = null) {
   importVersion++;
   $('#file-status').textContent = '';
-  setData(parseGedcom(demo), 'Famille Moreau', true);
+  setData(parseGedcom(demo), 'Famille Moreau', true, null, route);
 }
-$('#demo').onclick = loadDemo;
+$('#demo').onclick = () => {
+  loadDemo();
+  rememberTree(null);
+};
 function renderSettings() {
   $('#choices').innerHTML = Object.entries(fields).map(([field, [label]]) =>
     `<label class="choice"><span>${label}</span><input type="checkbox" value="${field}" ${preferences.includes(field) ? 'checked' : ''}></label>`).join('');
@@ -559,7 +719,199 @@ $('#reset-settings').addEventListener('click', () => {
   draw();
   $('#settings-status').textContent = 'Réglages réinitialisés.';
 });
-loadDemo();
+function rememberTree(id) {
+  try {
+    if (id) localStorage.setItem('rameau-active-tree', id);
+    else localStorage.removeItem('rameau-active-tree');
+  } catch { /* Saved trees can still be opened from the list. */ }
+}
+
+async function refreshSavedTrees() {
+  const trees = await listLocalTrees();
+  savedTrees.replaceChildren(new Option('Arbres enregistrés…', ''));
+  for (const tree of trees) {
+    const date = new Date(tree.updatedAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+    savedTrees.add(new Option(`${tree.name} · ${date}`, tree.id));
+  }
+  savedTrees.hidden = !trees.length;
+  savedTrees.value = activeTree?.id ?? '';
+}
+
+async function openSavedTree(id, route = null) {
+  const current = ++importVersion;
+  try {
+    const { tree, roots } = await loadLocalTree(id);
+    if (current !== importVersion) return;
+    setData(buildProject(roots), tree.name, false, tree, route);
+    rememberTree(tree.id);
+    $('#file-status').textContent = '';
+  } catch (error) {
+    if (current === importVersion) {
+      $('#file-status').textContent = error.message || 'Impossible d’ouvrir cet arbre.';
+      savedTrees.value = activeTree?.id ?? '';
+    }
+  }
+}
+
+savedTrees.addEventListener('change', () => {
+  if (savedTrees.value) openSavedTree(savedTrees.value);
+});
+
+function renderFamilyOptions() {
+  if (!editing?.anchorId) return;
+  const { relationship, family } = personForm.elements;
+  const choices = relationshipFamilies(data, editing.anchorId, relationship.value);
+  family.replaceChildren(new Option('Nouvelle famille', ''));
+  for (const group of choices) {
+    const others = [...new Set([...group.parents, ...group.children])]
+      .filter(id => id !== editing.anchorId).map(id => data.people.get(id).name);
+    family.add(new Option(others.join(' · ') || 'Famille existante', group.id));
+  }
+  if (choices.length === 1) family.value = choices[0].id;
+}
+personForm.elements.relationship.addEventListener('change', renderFamilyOptions);
+
+let indexedProject;
+let suggestionIndex;
+let suggestionBuild;
+const editorSuggestions = attachEditorSuggestions(editor, (field, input) =>
+  searchSuggestions(suggestionIndex, field, input));
+
+function invalidateEditorSuggestions() {
+  suggestionBuild?.abort();
+  indexedProject = null;
+  suggestionIndex = null;
+}
+
+function prepareEditorSuggestions(project) {
+  if (indexedProject === project) return;
+  invalidateEditorSuggestions();
+  indexedProject = project;
+  suggestionBuild = new AbortController();
+  const { signal } = suggestionBuild;
+  // Let the browser open and paint the editor before collecting suggestions.
+  setTimeout(async () => {
+    if (signal.aborted) return;
+    const index = await buildSuggestionIndex(project, signal);
+    if (signal.aborted) return;
+    suggestionIndex = index;
+    editorSuggestions.refresh();
+  }, 0);
+}
+
+function openEditor(id = null, anchorId = null) {
+  importVersion++;
+  $('#file-status').textContent = '';
+  editing = { id, anchorId, newTree: demoActive && !id && !anchorId };
+  const person = data.people.get(id);
+  const anchor = data.people.get(anchorId);
+  personForm.reset();
+  const sex = personForm.elements.sex;
+  sex.querySelector('[data-imported]')?.remove();
+  const values = readPersonFields(person?.node);
+  if (values.sex && ![...sex.options].some(option => option.value === values.sex)) {
+    const option = new Option(values.sex, values.sex);
+    option.dataset.imported = '';
+    sex.add(option);
+  }
+  for (const [field, value] of Object.entries(values)) personForm.elements[field].value = value;
+  $('#editor-title').textContent = person ? 'Modifier la fiche' : anchor ? 'Ajouter un proche' : 'Ajouter une personne';
+  const context = person?.name ?? anchor?.name ?? (editing.newTree ? 'Cette fiche commencera un nouvel arbre local.' : '');
+  $('#editor-context').textContent = context;
+  $('#editor-context').hidden = !context;
+  $('#editor-relationship').hidden = !anchor;
+  renderFamilyOptions();
+  $('#editor-error').textContent = '';
+  editor.showModal();
+  personForm.elements.given.focus();
+  prepareEditorSuggestions(data);
+}
+
+$('#new-person').onclick = () => openEditor();
+for (const id of ['#close-editor', '#cancel-editor']) {
+  $(id).onclick = () => { if (!savingPerson) editor.close(); };
+}
+editor.addEventListener('cancel', event => {
+  if (savingPerson) event.preventDefault();
+});
+
+personForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (savingPerson || !editing) return;
+  const fields = Object.fromEntries(new FormData(personForm));
+  const { id, anchorId, newTree } = editing;
+  const relationship = anchorId ? { anchorId, role: fields.relationship, familyId: fields.family } : null;
+  const base = newTree ? emptyTree() : data;
+  $('#editor-error').textContent = '';
+  try {
+    const saved = savePerson(base, id, fields, relationship);
+    savingPerson = true;
+    $('#editor-fields').disabled = true;
+    $('#save-person').disabled = $('#cancel-editor').disabled = $('#close-editor').disabled = true;
+    const tree = activeTree ?? {
+      id: newTreeKey(), revision: 0,
+      name: newTree ? saved.project.people.get(saved.id).name : sourceName,
+    };
+    activeTree = await saveLocalTree(tree, saved.project);
+    rememberTree(activeTree.id);
+    sourceName = activeTree.name;
+    demoActive = false;
+    invalidateEditorSuggestions();
+    data = saved.project;
+    $('#filename').textContent = sourceName;
+    $('#demo').hidden = false;
+    $('#tree-status').textContent = 'Enregistré sur cet appareil.';
+    editor.close();
+    if (newTree || (!id && !anchorId)) setBranchRoot(saved.id);
+    else {
+      if (!id && mode === 'branch') visible.add(saved.id);
+      rebuild();
+    }
+    openPerson(saved.id, true, !id);
+    refreshSavedTrees().catch(() => {});
+  } catch (error) {
+    $('#editor-error').textContent = error.message || 'Impossible d’enregistrer cette fiche.';
+  } finally {
+    savingPerson = false;
+    $('#editor-fields').disabled = false;
+    $('#save-person').disabled = $('#cancel-editor').disabled = $('#close-editor').disabled = false;
+  }
+});
+
+$('#export').onclick = () => {
+  const url = URL.createObjectURL(new Blob([exportGedcom(data)], { type: 'text/plain;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = (sourceName.replace(/\.ged(?:com)?$/i, '').replace(/[\\/:*?"<>|]/g, '-') || 'Rameau') + '.ged';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+window.addEventListener('popstate', () => {
+  if (savingPerson) return;
+  const route = readPersonRoute();
+  if (editor.open) editor.close();
+  if (dialog.open) dialog.close();
+  results.hidden = true;
+  if (route.tree === treeKey || (route.saved && route.saved === activeTree?.id)) {
+    showPersonRoute(route);
+  } else if (route.saved) {
+    openSavedTree(route.saved, route);
+  } else if (route.tree === 'demo') {
+    loadDemo(route);
+    rememberTree(null);
+  } else {
+    writePersonRoute(selected ?? focused ?? null, Boolean(selected));
+  }
+});
+
+const initialRoute = readPersonRoute();
+loadDemo(initialRoute.tree === 'demo' ? initialRoute : null);
+refreshSavedTrees().catch(() => {});
+try {
+  const saved = initialRoute.saved ?? localStorage.getItem('rameau-active-tree');
+  if (saved) openSavedTree(saved, initialRoute.saved === saved ? initialRoute : null);
+} catch { /* Browser storage is optional. */ }
 let viewportWidth = viewport.clientWidth;
 let viewportHeight = viewport.clientHeight;
 new ResizeObserver(() => {
