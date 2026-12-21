@@ -34,12 +34,12 @@ test('dates drop the leading zero of the day', () => {
 test('places read town first when the header lists jurisdictions from largest to smallest', () => {
   const project = parseGedcom([
     '0 HEAD', '1 SOUR CENT FAMILLES', '1 PLAC', '2 FORM Country, Town',
-    '0 @1@ INDI', '1 NAME Jean_Pierre/Favre/', '2 SURN Favre', '1 BIRT', '2 PLAC Savoie,Bozel', '0 TRLR',
+    '0 @1@ INDI', '1 NAME Paul_Émile/Garnier/', '2 SURN Garnier', '1 BIRT', '2 PLAC Drôme,Nyons', '0 TRLR',
   ].join('\n'));
   const person = project.people.get('@1@');
-  assert.equal(person.name, 'Jean Pierre Favre');
-  assert.equal(person.place, 'Bozel, Savoie');
-  assert.equal(project.peopleByName.get(nameKey('Jean-Pierre Favre')), person);
+  assert.equal(person.name, 'Paul Émile Garnier');
+  assert.equal(person.place, 'Nyons, Drôme');
+  assert.equal(project.peopleByName.get(nameKey('Paul-Émile Garnier')), person);
   assert.equal(formatPlace(',Vincennes (94)', true), 'Vincennes (94)');
   assert.equal(formatPlace('Thonon 74,', false), 'Thonon 74');
 });

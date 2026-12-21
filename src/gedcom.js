@@ -43,7 +43,7 @@ export function formatGedcomDate(value) {
 }
 
 // Some exporters (Cent Familles, for instance) store the place hierarchy from the
-// largest to the smallest jurisdiction ("Savoie,Bozel"). Reading order puts the town first.
+// largest to the smallest jurisdiction ("Drôme,Nyons"). Reading order puts the town first.
 export function placeOrderIsReversed(roots) {
   const head = roots.find(node => node.tag === 'HEAD');
   const form = head?.children.find(node => node.tag === 'PLAC')?.children.find(node => node.tag === 'FORM')?.value || '';
