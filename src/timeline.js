@@ -22,11 +22,11 @@ export function personTimeline(project, personId, now = new Date()) {
   const deathNode = own('DEAT') ?? own('BURI') ?? own('CREM');
   const death = readDate(eventField(deathNode, 'DATE'));
 
-  const add = (kind, node, label, { people = [], detail = '' } = {}) => {
+  const add = (kind, node, label, { people = [], detail = '', home = true } = {}) => {
     const value = eventField(node, 'DATE');
     const date = readDate(value);
     const entry = {
-      kind, tag: node.tag, label, detail, people, date,
+      kind, tag: node.tag, label, detail, people, date, home,
       when: value && formatGedcomDate(value), place: formatPlace(eventField(node, 'PLAC'), project.placesReversed), age: '',
     };
     if (!date) {
@@ -50,14 +50,14 @@ export function personTimeline(project, personId, now = new Date()) {
   }
 
   const seen = new Set([personId]);
-  const relative = (id, birthLabel, deathLabel) => {
+  const relative = (id, birthLabel, deathLabel, isChild = false) => {
     if (seen.has(id)) return;
     seen.add(id);
     const { node, sex } = project.people.get(id);
     const pick = ([female, male, other]) => sex === 'F' ? female : sex === 'M' ? male : other;
     for (const [tag, words, noun] of [['BIRT', birthLabel, 'Naissance'], ['DEAT', deathLabel, 'Décès']]) {
       const event = words && node.children.find(child => child.tag === tag && readDate(eventField(child, 'DATE')));
-      if (event) add('relative', event, `${noun} ${pick(words)}`, { people: [id] });
+      if (event) add('relative', event, `${noun} ${pick(words)}`, { people: [id], home: isChild && tag === 'BIRT' });
     }
   };
   const { origins, unions } = familyOverview(project, personId);
@@ -75,7 +75,7 @@ export function personTimeline(project, personId, now = new Date()) {
   }
   for (const { partners, children } of unions) {
     for (const id of partners) relative(id, null, ['de sa partenaire', 'de son partenaire', 'de son partenaire']);
-    for (const id of children) relative(id, child, child);
+    for (const id of children) relative(id, child, child, true);
   }
   for (const { children } of unions) for (const id of children) {
     for (const { children: next } of familyOverview(project, id).unions) for (const grandId of next) relative(grandId, grandchild, null);

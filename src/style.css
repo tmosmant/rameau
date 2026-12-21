@@ -692,28 +692,40 @@ dialog .check-foot p { margin: 0; font-size: 12.5px; }
 .inline-link:hover { text-decoration: underline; }
 
 /* Frise d'une personne */
-.timeline { grid-column: 1 / -1; padding-top: 12px; --own: #3f7050; --union: #b5675a; --fact: #8a7a3a; --relative: #a9b3a6; }
+.timeline { grid-column: 1 / -1; padding-top: 12px; --own: #3f7050; --union: #b5675a; --fact: #8a7a3a; --relative: #84917f; --context: #7b83a3; --strip-line: #cfdacb; --strip-gap: #f5f4ee; --period: #e3e5ee; --period-odd: #d5d8e6; --period-text: #4d5573; }
 .timeline .is-own { --tone: var(--own); }
 .timeline .is-union { --tone: var(--union); }
 .timeline .is-fact { --tone: var(--fact); }
 .timeline .is-relative { --tone: var(--relative); }
 .timeline .is-today { --tone: #fffefb; }
 .timeline-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; min-height: 26px; }
-dialog .timeline-legend { display: flex; gap: 14px; margin: 0; font-size: 12.5px; }
+dialog .timeline-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; font-size: 12.5px; }
 .timeline-legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: var(--tone); }
+.timeline-legend .is-context::before { border-radius: 2px; transform: rotate(45deg) scale(.85); }
 .switch { display: flex; align-items: center; gap: 7px; font-size: 13px; cursor: pointer; }
 .switch input { width: 16px; height: 16px; margin: 0; accent-color: var(--green); }
-.life-strip { position: relative; height: 50px; margin: 8px 10px 6px; }
-.strip-line { position: absolute; top: 14px; inset-inline: 0; height: 4px; border-radius: 2px; background: #cfdacb; }
-.is-living .strip-line { background: linear-gradient(90deg, #cfdacb 92%, #cfdacb00); }
-.life-strip i { position: absolute; top: 20px; height: 7px; border-left: 1px solid #b9c2b4; }
-.life-strip i span { position: absolute; top: 9px; transform: translateX(-50%); font-style: normal; }
-.life-strip i span, .strip-end { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.strip-end { position: absolute; top: 29px; left: -8px; font-weight: 700; }
-.strip-end:last-child { left: auto; right: -8px; }
-.strip-point { position: absolute; top: 16px; width: 13px; height: 13px; padding: 0; border: 2px solid #f5f4ee; border-radius: 50%; background: var(--tone); transform: translate(-50%, -50%); }
-.strip-point.is-own, .strip-point.is-union { z-index: 1; width: 16px; height: 16px; }
-.strip-point:hover { z-index: 2; box-shadow: 0 0 0 3px #3f705033; }
+.timeline .is-context { --tone: var(--context); }
+.timeline-options { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+/* Both margins together are what timelineWidth() leaves out. */
+.life-strip { margin: 8px 12px 12px; }
+.strip-lane { position: relative; height: 26px; }
+.strip-lane::before { content: ""; position: absolute; top: 11px; inset-inline: 0; height: 4px; border-radius: 2px; background: var(--strip-line); }
+.strip-lane.is-relatives { height: 24px; }
+.strip-lane.is-relatives::before { top: 11px; height: 2px; }
+.strip-axis { position: relative; height: 22px; }
+.strip-axis i { position: absolute; top: 0; height: 5px; border-left: 1px solid #b9c2b4; }
+.strip-axis i span { position: absolute; top: 5px; transform: translateX(-50%); font-style: normal; }
+.strip-axis i span, .strip-end { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.strip-end { position: absolute; top: 5px; left: -10px; font-weight: 700; }
+.strip-end:last-child { left: auto; right: -10px; }
+.strip-point { position: absolute; top: 13px; display: grid; place-items: center; width: 15px; height: 15px; padding: 0; border: 2px solid var(--strip-gap); border-radius: 50%; background: var(--tone); transform: translate(-50%, -50%); }
+.strip-point.is-relative { top: 12px; width: 13px; height: 13px; }
+.strip-point.is-group { width: 22px; height: 22px; color: #fff; font-size: 11px; font-weight: 700; line-height: 1; }
+.strip-point.is-relative.is-group { width: 20px; height: 20px; }
+.strip-point:hover { z-index: 1; box-shadow: 0 0 0 3px #3f705033; }
+.strip-periods { position: relative; height: 18px; margin-top: 2px; border-radius: 5px; overflow: hidden; }
+.strip-periods span { position: absolute; inset-block: 0; overflow: hidden; background: var(--period); color: var(--period-text); font-size: 11px; line-height: 18px; text-align: center; white-space: nowrap; }
+.strip-periods .is-odd { background: var(--period-odd); }
 .moments { padding: 4px 14px; border: 1px solid #e2e3d9; border-radius: 12px; background: #fffefb; }
 .moment { position: relative; display: grid; grid-template-columns: 138px minmax(0, 1fr) auto; gap: 0 30px; padding: 6px 0; font-size: 13.5px; line-height: 1.35; }
 .moment::before { content: ""; position: absolute; top: 0; bottom: 0; left: 152px; border-left: 2px solid #e1e6dc; }
@@ -721,6 +733,10 @@ dialog .timeline-legend { display: flex; gap: 14px; margin: 0; font-size: 12.5px
 .moment:last-child::before { bottom: calc(100% - 14px); }
 .moment::after { content: ""; position: absolute; top: 9px; left: 147px; width: 12px; height: 12px; border: 2px solid #fffefb; border-radius: 50%; background: var(--tone); }
 .moment.is-today::after { border-color: var(--own); }
+.moment.is-context { color: #59607c; }
+.moment.is-context::after { border-radius: 2px; transform: rotate(45deg) scale(.8); }
+.moment.is-context strong { font-weight: 500; }
+.moment.is-context .moment-date, .moment.is-context .moment-age { color: inherit; }
 .moment.is-found { background: #eef3ea; }
 .moment-date { text-align: right; color: #536157; font-variant-numeric: tabular-nums; }
 .moment-text small { display: block; color: var(--muted); font-size: 12.5px; }
