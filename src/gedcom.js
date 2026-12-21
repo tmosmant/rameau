@@ -129,8 +129,10 @@ export const clearDisproven = link => { link.children = link.children.filter(nod
 // The standard stops at level 99.
 const deepestLevel = 99;
 const keptSkippedLines = 100;
+export const maxGedcomBytes = 32 * 1024 * 1024;
+export const maxImportFields = 350_000;
 
-export function parseGedcom(source) {
+export function parseGedcom(source, { maxFields = Infinity } = {}) {
   const roots = [];
   const stack = [];
   // What could not be read, for the report shown after an import.
@@ -140,7 +142,10 @@ export function parseGedcom(source) {
     skipped.count++;
     if (skipped.lines.length < keptSkippedLines) skipped.lines.push({ number: index + 1, text: line.trim().slice(0, 120) });
   };
-  for (const [index, line] of source.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/).entries()) {
+  let fieldCount = 0;
+  let index = -1;
+  for (const [, line] of source.replace(/^\uFEFF/, '').matchAll(/^([^\r\n]*)(?:\r\n|\n|\r|$)/gm)) {
+    index++;
     const match = line.match(/^\s*(\d+)\s+(?:(@[^@]+@)\s+)?([\w:.-]+)(?:[ \t](.*))?$/);
     if (!match) {
       skip(line, index);
@@ -159,6 +164,7 @@ export function parseGedcom(source) {
       parent.value += (tag === 'CONT' ? '\n' : '') + content;
       continue;
     }
+    if (++fieldCount > maxFields) throw new Error(`Ce fichier contient plus de ${maxFields.toLocaleString('fr-FR')} champs GEDCOM.`);
     const node = { id, tag, value: content, children: [] };
     (parent ? parent.children : roots).push(node);
     stack[level] = node;
@@ -204,8 +210,9 @@ export function buildProject(roots) {
   // it has to be known before either side is read.
   for (const person of people.values()) {
     const links = person.node.children.filter(link => link.tag === 'FAMC');
+    const affirmed = new Set(links.filter(link => !isDisproven(link)).map(link => link.value));
     for (const link of links) {
-      if (links.every(other => other.value !== link.value || isDisproven(other))) families.get(link.value)?.refuted.add(person.id);
+      if (!affirmed.has(link.value)) families.get(link.value)?.refuted.add(person.id);
     }
   }
   for (const family of families.values()) {
@@ -237,12 +244,14 @@ export function buildProject(roots) {
 }
 
 export async function readGedcom(file) {
+  if (file.size > maxGedcomBytes) throw new Error('Le fichier GEDCOM dépasse 32 Mio.');
+  const parse = source => parseGedcom(source, { maxFields: maxImportFields });
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (bytes[0] === 255 && bytes[1] === 254 || bytes[1] === 0) {
-    return parseGedcom(new TextDecoder('utf-16le').decode(bytes));
+    return parse(new TextDecoder('utf-16le').decode(bytes));
   }
   if (bytes[0] === 254 && bytes[1] === 255 || bytes[0] === 0) {
-    return parseGedcom(new TextDecoder('utf-16be').decode(bytes));
+    return parse(new TextDecoder('utf-16be').decode(bytes));
   }
   let source;
   try {
@@ -253,5 +262,5 @@ export async function readGedcom(file) {
   if (/^1 CHAR ANSEL\s*$/im.test(source)) {
     throw new Error('Ce fichier utilise ANSEL. Réexportez-le en GEDCOM UTF-8 pour préserver les caractères.');
   }
-  return parseGedcom(source);
+  return parse(source);
 }

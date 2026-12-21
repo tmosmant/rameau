@@ -3,7 +3,7 @@
 /** Groups for the help window: [title, [[keys, what it does], …]]. */
 export const shortcutHelp = [
   ['Partout', [[['/'], 'Rechercher une personne'], [['M'], 'Ouvrir le menu des arbres'], [['N'], 'Ajouter une personne'], [['Ctrl', 'P'], 'Imprimer ou créer un PDF'], [['?'], 'Afficher cette aide'], [['Échap'], 'Fermer la fenêtre']]],
-  ['Dans l’arbre', [[['←', '↑', '→', '↓'], 'Aller à la personne voisine'], [['Entrée'], 'Ouvrir sa fiche'], [['E'], 'Modifier sa fiche'], [['C'], 'Vue centrée'], [['A'], 'Vue des ancêtres'], [['T'], 'Tout l’arbre'], [['+', '−'], 'Zoomer, dézoomer'], [['0'], 'Recentrer'], [['X'], 'Plein écran']]],
+  ['Dans l’arbre', [[['←', '↑', '→', '↓'], 'Aller à la personne voisine'], [['Maj', '← ↑ → ↓'], 'Déplacer la vue'], [['Entrée'], 'Ouvrir sa fiche'], [['E'], 'Modifier sa fiche'], [['C'], 'Vue centrée'], [['A'], 'Vue des ancêtres'], [['T'], 'Tout l’arbre'], [['+', '−'], 'Zoomer, dézoomer'], [['0'], 'Recentrer'], [['X'], 'Plein écran']]],
   ['Dans une fiche', [[['E'], 'Modifier'], [['F'], 'Frise'], [['C'], 'Centrer l’arbre sur la personne'], [['P'], 'Chercher un lien de parenté'], [['Ctrl', 'S'], 'Enregistrer les modifications']]],
   ['Outils', [[['D'], 'Dates à fêter'], [['P'], 'Lien de parenté'], [['V'], 'Vérification'], [['L'], 'Listes'], [['S'], 'Statistiques'], [['H'], 'Historique']]],
 ];
@@ -27,7 +27,7 @@ export function shortcutFor({ key, code = '', ctrlKey, metaKey, altKey, shiftKey
   if (place === 'person') return profileKeys[letter] ? { name: `person-${profileKeys[letter]}` } : null;
   if (place !== 'tree') return null;
   if (key === '0' || code === 'Digit0' || code === 'Numpad0') return { name: 'fit' };
-  if (arrows[letter]) return { name: 'move', value: arrows[letter] };
+  if (arrows[letter]) return { name: shiftKey ? 'pan' : 'move', value: arrows[letter] };
   if (letter === '/') return { name: 'search' };
   if (letter === 'm') return { name: 'trees' };
   if (letter === 'n') return { name: 'new' };

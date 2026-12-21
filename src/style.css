@@ -301,7 +301,9 @@ dialog p { color: var(--muted); font-size: 14px; line-height: 1.4; margin: 6px 0
 }
 
 @media (max-width: 830px) { #sign-in { display: none; } }
-@media (max-width: 380px) { .legend { display: none; } }
+@media (max-width: 380px) {
+  .viewport .legend { inset-block-end: calc(max(10px, env(safe-area-inset-bottom)) + 50px); }
+}
 @media (max-width: 460px) {
   #active-details { display: none; }
   .legend { flex-direction: column; align-items: flex-start; gap: 4px; padding: 6px 8px; }
