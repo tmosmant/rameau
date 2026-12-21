@@ -95,16 +95,64 @@ const first = (node, tag) => node?.children.find(child => child.tag === tag);
 const value = (node, tag) => first(node, tag)?.value || '';
 const year = date => date.match(/\b\d{3,4}\b/g)?.at(-1) || '';
 
+// Vendor fields that name a person in plain text rather than with a pointer.
+export const namedRoles = new Set(['_GDD', '_GMM', '_GODP', '_GODF', '_GODM', '_WT1', '_WT2', '_WITN']);
+
+const pointer = /^@[^@#][^@]*@$/;
+/** The record a value points at, or an empty string. GEDCOM 7 writes @VOID@ for "nothing on purpose". */
+export const pointedId = text => {
+  const id = text.trim();
+  return pointer.test(id) && id !== '@VOID@' ? id : '';
+};
+
+/** An id no record has and no link mentions: a link to a missing record must not find a new one. */
+export function freeId(roots, type) {
+  const taken = new Set();
+  const pending = [...roots];
+  while (pending.length) {
+    const node = pending.pop();
+    if (node.id) taken.add(node.id);
+    const target = pointedId(node.value);
+    if (target) taken.add(target);
+    for (const child of node.children) pending.push(child);
+  }
+  let index = 1;
+  while (taken.has(`@${type}${index}@`)) index++;
+  return `@${type}${index}@`;
+}
+
+const refuted = node => node.tag === 'STAT' && node.value.trim().toUpperCase() === 'DISPROVEN';
+/** A FAMC link kept in the file to say that the person is not a child of that family. */
+export const isDisproven = link => link.tag === 'FAMC' && link.children.some(refuted);
+export const clearDisproven = link => { link.children = link.children.filter(node => !refuted(node)); };
+
+// The standard stops at level 99.
+const deepestLevel = 99;
+const keptSkippedLines = 100;
+
 export function parseGedcom(source) {
   const roots = [];
   const stack = [];
-  for (const line of source.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/)) {
+  // What could not be read, for the report shown after an import.
+  const skipped = { count: 0, lines: [] };
+  const skip = (line, index) => {
+    if (!line.trim()) return;
+    skipped.count++;
+    if (skipped.lines.length < keptSkippedLines) skipped.lines.push({ number: index + 1, text: line.trim().slice(0, 120) });
+  };
+  for (const [index, line] of source.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/).entries()) {
     const match = line.match(/^\s*(\d+)\s+(?:(@[^@]+@)\s+)?([\w:.-]+)(?:[ \t](.*))?$/);
-    if (!match) continue;
+    if (!match) {
+      skip(line, index);
+      continue;
+    }
     const [, depth, id, type, content = ''] = match;
     const level = Number(depth);
     const parent = stack[level - 1];
-    if (level && !parent) continue;
+    if (level && !parent || level > deepestLevel) {
+      skip(line, index);
+      continue;
+    }
     const tag = type.toUpperCase();
     stack.length = level;
     if (parent && (tag === 'CONC' || tag === 'CONT')) {
@@ -117,7 +165,7 @@ export function parseGedcom(source) {
   }
   const project = buildProject(roots);
   if (!project.people.size) throw new Error('Ce fichier ne contient aucune fiche individuelle GEDCOM.');
-  return project;
+  return Object.assign(project, { skipped });
 }
 
 export function buildProject(roots) {
@@ -129,7 +177,7 @@ export function buildProject(roots) {
   for (const node of records.values()) {
     if (node.tag === 'FAM') {
       families.set(node.id, {
-        id: node.id, parents: new Set(), children: new Set(), node,
+        id: node.id, parents: new Set(), children: new Set(), refuted: new Set(), node,
         explicitPartners: node.children.some(link => ['HUSB', 'WIFE', 'PART'].includes(link.tag)),
       });
     }
@@ -152,17 +200,25 @@ export function buildProject(roots) {
       families: new Set(),
     });
   }
+  // A refuted filiation is written on the person only, while the family still lists the child:
+  // it has to be known before either side is read.
+  for (const person of people.values()) {
+    const links = person.node.children.filter(link => link.tag === 'FAMC');
+    for (const link of links) {
+      if (links.every(other => other.value !== link.value || isDisproven(other))) families.get(link.value)?.refuted.add(person.id);
+    }
+  }
   for (const family of families.values()) {
     for (const link of family.node.children) {
       if (!people.has(link.value)) continue;
       if (['HUSB', 'WIFE', 'PART'].includes(link.tag)) family.parents.add(link.value);
-      if (link.tag === 'CHIL') family.children.add(link.value);
+      if (link.tag === 'CHIL' && !family.refuted.has(link.value)) family.children.add(link.value);
     }
   }
   for (const person of people.values()) {
     for (const link of person.node.children) {
       const family = families.get(link.value);
-      if (link.tag === 'FAMC') family?.children.add(person.id);
+      if (link.tag === 'FAMC' && !family?.refuted.has(person.id)) family?.children.add(person.id);
       // A reverse pointer can recover a missing partner list, but must not
       // add a third partner to an explicitly identified family.
       if (link.tag === 'FAMS' && family && !family.explicitPartners) family.parents.add(person.id);

@@ -1,0 +1,158 @@
+import { readFile } from 'node:fs/promises';
+import { expect, test } from '@playwright/test';
+
+// Every name here is made up.
+const gedcom = `0 HEAD
+1 GEDC
+2 VERS 7.0
+0 @I1@ INDI
+1 NAME Paul /Rivet/
+1 SEX M
+1 BIRT
+2 DATE 1900
+1 FAMS @F1@
+0 @I2@ INDI
+1 NAME Anne /Colin/
+1 SEX F
+1 FAMS @F1@
+0 @I3@ INDI
+1 NAME Luc /Rivet/
+1 SEX M
+1 FAMC @F1@
+0 @I4@ INDI
+1 NAME Marc /Rivet/
+1 SEX M
+1 FAMC @F1@
+2 STAT DISPROVEN
+0 @I5@ INDI
+1 NAME Rose /Secret/
+1 SEX F
+1 RESN CONFIDENTIAL
+1 NOTE Un secret de famille
+1 FAMC @F1@
+0 @F1@ FAM
+1 HUSB @I1@
+1 WIFE @I2@
+1 CHIL @I3@
+1 CHIL @I4@
+1 CHIL @I5@
+1 CHIL @I6@
+ceci n'est pas une ligne GEDCOM
+0 TRLR
+`;
+
+async function importTree(page, source = gedcom) {
+  await page.goto('/arbre/exemple');
+  await page.locator('#file').setInputFiles({ name: 'Rivet.ged', mimeType: 'text/plain', buffer: Buffer.from(source) });
+  await expect(page.locator('#filename')).toContainText('Rivet');
+}
+
+async function menuAction(page, name) {
+  await page.locator('#tree-button').click();
+  await page.getByRole('menuitem', { name }).click();
+}
+
+async function exported(page, name) {
+  const waiting = page.waitForEvent('download');
+  await menuAction(page, name);
+  return readFile(await (await waiting).path(), 'utf8');
+}
+
+test('an imported tree says it is not saved, then survives a reload once saved', async ({ page }) => {
+  await importTree(page);
+  const notice = page.locator('#import-notice');
+  await expect(notice).toContainText('pas encore enregistré');
+  await notice.locator('summary').click();
+  await expect(notice).toContainText('ceci n\'est pas une ligne GEDCOM');
+  await expect(notice).toContainText('@I6@');
+  await notice.getByRole('button', { name: 'Enregistrer cet arbre' }).click();
+  await expect(page.locator('#tree-status')).toHaveText('Enregistré sur cet appareil');
+  await notice.getByRole('button', { name: 'Fermer ce message' }).click();
+  await expect(notice).toBeHidden();
+  await page.reload();
+  await expect(page.locator('#filename')).toContainText('Rivet');
+  await expect(notice).toBeHidden();
+});
+
+test('a clean file only asks to be saved', async ({ page }) => {
+  await importTree(page, '0 HEAD\n0 @I1@ INDI\n1 NAME Paul /Rivet/\n0 TRLR\n');
+  await expect(page.locator('#import-notice details')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Enregistrer cet arbre' }).click();
+  await expect(page.locator('#import-notice')).toBeHidden();
+});
+
+test('the export for sharing leaves confidential data out, the full export keeps it', async ({ page }) => {
+  await importTree(page);
+  const shared = await exported(page, /Exporter pour partager/);
+  expect(shared).not.toMatch(/Secret|secret|@I5@/);
+  expect(shared).toContain('Luc /Rivet/');
+  await expect(page.locator('#file-status')).toContainText('sans 1 fiche marquée confidentielle');
+  expect(await exported(page, /Exporter tout l’arbre/)).toContain('Un secret de famille');
+});
+
+test('a refuted filiation is told on the profile, not shown as a parent', async ({ page }) => {
+  await importTree(page);
+  await page.locator('#search').fill('Marc');
+  await page.keyboard.press('Enter');
+  if (!await page.locator('#person-profile').isVisible()) await page.locator('#open-active').click();
+  const profile = page.locator('#person-profile');
+  await expect(profile.getByRole('heading', { name: 'Filiation réfutée' })).toBeVisible();
+  await expect(profile.locator('.relative-role')).toHaveCount(0);
+});
+
+test('notes that cite each other do not flood a profile', async ({ page }) => {
+  const notes = Array.from({ length: 25 }, (_, index) => `0 @N${index}@ NOTE Niveau ${index}\n1 NOTE @N${index + 1}@\n1 NOTE @N${index + 1}@\n1 NOTE @N${index + 1}@`);
+  await importTree(page, ['0 HEAD', '0 @I1@ INDI', '1 NAME Paul /Rivet/', '1 NOTE @N0@', ...notes, '0 @N25@ NOTE Fin', '0 TRLR'].join('\n'));
+  await page.locator('#open-active').click();
+  await expect(page.locator('.profile-notes')).toContainText('La suite n’est pas affichée ici');
+  expect(await page.locator('.profile-notes .datum').count()).toBeLessThan(510);
+});
+
+test('two tabs cannot overwrite each other', async ({ context, page }) => {
+  await importTree(page);
+  await page.getByRole('button', { name: 'Enregistrer cet arbre' }).click();
+  await expect(page.locator('#tree-status')).toHaveText('Enregistré sur cet appareil');
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await expect(other.locator('#filename')).toContainText('Rivet');
+  const rename = async (tab, given) => {
+    await tab.locator('#edit-active').click();
+    await tab.locator('#person-form input').first().fill(given);
+    await tab.locator('#save-person').click();
+  };
+  await rename(page, 'Premier');
+  await expect(page.locator('#person-editor')).toBeHidden();
+  await rename(other, 'Second');
+  await expect(other.locator('#editor-error')).toContainText('dans un autre onglet');
+  await expect(other.locator('#person-editor')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('#active-name')).toContainText('Premier');
+});
+
+test('the tree can be explored with the keyboard alone', async ({ page }) => {
+  await page.goto('/arbre/exemple');
+  const name = page.locator('#active-name');
+  await expect(name).not.toBeEmpty();
+  const start = await name.textContent();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await expect(name).not.toHaveText(start);
+  const parent = await name.textContent();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#profile-title')).toHaveText(parent);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#person-profile')).toBeHidden();
+  await page.keyboard.press('l');
+  await expect(page.locator('#tools-dialog .group-list')).toBeVisible();
+});
+
+for (const width of [320, 360, 390, 768]) {
+  test(`nothing overlaps or overflows at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 640 });
+    await importTree(page);
+    const [legend, zoom] = [await page.locator('.legend').boundingBox(), await page.locator('.zoom').boundingBox()];
+    if (legend) expect(legend.x + legend.width).toBeLessThanOrEqual(zoom.x);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await expect(page.getByRole('button', { name: 'Enregistrer cet arbre' })).toBeInViewport({ ratio: 1 });
+  });
+}
