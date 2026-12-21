@@ -4,11 +4,13 @@ import { clip, firstWords, shortName, textWidth, xml } from './svg-text.js';
 // The ancestors of one person as a drawing, either a tree read from left to right or a fan.
 // Each of the four grandparents gives its colour to a whole branch.
 
-const branchColors = ['#dfeadb', '#dde8ec', '#f6e8cf', '#f5e0d8'];
+// The colour of paper, which a dark screen replaces (see theme.css).
+const tint = (name, color) => `var(--chart-${name}, ${color})`;
+const branchColors = ['#dfeadb', '#dde8ec', '#f6e8cf', '#f5e0d8'].map((color, index) => tint(index, color));
 const branchLines = ['#7f9f7c', '#7b9cab', '#c19a52', '#bb8270'];
 const rootColor = '#2f523e';
-const ink = '#243128';
-const quiet = '#59635a';
+const ink = tint('ink', '#243128');
+const quiet = tint('quiet', '#59635a');
 
 /** 0 to 3 from the third generation, null for the root and parents. */
 function branchOf(number) {
@@ -16,8 +18,8 @@ function branchOf(number) {
   while (top > 7) top = Math.floor(top / 2);
   return top >= 4 ? top - 4 : null;
 }
-const fillOf = number => number === 1 ? rootColor : number < 4 ? '#eceee4' : branchColors[branchOf(number)];
-const lineOf = number => number < 4 ? '#8d9a8c' : branchLines[branchOf(number)];
+const fillOf = number => number === 1 ? rootColor : number < 4 ? tint('parents', '#eceee4') : branchColors[branchOf(number)];
+const lineOf = number => number < 4 ? tint('parents-line', '#8d9a8c') : branchLines[branchOf(number)];
 
 export const lifeYears = ({ birth, death }) => birth && death ? `${birth} – ${death}` : birth ? `° ${birth}` : death ? `† ${death}` : '';
 
@@ -112,7 +114,7 @@ export function ancestorFan(project, rootId, generations, key = 'arc') {
   for (const { number, generation } of slots) {
     if (generation >= shownGenerations) continue;
     for (const parent of [number * 2, number * 2 + 1]) {
-      if (!known.has(parent)) parts.push(`<path d="${outline(sector(parent, generation + 1))}" fill="#fbfaf6" stroke="#e3e2d8" stroke-width=".8"/>`);
+      if (!known.has(parent)) parts.push(`<path d="${outline(sector(parent, generation + 1))}" fill="${tint('empty', '#fbfaf6')}" stroke="${tint('empty-line', '#e3e2d8')}" stroke-width=".8"/>`);
     }
   }
   for (const { number, id, generation } of slots) {
@@ -155,7 +157,7 @@ export function ancestorFan(project, rootId, generations, key = 'arc') {
       text = `<g transform="translate(${x} ${y}) rotate(${(middle + (flipped ? 90 : -90)).toFixed(2)})">${lines.map((line, index) =>
         `<text y="${((index - (lines.length - 1) / 2) * size * 1.15 + size * 0.35).toFixed(1)}" text-anchor="middle" font-size="${(index ? size - 1 : size).toFixed(1)}" ${index ? `fill="${quiet}"` : `font-weight="600" fill="${ink}"`}>${xml(line)}</text>`).join('')}</g>`;
     }
-    parts.push(`<g ${linkAttributes(person)}>${title}<path d="${outline(area)}" fill="${fillOf(number)}" stroke="#fff" stroke-width="1.4"/>${text}</g>`);
+    parts.push(`<g ${linkAttributes(person)}>${title}<path d="${outline(area)}" fill="${fillOf(number)}" stroke="${tint('gap', '#fff')}" stroke-width="1.4"/>${text}</g>`);
     if (!positions.has(id)) {
       const [x, y] = polar(center, middle);
       positions.set(id, { x: x + radius + 4 - 40, y: y + radius + 4 - 20, width: 80, height: 40, number });

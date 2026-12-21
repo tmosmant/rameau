@@ -110,5 +110,7 @@ export function createMergeDialog(dialog, { icon, html, getProject, lifespan, av
       (body.querySelector('input:checked') ?? $('#merge-confirm')).focus({ preventScroll: true });
     },
     close() { if (dialog.open) dialog.close(); },
+    route: () => ({ name: 'merge', people: [state.keepId, state.dropId] }),
+    busy: () => Boolean(dialog.open && state?.busy),
   };
 }

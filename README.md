@@ -30,6 +30,9 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 - **Vue des ancêtres** : en arbre ou en éventail, avec les numéros **Sosa**. La personne choisie comme nº 1 numérote tout l’arbre (le choix est retenu sur l’appareil).
 - **Impression et PDF** (`Ctrl+P`, ou `Cmd+P` sur Mac) : arbre à l’écran, arbre ou éventail des ancêtres, liste des ancêtres, liste des descendants, fiche. En A4 ou A3, sur une feuille ou sur plusieurs à assembler, avec aperçu. Le PDF est créé par la fenêtre d’impression du navigateur. Depuis le menu « Imprimer » du navigateur, Rameau imprime directement ce qui est à l’écran, sur une feuille pour un arbre.
 - **Frise chronologique** : dans une fiche, le bouton **Frise** montre la vie de la personne dans l’ordre, avec son âge et, au choix, les événements de ses proches.
+- **Une adresse par écran** : chaque vue, fiche, outil et fenêtre a son URL (voir [Adresses](#adresses)), avec les boutons Précédent et Suivant du navigateur.
+- **Raccourcis clavier** : flèches pour passer d’une personne à l’autre, une lettre par vue et par outil. La touche `?` affiche la liste.
+- **Mode sombre** : l’affichage suit le réglage clair ou sombre du système, et change avec lui.
 - **Réglages** (bouton rond en haut à droite) : choix des champs visibles sur les fiches repliées.
 - **Compte par email** : connexion sans mot de passe par [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/), avec un code reçu par email. Les arbres créés ou importés une fois connecté sont enregistrés en ligne.
 - **Partage** : le propriétaire d’un arbre en ligne le partage en **lecture seule** avec des adresses email, et peut ouvrir **une fiche à l’écriture** pour une personne : elle pourra y ajouter des parents et des enfants, sans rien modifier d’autre.
@@ -47,6 +50,23 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 5. Dans la section **Famille** d’une fiche, utilise les boutons **+** pour relier un proche ; la famille GEDCOM concernée est déduite de l’emplacement. Le bouton de détachement retire un lien après confirmation.
 6. Dans le menu du nom de l’arbre, clique sur **Exporter cet arbre en GEDCOM** pour télécharger le fichier mis à jour.
 7. Pour passer d’un arbre à l’autre, clique sur le nom de l’arbre dans la barre du haut.
+
+## Adresses
+
+`/arbre/<arbre>` ouvre un arbre : `exemple`, `local-…` pour un arbre de l’appareil, ou l’identifiant d’un arbre en ligne (lisible par son propriétaire et les personnes avec qui il est partagé). La suite de l’adresse désigne l’écran :
+
+| Adresse | Écran |
+| --- | --- |
+| `/bienvenue` | Accueil |
+| `/autour/I5`, `/ancetres/I5?forme=eventail`, `/complet`, `/lien/I1/I8` | Vue centrée, ancêtres, arbre complet, lien entre deux personnes |
+| `/personne/I5`, `/frise`, `/modifier/evenements`, `/photo/1` | Fiche, et ses écrans (à la suite de `/personne/I5`) |
+| `/personne/I5/ajouter/enfant`, `/personne/I5/ajouter/enfant/nouveau` | Relier un proche, ou le créer |
+| `/nouvelle-personne`, `/acte`, `/fusion/I1/I9` | Nouvelle fiche, lecture d’un acte, fusion de deux fiches |
+| `/outils/dates`, `/parente?qui=I1&pour=I8`, `/verification`, `/listes/noms`, `/statistiques`, `/historique` | Outils |
+| `/arbres`, `/partage`, `/renommer`, `/impression` | Menu des arbres, partage, nom de l’arbre, impression |
+| `/reglages`, `/raccourcis`, `/compte` | Réglages, raccourcis clavier, menu du compte |
+
+`/arbres`, `/reglages`, `/raccourcis` et `/compte` marchent aussi sans `/arbre/…`, sur le dernier arbre ouvert. Les adresses ne contiennent que des numéros de fiche, jamais de nom : le nom ou le lieu d’une liste est après le `#`, que le navigateur n’envoie pas au serveur. Le format est décrit dans [`src/router.js`](src/router.js), et l’historique du navigateur est tenu par [`src/navigation.js`](src/navigation.js).
 
 ## Données
 
@@ -75,7 +95,7 @@ Un service worker (`build/sw.js`, complété au build) garde l’application sur
 
 ## Développement
 
-Le projet utilise JavaScript sans framework, Vite et Canvas. Les icônes viennent de [Lucide](https://lucide.dev/). Node.js 24 est recommandé.
+Le projet utilise JavaScript sans framework, Vite et Canvas. Les icônes viennent de [Lucide](https://lucide.dev/), les polices sont DM Sans et Fraunces (licence OFL), servies par le site. Toutes les couleurs, claires et sombres, sont dans [`src/theme.css`](src/theme.css). Node.js 24 est recommandé.
 
 ```sh
 npm ci

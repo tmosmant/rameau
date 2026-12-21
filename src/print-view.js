@@ -18,7 +18,7 @@ const sheetWord = count => `${count} feuille${count > 1 ? 's' : ''}`;
 /**
  * Printing, without a button: Ctrl+P (or Cmd+P) opens the window that offers the choices, and the browser's own
  * print command, which a page cannot stop, prints what is on screen. The browser also makes the PDF.
- * host: { icon, html, getProject, activePerson, view, sosa, treeName, profile, meta, loadPictures, onScreen }
+ * host: { icon, html, getProject, activePerson, view, sosa, treeName, profile, meta, loadPictures, onScreen, changed }
  * onScreen() tells what is open: { blocked } when there is nothing to print, { document } for a ready-made one, { kind }.
  */
 export function createPrinting(dialog, host) {
@@ -121,6 +121,7 @@ export function createPrinting(dialog, host) {
         <div class="print-options">${optionsMarkup()}</div>
       </div><div class="print-preview" aria-label="Aperçu"></div>`;
     preview();
+    host.changed();
     if (focus) body.querySelector(focus)?.focus();
   }
 
@@ -159,6 +160,19 @@ export function createPrinting(dialog, host) {
     size = kind === 'fan' ? 'page' : 'large';
   }
 
+  /** Opens the window, on a given document when the address asks for one. */
+  function open({ kind: next = null, id = null, generations: count = 0, paper: sheet } = {}) {
+    choose(next);
+    if (id && project().people.has(id)) {
+      personId = id;
+      candidates = [...new Set([id, ...candidates])];
+    }
+    if (count) generations = count;
+    if (sheet) paper = sheet;
+    dialog.showModal();
+    render('[name="print-kind"]:checked');
+  }
+
   document.addEventListener('keydown', event => {
     if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'p') return;
     const { blocked, document: ready, kind: next = null } = host.onScreen();
@@ -166,9 +180,7 @@ export function createPrinting(dialog, host) {
     event.preventDefault();
     if (event.repeat || dialog.open) return;
     if (ready) return void print(ready);
-    choose(next);
-    dialog.showModal();
-    render('[name="print-kind"]:checked');
+    open({ kind: next });
   });
   // Printing started from the menu of the browser: there is no time left to ask anything.
   window.addEventListener('beforeprint', () => {
@@ -199,5 +211,9 @@ export function createPrinting(dialog, host) {
     if (event.target.closest('[data-print]')) print(chosen());
   });
 
-  return { close() { if (dialog.open) dialog.close(); } };
+  return {
+    open,
+    route: () => ({ name: 'print', kind, id: kind === 'tree' ? null : personId, generations, paper }),
+    close() { if (dialog.open) dialog.close(); },
+  };
 }

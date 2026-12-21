@@ -1,4 +1,6 @@
+import './theme.css';
 import './style.css';
+import './home.css';
 import { demo } from './demo.js';
 import { branchNeighbors, initialBranch, visibleBranch } from './branch.js';
 import { associationRole, buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel, nameKey, parseGedcom, readGedcom } from './gedcom.js';
@@ -14,6 +16,8 @@ import { ConflictError, addCloudRelative, createCloudTree, currentAccount, delet
 import { createActReader } from './act-view.js';
 import { addMedia, adoptFiles, fileExtension, maxFileBytes, mediaFolder, mediaItems, mediaTypes, storedNames } from './media.js';
 import { deleteFile, forgetTree, readFile, writeFile } from './media-store.js';
+import { homeMarkup } from './home.js';
+import { neighbour, shortcutFor, shortcutHelp } from './shortcuts.js';
 import { setMarkup } from './markup.js';
 import { createMedia } from './media-view.js';
 import { createMenu } from './menu.js';
@@ -23,6 +27,9 @@ import { describeChange, diffRecords, revertChange } from './history.js';
 import { addLocalChange, listLocalChanges, loadLocalChange } from './local-history.js';
 import { createMergeDialog } from './merge-view.js';
 import { createTools } from './tools-view.js';
+import { createNavigation } from './navigation.js';
+import { draftTree, exampleTree } from './router.js';
+import { findRelationship } from './relationship.js';
 import { ancestorFan, ancestorTree, fanLimit } from './ancestor-chart.js';
 import { ancestorSlots, formatNumber, sosaNumbers } from './sosa.js';
 import { createPrinting } from './print-view.js';
@@ -31,7 +38,7 @@ import { bindTouchNavigation } from './touch-navigation.js';
 import { matchRanges, searchPeople, searchTerms } from './person-search.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
-const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down,merge,link,undo-2,redo-2,scan-text}.svg', { eager: true, query: '?raw', import: 'default' });
+const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down,merge,link,undo-2,redo-2,scan-text,arrow-right,keyboard}.svg', { eager: true, query: '?raw', import: 'default' });
 const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '';
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -59,7 +66,7 @@ try {
 
 document.querySelector('#app').innerHTML = `
   <header class="topbar">
-    <div class="brand"><div class="brand-icon">${icon('sprout')}</div><span>Rameau<span class="brand-dot">.</span></span></div>
+    <a class="brand" href="/bienvenue" title="Accueil"><span class="brand-icon">${icon('sprout')}</span><span>Rameau<span class="brand-dot">.</span></span></a>
     <div class="tree-switcher">
       <button id="tree-button" class="tree-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="tree-menu" title="Changer d’arbre, partager, importer ou exporter">
         ${icon('file-text')}<span class="tree-button-text"><span id="filename"></span><small id="tree-status"></small></span>${icon('chevron-down')}
@@ -124,10 +131,10 @@ document.querySelector('#app').innerHTML = `
     </main>
   <dialog id="tools-dialog" class="person-sheet" aria-labelledby="tools-title">
     <header class="editor-head">
-      <div class="editor-heading"><h2 id="tools-title">Outils</h2></div>
+      <h2 id="tools-title">Outils</h2>
+      <nav class="editor-tabs" aria-label="Outils"></nav>
       <button class="icon-button" type="button" data-close aria-label="Fermer">${icon('x')}</button>
     </header>
-    <nav class="editor-tabs" aria-label="Outils"></nav>
     <div class="editor-body tool-body"></div>
   </dialog>
   <dialog id="merge-dialog" class="person-sheet" aria-labelledby="merge-title">
@@ -232,133 +239,95 @@ document.querySelector('#app').innerHTML = `
     </footer>
   </dialog>
   <dialog id="media-dialog" aria-label="Photo ou document"></dialog>
-  <dialog id="link-dialog" aria-labelledby="link-title">
-    <div class="dialog-header"><h2 id="link-title"></h2><button id="close-link" class="icon-button" type="button" aria-label="Fermer">${icon('x')}</button></div>
-    <p id="link-context"></p>
-    <label class="link-search">${icon('search')}<input id="link-search" type="search" aria-label="Rechercher une personne de l’arbre" aria-controls="link-results" placeholder="Rechercher une personne de l’arbre…" autocomplete="off"></label>
-    <div id="link-results"></div>
-    <div id="link-warning" role="alert" hidden><p></p><button id="link-confirm" type="button" class="import">Relier quand même</button></div>
-    <p id="link-error" role="alert"></p>
-    <div class="dialog-footer">
+  <dialog id="link-dialog" class="small-sheet" aria-labelledby="link-title">
+    <header class="editor-head">
+      <div class="editor-heading"><h2 id="link-title"></h2><p id="link-context" class="sheet-meta"></p></div>
+      <button id="close-link" class="icon-button" type="button" aria-label="Fermer">${icon('x')}</button>
+    </header>
+    <div class="sheet-body">
+      <label class="link-search">${icon('search')}<input id="link-search" type="search" aria-label="Rechercher une personne de l’arbre" aria-controls="link-results" placeholder="Rechercher une personne de l’arbre…" autocomplete="off"></label>
+      <div id="link-results"></div>
+      <div id="link-warning" role="alert" hidden><p></p><button id="link-confirm" type="button" class="import">Relier quand même</button></div>
+      <p id="link-error" class="form-error" role="alert"></p>
+    </div>
+    <footer class="editor-foot"><div class="editor-buttons">
       <button id="cancel-link" class="secondary" type="button">Annuler</button>
       <button id="create-relative" class="import" type="button">${icon('user-plus')} Créer une nouvelle personne</button>
+    </div></footer>
+  </dialog>
+  <dialog id="rename-dialog" class="small-sheet" aria-labelledby="rename-title">
+    <header class="editor-head">
+      <div class="editor-heading"><h2 id="rename-title">Renommer l’arbre</h2></div>
+      <button id="close-rename" class="icon-button" type="button" aria-label="Fermer">${icon('x')}</button>
+    </header>
+    <form id="rename-form" class="sheet-body">
+      <div class="field"><label for="rename-name">Nom de l’arbre</label><input id="rename-name" type="text" maxlength="200" autocomplete="off" required></div>
+      <p id="rename-error" class="form-error" role="alert"></p>
+    </form>
+    <footer class="editor-foot"><div class="editor-buttons">
+      <button id="cancel-rename" class="secondary" type="button">Annuler</button>
+      <button id="save-rename" class="import" type="submit" form="rename-form">Renommer</button>
+    </div></footer>
+  </dialog>
+  <dialog id="share-dialog" class="small-sheet" aria-labelledby="share-title">
+    <header class="editor-head">
+      <div class="editor-heading"><h2 id="share-title">Partager</h2><p id="share-tree-name" class="sheet-meta"></p></div>
+      <button id="close-share" class="icon-button" type="button" aria-label="Fermer">${icon('x')}</button>
+    </header>
+    <div class="sheet-body">
+      <p id="share-error" class="form-error" role="alert"></p>
+      <section class="sheet-section">
+        <div class="section-title">${icon('eye')}<h3>Lecture seule</h3></div>
+        <p>Ces personnes voient l’arbre et peuvent l’exporter, sans le modifier. Elles se connectent avec l’adresse indiquée.</p>
+        <form id="share-form" class="share-form">
+          <input name="email" type="email" autocomplete="off" placeholder="adresse@exemple.fr" aria-label="Adresse email à ajouter" required>
+          <button class="import" type="submit">Partager</button>
+        </form>
+        <ul id="share-readers" class="share-list"></ul>
+      </section>
+      <section class="sheet-section">
+        <div class="section-title">${icon('pencil')}<h3>Écriture sur une fiche</h3></div>
+        <p id="grant-help"></p>
+        <form id="grant-form" class="share-form">
+          <input name="email" type="email" autocomplete="off" list="share-emails" placeholder="adresse@exemple.fr" aria-label="Adresse email autorisée sur cette fiche" required>
+          <datalist id="share-emails"></datalist>
+          <button class="import" type="submit">Autoriser</button>
+        </form>
+        <ul id="share-grants" class="share-list"></ul>
+      </section>
     </div>
   </dialog>
-  <dialog id="rename-dialog" aria-labelledby="rename-title">
-    <div class="dialog-header"><h2 id="rename-title">Renommer l’arbre</h2><button id="close-rename" class="icon-button" type="button" aria-label="Fermer">${icon('x')}</button></div>
-    <form id="rename-form">
-      <label for="rename-name">Nom de l’arbre</label>
-      <input id="rename-name" type="text" maxlength="200" autocomplete="off" required>
-      <p id="rename-error" role="alert"></p>
-      <div class="dialog-footer">
-        <button id="cancel-rename" class="secondary" type="button">Annuler</button>
-        <button id="save-rename" class="import" type="submit">Renommer</button>
-      </div>
-    </form>
-  </dialog>
-  <dialog id="share-dialog" aria-labelledby="share-title">
-    <div class="dialog-header"><h2 id="share-title">Partager</h2><button id="close-share" class="icon-button" type="button" aria-label="Fermer">${icon('x')}</button></div>
-    <p id="share-tree-name"></p>
-    <h3>${icon('eye')} Lecture seule</h3>
-    <p>Ces personnes voient l’arbre et peuvent l’exporter, sans le modifier. Elles se connectent avec l’adresse indiquée.</p>
-    <form id="share-form" class="share-form">
-      <input name="email" type="email" autocomplete="off" placeholder="adresse@exemple.fr" aria-label="Adresse email à ajouter" required>
-      <button class="import" type="submit">Partager</button>
-    </form>
-    <ul id="share-readers" class="share-list"></ul>
-    <h3>${icon('pencil')} Écriture sur une fiche</h3>
-    <p id="grant-help"></p>
-    <form id="grant-form" class="share-form">
-      <input name="email" type="email" autocomplete="off" list="share-emails" placeholder="adresse@exemple.fr" aria-label="Adresse email autorisée sur cette fiche" required>
-      <datalist id="share-emails"></datalist>
-      <button class="import" type="submit">Autoriser</button>
-    </form>
-    <ul id="share-grants" class="share-list"></ul>
-    <p id="share-error" role="alert"></p>
-  </dialog>
-  <section id="welcome" class="welcome" aria-labelledby="welcome-title" hidden>
-    <div class="welcome-glow" aria-hidden="true"><i></i><i></i><i></i></div>
-    <div class="welcome-inner">
-      <div class="brand welcome-brand"><div class="brand-icon">${icon('sprout')}</div><span>Rameau<span class="brand-dot">.</span></span></div>
-      <svg class="welcome-tree" viewBox="0 0 320 210" aria-hidden="true">
-          <g class="tree-links" fill="none">
-            <path class="l1" d="M160 172 C160 150 100 150 100 128"/>
-            <path class="l1" d="M160 172 C160 150 220 150 220 128"/>
-            <path class="l2" d="M100 106 C100 84 60 84 60 62"/>
-            <path class="l2" d="M100 106 C100 84 130 84 130 62"/>
-            <path class="l2" d="M220 106 C220 84 190 84 190 62"/>
-            <path class="l2" d="M220 106 C220 84 260 84 260 62"/>
-            <path class="l3" d="M60 40 C60 26 40 26 40 14"/>
-            <path class="l3" d="M130 40 C130 26 150 26 150 14"/>
-            <path class="l3" d="M260 40 C260 26 280 26 280 14"/>
-          </g>
-          <g class="tree-nodes">
-            <circle class="n0 me" cx="160" cy="184" r="13"/>
-            <circle class="n1 sage" cx="100" cy="117" r="11"/>
-            <circle class="n1 rose" cx="220" cy="117" r="11"/>
-            <circle class="n2 sage" cx="60" cy="51" r="9"/>
-            <circle class="n2 rose" cx="130" cy="51" r="9"/>
-            <circle class="n2 sage" cx="190" cy="51" r="9"/>
-            <circle class="n2 rose" cx="260" cy="51" r="9"/>
-            <circle class="n3 leaf" cx="40" cy="10" r="5"/>
-            <circle class="n3 leaf" cx="150" cy="10" r="5"/>
-            <circle class="n3 leaf" cx="280" cy="10" r="5"/>
-          </g>
-        </svg>
-      <h1 id="welcome-title">Ton arbre, branche par branche</h1>
-      <p class="welcome-lead">Explore, complète et partage ta généalogie.</p>
-      <p id="welcome-notice" class="welcome-notice" role="status" hidden></p>
-      <div class="welcome-actions">
-        <div class="welcome-option">
-          <a id="welcome-sign-in" class="import welcome-action" href="/api/auth/login">${icon('mail')} Se connecter</a>
-          <small>Sauvegardé en ligne, sur tous tes appareils</small>
-        </div>
-        <div class="welcome-option">
-          <button id="welcome-guest" type="button" class="secondary welcome-action">${icon('hard-drive')} Continuer en invité</button>
-          <small>Tout reste dans ce navigateur</small>
-        </div>
-      </div>
-      <details class="welcome-more">
-        <summary>Quelle différence entre les deux ?${icon('chevron-down')}</summary>
-        <div class="welcome-compare">
-          <div>
-            <h2>${icon('cloud')} Avec un compte</h2>
-            <ul>
-              <li>Chaque modification est enregistrée en ligne.</li>
-              <li>Tu retrouves tes arbres sur ordinateur, tablette et téléphone.</li>
-              <li>Tu peux partager un arbre en lecture, ou ouvrir une fiche à un proche pour qu’il la complète.</li>
-              <li>Pas de mot de passe : un code arrive par email, le compte est créé à la première connexion.</li>
-            </ul>
-          </div>
-          <div>
-            <h2>${icon('hard-drive')} En invité</h2>
-            <ul>
-              <li>Rien n’est envoyé sur internet.</li>
-              <li>Tes arbres restent dans ce navigateur, sur cet appareil uniquement.</li>
-              <li>Si tu vides les données du navigateur, les arbres non exportés sont perdus.</li>
-              <li>Tu peux te connecter plus tard et copier tes arbres dans ton compte.</li>
-            </ul>
-          </div>
-        </div>
-        <p class="welcome-both">${icon('file-up')} Dans les deux cas, tu importes et exportes tes fichiers GEDCOM.</p>
-      </details>
+  ${homeMarkup(icon)}
+  <dialog id="settings-dialog" class="small-sheet" tabindex="-1" aria-labelledby="settings-title">
+    <header class="editor-head">
+      <div class="editor-heading"><h2 id="settings-title">Réglages</h2></div>
+      <button class="icon-button" type="button" data-close aria-label="Fermer">${icon('x')}</button>
+    </header>
+    <div class="sheet-body">
+      <section class="sheet-section">
+        <div class="section-title">${icon('user')}<h3>Fiches dans l’arbre</h3></div>
+        <p>Choisis ce qui s’affiche sous le nom de chaque personne.</p>
+        <div id="choices" class="choices"></div>
+      </section>
+      <section id="install-app" class="sheet-section" hidden>
+        <div class="section-title">${icon('monitor-down')}<h3>Application</h3></div>
+        <p id="install-text"></p>
+        <button id="install" type="button" class="secondary">Installer Rameau</button>
+      </section>
+      <p id="settings-status" role="status"></p>
     </div>
-  </section>
-  <dialog id="settings-dialog" aria-labelledby="settings-title">
-    <div class="dialog-header"><h2 id="settings-title">Réglages</h2><form method="dialog"><button class="icon-button" aria-label="Fermer">${icon('x')}</button></form></div>
-    <h3>Fiches repliées</h3>
-    <p>Choisissez les informations à afficher sous le nom de chaque personne.</p>
-    <div id="choices"></div>
-    <div id="install-app" hidden>
-      <h3>Application</h3>
-      <p id="install-text"></p>
-      <button id="install" type="button" class="secondary">${icon('monitor-down')} Installer Rameau</button>
-    </div>
-    <p id="settings-status" role="status"></p>
-    <form method="dialog" class="dialog-footer">
-      <button id="reset-settings" type="button" class="secondary">Réinitialiser mes réglages</button>
-      <button class="import">Terminé</button>
-    </form>
+    <footer class="editor-foot"><div class="editor-buttons">
+      <button id="reset-settings" type="button" class="secondary">Réinitialiser</button>
+      <button class="import" type="button" data-close>Terminé</button>
+    </div></footer>
+  </dialog>
+  <dialog id="shortcuts-dialog" class="small-sheet" tabindex="-1" aria-labelledby="shortcuts-title">
+    <header class="editor-head">
+      <div class="editor-heading"><h2 id="shortcuts-title">Raccourcis clavier</h2></div>
+      <button class="icon-button" type="button" data-close aria-label="Fermer">${icon('x')}</button>
+    </header>
+    <div class="sheet-body shortcut-groups">${shortcutHelp.map(([title, rows]) => `<section><h3>${title}</h3><dl>${rows.map(([keys, text]) =>
+      `<div><dt>${text}</dt><dd>${keys.map(key => `<kbd>${key === 'Ctrl' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : key}</kbd>`).join('')}</dd></div>`).join('')}</dl></section>`).join('')}</div>
   </dialog>`;
 
 const $ = selector => document.querySelector(selector);
@@ -417,63 +386,28 @@ const mountedCards = new Map();
 let view = { x: 0, y: 0, zoom: 1 };
 let importVersion = 0;
 
-function readPersonRoute() {
-  const params = new URLSearchParams(location.hash.slice(1));
-  const person = params.get('personne');
-  const stored = history.state?.rameau;
-  if (stored?.person === person) return stored;
-  const saved = params.get('arbre');
-  return { person, saved, tree: saved ?? 'demo', mode: 'branch', expanded: Boolean(person) };
-}
-
 let treeKey;
 function newTreeKey() {
   if (crypto.randomUUID) return crypto.randomUUID();
   return Array.from(crypto.getRandomValues(new Uint32Array(4)), value => value.toString(36)).join('-');
 }
 
-function writePersonRoute(person, expanded, navigate = false) {
-  const previous = readPersonRoute();
-  const saved = activeTree?.id ?? null;
-  const route = { tree: treeKey, saved, person, expanded, mode, root: rootId };
-  const url = new URL(location.href);
-  const params = new URLSearchParams();
-  if (person) {
-    params.set('personne', person);
-    if (saved) params.set('arbre', saved);
-  }
-  url.hash = params.toString();
-  const method = navigate && (previous.person !== person || previous.tree !== treeKey) ? 'pushState' : 'replaceState';
-  history[method]({ ...history.state, rameau: route }, '', url);
-}
+// Changes each time a tree is opened: an address of the same opening is still about it, even once it has been saved elsewhere.
+let treeSession;
+// Who the centred view starts from when the address does not say, and the two people whose link is shown, if any.
+let homeRoot = null;
+let pathEnds = null;
 
-function showPersonRoute(route) {
-  const person = data.people.has(route.person) ? route.person : null;
-  const root = data.people.has(route.root) ? route.root : person;
-  if (route.mode === 'ancestors' && root) {
-    if (mode !== 'ancestors' || root !== rootId) setAncestorRoot(root);
-  } else
-  if (route.mode === 'full') {
-    if (mode !== 'full' || !person) setMode('full');
-  } else if (root && (mode !== 'branch' || root !== rootId)) {
-    setBranchRoot(root);
-  } else if (!person) {
-    setMode('branch');
-  }
-  if (!person) return syncProfile();
-  if (!layout.positions.has(person)) setBranchRoot(person);
-  openPerson(person, route.expanded !== false, true, false);
-}
-
-function setData(next, filename, isDemo, tree = null, route = null) {
+function setData(next, filename, isDemo, tree = null) {
+  closeWindows();
   invalidateEditorSuggestions();
   data = next;
   treeKey = tree?.id ?? (isDemo ? 'demo' : newTreeKey());
+  treeSession = newTreeKey();
   activeTree = tree;
   sourceName = filename;
   demoActive = isDemo;
   renderPermissions();
-  tools.close();
   media.reset();
   renderToolsBadge();
   selected = focused = null;
@@ -485,13 +419,8 @@ function setData(next, filename, isDemo, tree = null, route = null) {
     return families.some(family => family.children.has(person.id)) &&
       families.some(family => family.parents.has(person.id) && family.children.size);
   });
-  setBranchRoot(first?.id ?? data.people.keys().next().value);
-  if (route && (route.tree === treeKey || (tree && route.saved === tree.id))) {
-    showPersonRoute(route);
-    writePersonRoute(selected ?? focused ?? null, Boolean(selected));
-  } else {
-    writePersonRoute(null, false);
-  }
+  homeRoot = first?.id ?? data.people.keys().next().value;
+  setBranchRoot(homeRoot);
   syncProfile();
 }
 
@@ -503,12 +432,14 @@ function setBranchRoot(id) {
 
 function setMode(next) {
   mode = next;
+  pathEnds = null;
   selected = focused = null;
   $('#branch-view').setAttribute('aria-pressed', mode === 'branch');
   $('#full-view').setAttribute('aria-pressed', mode === 'full');
   $('#ancestor-view').setAttribute('aria-pressed', mode === 'ancestors');
   rebuild();
   fit();
+  navigation.sync();
 }
 
 function setAncestorRoot(id) {
@@ -531,7 +462,8 @@ function rebuild() {
 
 let ancestorChart = 'tree';
 try { if (localStorage.getItem(preferenceKeys.ancestorChart) === 'fan') ancestorChart = 'fan'; } catch { /* Browser storage is optional. */ }
-let ancestorGenerations = 5;
+const usualGenerations = 5;
+let ancestorGenerations = usualGenerations;
 let ancestorDepth = 1;
 
 const mostGenerations = () => Math.min(ancestorDepth, ancestorChart === 'fan' ? fanLimit : ancestorDepth);
@@ -565,6 +497,7 @@ function changeAncestorChart(change) {
   try { localStorage.setItem(preferenceKeys.ancestorChart, ancestorChart); } catch { /* Browser storage is optional. */ }
   rebuild();
   fit();
+  navigation.sync();
 }
 $('#chart-tree').onclick = () => changeAncestorChart(() => { ancestorChart = 'tree'; });
 $('#chart-fan').onclick = () => changeAncestorChart(() => { ancestorChart = 'fan'; });
@@ -620,7 +553,6 @@ function renderActivePerson() {
   $('#edit-active').hidden = !person || !canEdit();
   if (person) $('#edit-active').setAttribute('aria-label', `Modifier la fiche de ${person.name}`);
   $('#active-details').textContent = person ? [fields.dates[1](person), person.job, person.place].filter(Boolean).join(' · ') : '';
-  document.title = person ? `${person.name} · Rameau` : 'Rameau — Arbre généalogique';
 }
 
 const familyEvents = new Set(['MARR', 'DIV', 'DIVF', 'ENGA', 'MARB', 'MARC', 'MARL', 'MARS', 'ANUL', 'EVEN', 'CENS', 'RESI']);
@@ -808,6 +740,7 @@ function setTimeline(shown) {
   showTimeline = shown;
   syncProfile();
   profileBody.scrollTop = 0;
+  navigation.sync();
 }
 
 // Shows, refreshes or closes the profile window so that it matches the selected person.
@@ -931,7 +864,7 @@ function extendBranch(id, direction) {
   (card?.querySelector(`[data-extend="${direction}"]`) ?? card?.querySelector('.card-toggle'))?.focus({ preventScroll: true });
 }
 
-function openPerson(id, expanded, center, remember = true) {
+function openPerson(id, expanded, center) {
   const previous = new Set([selected, focused, id]);
   selected = expanded ? id : null;
   focused = id;
@@ -947,7 +880,7 @@ function openPerson(id, expanded, center, remember = true) {
   draw();
   syncProfile();
   if (!expanded) mountedCards.get(id)?.querySelector('.card-toggle')?.focus({ preventScroll: true });
-  if (remember) writePersonRoute(id, expanded, expanded);
+  navigation.sync();
 }
 
 function draw() {
@@ -960,13 +893,27 @@ function draw() {
     for (const node of $('.chart').querySelectorAll('[data-chart-person]')) node.classList.toggle('is-focused', node.dataset.chartPerson === focused);
   } else {
     const familyIds = new Set([...(data.people.get(selected)?.families || [])].map(family => family.id));
-    paintTree(canvas, layout, view, familyIds, cardHeight);
+    paintTree(canvas, layout, view, familyIds, cardHeight, treeColors());
     renderVisibleCards();
   }
   const percentage = `${Math.round(view.zoom * 100)} %`;
   $('#percentage').textContent = percentage;
   $('#percentage').setAttribute('aria-label', `Recentrer l’arbre. Zoom actuel ${percentage}.`);
 }
+
+// The lines of the tree are painted, so they do not follow the style sheet by themselves.
+let paintColors = null;
+function treeColors() {
+  if (!paintColors) {
+    const style = getComputedStyle(document.documentElement);
+    paintColors = Object.fromEntries(['descent', 'union', 'far-card'].map(name => [name, style.getPropertyValue(`--${name}`).trim()]));
+  }
+  return paintColors;
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+  paintColors = null;
+  scheduleDraw();
+});
 
 let pendingFrame = null;
 function scheduleDraw() {
@@ -1225,7 +1172,6 @@ $('#profile-center').onclick = () => {
   tools.close();
   setBranchRoot(selected);
   syncProfile();
-  writePersonRoute(rootId, false, true);
   mountedCards.get(rootId)?.querySelector('.card-toggle')?.focus({ preventScroll: true });
 };
 
@@ -1267,7 +1213,7 @@ function renderSearch() {
   }).join('');
   const more = total - matches.length;
   results.innerHTML = matches.length
-    ? `<ul role="listbox" aria-label="Personnes trouvées">${rows}</ul>${more > 0 ? `<p class="results-more">${plural(more, 'autre personne', 'autres personnes')} · précisez la recherche</p>` : ''}`
+    ? `<ul role="listbox" aria-label="Personnes trouvées">${rows}</ul>${more > 0 ? `<p class="results-more">${plural(more, 'autre personne', 'autres personnes')} · précise ta recherche</p>` : ''}`
     : `<p class="results-empty">Aucune personne ne correspond à « ${html(query.trim())} ».</p>`;
   showResults(true);
   setActiveResult(matches.length ? 0 : -1);
@@ -1319,17 +1265,78 @@ document.addEventListener('keydown', event => {
     fullscreenButton.focus({ preventScroll: true });
     return;
   }
-  if (event.key === '/' && !document.querySelector('dialog[open]') && !event.target.matches('input, textarea, [contenteditable]')) {
-    event.preventDefault();
-    search.focus();
-  }
+  if (event.defaultPrevented || event.isComposing || document.body.classList.contains('welcoming')) return;
+  const typing = event.target.matches?.('input:not([type="checkbox"], [type="radio"]), textarea, select, [contenteditable]');
+  const place = opened.length ? { [profileDialog.id]: 'person', 'tools-dialog': 'tools', [editor.id]: 'edit' }[opened.at(-1).element.id] ?? '' : 'tree';
+  const action = shortcutFor(event, place, typing);
+  // Arrows belong to the radio buttons and the scrolling areas that have the focus.
+  if (!action || event.repeat && !['move', 'zoomIn', 'zoomOut'].includes(action.name)) return;
+  event.preventDefault();
+  shortcuts[action.name](action.value);
 });
+
+const shortcuts = {
+  help: () => openPlain(shortcutsDialog),
+  search: () => search.focus(),
+  trees: () => openTreeMenu(),
+  new: () => canEdit() && openEditor(),
+  open: () => openPerson(activePersonId(), true, false),
+  edit: () => canEdit() && openEditor(activePersonId()),
+  centred: () => $('#branch-view').click(),
+  ancestors: () => $('#ancestor-view').click(),
+  full: () => $('#full-view').click(),
+  zoomIn: () => zoom(1.2),
+  zoomOut: () => zoom(1 / 1.2),
+  fit: () => fit(),
+  fullscreen: () => fullscreenButton.click(),
+  move: walk,
+  tool: tab => (tab !== 'history' || canEdit()) && tools.open(tab, tab === 'kinship' ? { a: activePersonId() } : null),
+  save: () => $('#person-form').requestSubmit(),
+  'person-edit': () => canEdit() && openEditor(selected),
+  'person-timeline': () => setTimeline(!showTimeline),
+  'person-centre': () => $('#profile-center').click(),
+  'person-kinship': () => $('#profile-kinship').click(),
+};
+
+/** Moves to the next person with the arrows, unfolding the branch when the relative is not shown yet. */
+function walk(direction) {
+  const from = activePersonId();
+  if (!from) return;
+  if (!focused) return openPerson(from, false, false);
+  const { origins, unions } = familyOverview(data, from);
+  const family = {
+    up: origins.flatMap(item => item.parents), down: unions.flatMap(item => item.children),
+    side: [...unions.flatMap(item => item.partners), ...origins.flatMap(item => item.siblings)],
+  };
+  const chart = mode === 'ancestors' && ancestorChart === 'tree';
+  const relatives = { up: chart ? [] : family.up, down: chart ? [] : family.down, left: chart ? family.down : family.side, right: chart ? family.up : family.side }[direction];
+  if (mode === 'branch' && relatives.length && !relatives.some(id => layout.positions.has(id))) {
+    if (direction === 'up') extendBranch(from, 'ancestors');
+    if (direction === 'down') extendBranch(from, 'descendants');
+  }
+  const next = neighbour(layout.positions, from, direction, new Set(relatives));
+  if (!next) return;
+  openPerson(next, false, false);
+  keepInView(next);
+}
+
+function keepInView(id) {
+  const { x, y, width = cardWidth, height = cardHeight } = layout.positions.get(id);
+  const [left, top] = [x * view.zoom + view.x, y * view.zoom + view.y];
+  const margin = 60;
+  const shift = (start, size, room) => start < margin ? margin - start : start + size > room - margin ? room - margin - start - size : 0;
+  view.x += shift(left, width * view.zoom, viewport.clientWidth);
+  view.y += shift(top, height * view.zoom, viewport.clientHeight);
+  draw();
+}
 
 const fileInput = $('#file');
 fileInput.addEventListener('change', () => {
   const [file] = fileInput.files;
   fileInput.value = '';
-  if (file) importFile(file);
+  if (!file) return;
+  if (document.body.classList.contains('welcoming')) hideWelcome();
+  importFile(file);
 });
 
 async function importFile(file) {
@@ -1348,7 +1355,6 @@ async function importFile(file) {
       storingImport = true;
       try {
         await storeProject(project, name);
-        writePersonRoute(null, false);
         const missed = canStoreFiles() ? await putFiles(activeTree.id, files) : files.size;
         media.reset();
         // The cards were drawn before their portraits could be read.
@@ -1387,10 +1393,10 @@ async function readImport(file) {
   }
   return { project, files };
 }
-function loadDemo(route = null) {
+function loadDemo() {
   importVersion++;
   $('#file-status').textContent = '';
-  setData(parseGedcom(demo), 'Famille Moreau', true, null, route);
+  setData(parseGedcom(demo), 'Famille Moreau', true);
 }
 function renderSettings() {
   $('#choices').innerHTML = Object.entries(fields).map(([field, [label]]) =>
@@ -1400,7 +1406,7 @@ function openSettings() {
   $('#settings-status').textContent = '';
   renderSettings();
   renderInstall();
-  dialog.showModal();
+  openPlain(dialog);
 }
 $('#choices').addEventListener('change', () => {
   $('#settings-status').textContent = '';
@@ -1565,7 +1571,6 @@ $('#rename-form').addEventListener('submit', async event => {
     if (!id) {
       // Renaming an imported file is its first change: it gets saved under the new name.
       await storeProject(data, name);
-      writePersonRoute(selected ?? focused ?? null, Boolean(selected));
     } else {
       const saved = isCloudId(id) ? await renameCloudTree(id, name) : await renameLocalTree(id, name);
       if (activeTree?.id === id) {
@@ -1611,22 +1616,29 @@ async function forgetActiveTree() {
   $('#file-status').textContent = `« ${tree.name} » a été supprimé ${tree.cloud ? 'de ton compte' : 'de cet appareil'}.`;
 }
 
-async function openSavedTree(id, route = null) {
+/** Resolves to false when the tree could not be opened, null when something else was opened meanwhile. */
+async function openSavedTree(id) {
   const current = ++importVersion;
   try {
     const { tree, project } = isCloudId(id) ? await loadCloudTree(id) : await loadLocalTree(id)
       .then(({ tree, roots }) => ({ tree, project: buildProject(roots) }));
-    if (current !== importVersion) return;
-    setData(project, tree.name, false, tree, route);
+    if (current !== importVersion) return null;
+    setData(project, tree.name, false, tree);
     rememberTree(tree.id);
     $('#file-status').textContent = '';
+    return true;
   } catch (error) {
-    if (current === importVersion) {
-      $('#file-status').textContent = error.message || 'Impossible d’ouvrir cet arbre.';
-    }
+    if (current !== importVersion) return null;
+    $('#file-status').textContent = error.message || 'Impossible d’ouvrir cet arbre.';
+    return false;
   }
 }
 
+/** Opens the current tree again, on the same screen. */
+async function reopenTree() {
+  const { view: seen, windows } = currentRoute();
+  if (await openSavedTree(activeTree.id)) showScreen({ view: seen, windows });
+}
 
 
 let indexedProject;
@@ -1637,7 +1649,7 @@ const editorSuggestions = attachEditorSuggestions(editor, (pool, input) =>
     pool === 'date' ? { value: dateInputText(value), label }
       : pool === 'place' ? { value: formatPlace(value, data.placesReversed), label: formatPlace(value, data.placesReversed) }
         : { value, label }));
-const personEditor = createPersonEditor(editor, { icon, html, onSave: savePersonFromEditor, onClose: leaveEditor });
+const personEditor = createPersonEditor(editor, { icon, html, onSave: savePersonFromEditor, onClose: leaveEditor, onSection: () => navigation.sync() });
 
 function invalidateEditorSuggestions() {
   suggestionBuild?.abort();
@@ -1754,6 +1766,11 @@ async function storeProject(project, name, { base = data, ...entry } = {}) {
     navigator.storage?.persist?.().catch(() => {});
   }
   rememberTree(activeTree.id);
+  // A new tree started from the example has nothing to do with the addresses of the example.
+  if (base !== data && demoActive) {
+    treeSession = newTreeKey();
+    homeRoot = project.people.keys().next().value;
+  }
   sourceName = activeTree.name;
   demoActive = false;
   invalidateEditorSuggestions();
@@ -1764,6 +1781,7 @@ async function storeProject(project, name, { base = data, ...entry } = {}) {
   $('#filename').textContent = sourceName;
   renderPermissions();
   renderToolsBadge();
+  navigation.sync();
 }
 
 // --- Photos and documents ------------------------------------------------------
@@ -1832,13 +1850,12 @@ async function saveMedia({ files, change }) {
 
 const media = createMedia($('#media-dialog'), $('#media-file'), {
   icon, html, canEdit, load: loadFile, save: saveMedia,
-  getProject: () => data, personId: () => selected, treeId: () => activeTree?.id ?? null,
+  getProject: () => data, personId: () => selected, treeId: () => activeTree?.id ?? null, changed: () => navigation.sync(),
   canAdd: () => canEdit() && canStoreFiles(),
   refresh: () => {
     rebuild();
     draw();
     syncProfile();
-    writePersonRoute(selected, Boolean(selected));
   },
   status: (message, failed) => {
     $('#profile-status').textContent = message;
@@ -1928,10 +1945,7 @@ window.addEventListener('drop', event => {
 // Someone else changed the online tree: the local copy must not overwrite their work.
 function offerReload(message) {
   $('#file-status').innerHTML = `${html(message)} <button type="button" class="link-button" id="reload-tree">Recharger l’arbre</button>`;
-  $('#reload-tree').onclick = () => {
-    const route = { ...readPersonRoute(), saved: activeTree.id };
-    openSavedTree(activeTree.id, route);
-  };
+  $('#reload-tree').onclick = reopenTree;
 }
 
 async function uploadActiveTree() {
@@ -1950,7 +1964,7 @@ async function uploadActiveTree() {
     syncProfile();
     rememberTree(tree.id);
     renderPermissions();
-    writePersonRoute(selected ?? focused ?? null, Boolean(selected));
+    navigation.sync();
     $('#file-status').textContent = `« ${tree.name} » est maintenant dans ton compte. La copie sur cet appareil reste disponible dans le menu.${missed ? ` ${plural(missed, 'photo ou document n’a', 'photos ou documents n’ont')} pas pu être copié${missed > 1 ? 's' : ''}.` : ''}`;
   } catch (error) {
     $('#file-status').textContent = error.message || 'Impossible de copier cet arbre dans ton compte.';
@@ -2144,6 +2158,7 @@ function showChangedTree(fallback = null) {
   const alive = id => data.people.has(id) ? id : null;
   const next = alive(fallback) ?? data.people.keys().next().value;
   [selected, focused, rootId] = [alive(selected), alive(focused), alive(rootId) ?? next];
+  homeRoot = alive(homeRoot) ?? data.people.keys().next().value;
   visible = new Set([...visible].filter(alive));
   if (!visible.has(rootId)) visible = initialBranch(data, rootId);
   rebuild();
@@ -2151,7 +2166,7 @@ function showChangedTree(fallback = null) {
   if (focused && !layout.positions.has(focused)) selected = focused = null;
   draw();
   syncProfile();
-  writePersonRoute(selected ?? focused, Boolean(selected));
+  navigation.sync();
 }
 
 const mergeDialog = createMergeDialog($('#merge-dialog'), {
@@ -2222,7 +2237,20 @@ const printing = createPrinting($('#print-dialog'), {
     if (profileDialog.open) return { kind: 'profile' };
     return { document: tools.printable() };
   },
+  changed: () => navigation.sync(),
 });
+
+function showPath(a, b) {
+  const link = data.people.has(a) && data.people.has(b) && findRelationship(data, a, b);
+  if (!link?.people) return false;
+  rootId = a;
+  visible = new Set(link.people);
+  setMode('branch');
+  pathEnds = [a, b];
+  // Show the whole link at once, as long as names stay readable.
+  fit(0.4);
+  return true;
+}
 
 const tools = createTools($('#tools-dialog'), {
   icon, html, avatarTone, canEdit, loadIgnored, saveIgnored,
@@ -2239,14 +2267,10 @@ const tools = createTools($('#tools-dialog'), {
     openEditor(id, null, {}, section);
   },
   // Only the people who make the link, in the centred view.
-  showPath: (people, root) => {
-    rootId = root;
-    visible = new Set(people);
-    setMode('branch');
-    // Show the whole link at once, as long as names stay readable.
-    fit(0.4);
-    openPerson(root, false, false);
+  showPath: (a, b) => {
+    if (showPath(a, b)) openPerson(a, false, false);
   },
+  changed: () => navigation.sync(),
 });
 $('#tools').onclick = () => tools.open('dates');
 
@@ -2319,6 +2343,24 @@ shareDialog.addEventListener('click', event => {
   if (revoke) updateShares(() => revokePerson(activeTree.id, revoke.dataset.revoke, revoke.dataset.person));
 });
 
+const shortcutsDialog = $('#shortcuts-dialog');
+/** Opens a window to read: the focus is on the window, not on its close button. */
+function openPlain(plain) {
+  plain.showModal();
+  plain.focus();
+}
+for (const plain of [dialog, shortcutsDialog]) {
+  plain.addEventListener('click', event => { if (event.target.closest('[data-close]')) plain.close(); });
+}
+// A click beside a window closes it, as long as nothing typed can be lost.
+for (const light of [dialog, shortcutsDialog, shareDialog, linkDialog, renameDialog]) {
+  light.addEventListener('pointerdown', event => {
+    if (event.target !== light || savingPerson || renaming) return;
+    const box = light.getBoundingClientRect();
+    if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) light.close();
+  });
+}
+
 function renderAccount() {
   $('#sign-in').hidden = Boolean(account);
   const button = $('#account');
@@ -2327,14 +2369,16 @@ function renderAccount() {
   button.classList.toggle('is-signed-in', Boolean(account));
   button.title = account ? `Compte et réglages (${account.email})` : 'Réglages';
   button.setAttribute('aria-label', button.title);
+  renderWelcome();
 }
 const accountMenu = $('#account-menu');
-const { close: closeAccountMenu } = createMenu($('#account'), accountMenu, () => {
+const { open: openAccountMenu, close: closeAccountMenu } = createMenu($('#account'), accountMenu, () => {
   const entry = (attrs, symbol, title) => `<button type="button" role="menuitem" ${attrs}><span class="menu-check">${icon(symbol)}</span><span class="menu-text"><strong>${title}</strong></span></button>`;
   accountMenu.innerHTML = `${account ? `<p class="menu-account"><strong>${html(account.email)}</strong>
       ${account.offline ? 'Hors ligne : tes arbres en ligne sont en lecture seule.' : 'Tes arbres en ligne te suivent sur tous tes appareils.'}</p><hr>`
     : `<a role="menuitem" class="menu-link" href="/api/auth/login"><span class="menu-check">${icon('log-in')}</span><span class="menu-text"><strong>Se connecter</strong></span></a>`}
     ${entry('data-settings', 'settings-2', 'Réglages')}
+    ${entry('data-shortcuts', 'keyboard', 'Raccourcis clavier')}
     ${account ? entry('data-logout', 'log-out', 'Se déconnecter') : ''}`;
 });
 accountMenu.addEventListener('click', event => {
@@ -2342,31 +2386,57 @@ accountMenu.addEventListener('click', event => {
   if (!choice) return;
   closeAccountMenu(true);
   if (choice.hasAttribute('data-settings')) openSettings();
+  if (choice.hasAttribute('data-shortcuts')) openPlain(shortcutsDialog);
   if (choice.hasAttribute('data-logout')) signOut();
 });
 async function signOut() {
   if (activeTree?.cloud) rememberTree(null);
   await forgetAccount();
-  location.assign(signOutUrl(`${location.origin}/?deconnecte`));
+  location.assign(signOutUrl(`${location.origin}/bienvenue?deconnecte`));
 }
 
 // Without an account or a tree on this device, Rameau starts by explaining the two ways to use it.
-function showWelcome(notice = '') {
+// waiting: the route it stands in front of, whose address stays, so that signing in leads there.
+let waitingRoute = null;
+function showWelcome(notice = '', waiting = null) {
+  waitingRoute = waiting;
   $('#welcome-notice').textContent = notice;
   $('#welcome-notice').hidden = !notice;
+  renderWelcome();
   $('#welcome').hidden = false;
   document.body.classList.add('welcoming');
-  syncProfile();
+  closeWindows();
+  navigation.sync();
 }
 function hideWelcome() {
+  waitingRoute = null;
   $('#welcome').hidden = true;
   document.body.classList.remove('welcoming');
   syncProfile();
+  navigation.sync();
 }
 $('#welcome-guest').onclick = () => {
+  if (!demoActive) {
+    loadDemo();
+    rememberTree(null);
+  }
   hideWelcome();
-  if (!profileDialog.open) search.focus({ preventScroll: true });
 };
+$('#welcome-continue').onclick = hideWelcome;
+$('#welcome-new').onclick = () => {
+  hideWelcome();
+  openEditor();
+};
+$('#welcome-import').onclick = () => fileInput.click();
+
+/** The ways in depend on the account and on the tree already open behind the page. */
+function renderWelcome() {
+  const own = !demoActive;
+  $('#welcome-continue').hidden = !own;
+  $('#welcome-continue span').textContent = `Reprendre « ${sourceName.replace(/\.ged(?:com)?$/i, '')} »`;
+  $('#welcome-new').hidden = own;
+  $('#welcome-sign-in').hidden = Boolean(account);
+}
 
 function exportTree() {
   download(new Blob([exportGedcom(data)], { type: 'text/plain;charset=utf-8' }), '.ged');
@@ -2398,56 +2468,230 @@ function download(blob, extension, name = sourceName) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-window.addEventListener('popstate', () => {
-  if (savingPerson) return;
-  const route = readPersonRoute();
-  if (editor.open) editor.close();
-  if ($('#media-dialog').open) $('#media-dialog').close();
-  if (dialog.open) dialog.close();
-  if (linkDialog.open) linkDialog.close();
-  if (shareDialog.open) shareDialog.close();
-  mergeDialog.close();
-  actReader.close();
-  tools.close();
-  printing.close();
-  showResults(false);
-  if (route.tree === treeKey || (route.saved && route.saved === activeTree?.id)) {
-    showPersonRoute(route);
-  } else if (route.saved) {
-    openSavedTree(route.saved, route);
-  } else if (route.tree === 'demo') {
-    loadDemo(route);
-    rememberTree(null);
-  } else {
-    writePersonRoute(selected ?? focused ?? null, Boolean(selected));
+// --- Addresses -------------------------------------------------------------------
+
+const currentTree = () => activeTree?.id ?? (demoActive ? exampleTree : draftTree);
+
+function currentView() {
+  if (mode === 'full') return { mode };
+  if (mode === 'ancestors') return { mode, root: rootId, chart: ancestorChart, generations: ancestorGenerations === usualGenerations ? null : ancestorGenerations };
+  if (pathEnds) return { mode: 'path', ends: pathEnds };
+  return { mode: 'branch', root: rootId === homeRoot ? null : rootId };
+}
+
+// Every window and menu: how to tell where it is, to open it from an address (false when it cannot), and to close it.
+const screens = {
+  tools: { element: $('#tools-dialog'), title: item => toolTitles[item.tab], route: () => tools.route(), open: item => tools.show(item), close: () => tools.close() },
+  merge: {
+    element: $('#merge-dialog'), title: () => 'Fusionner deux fiches', route: () => mergeDialog.route(), close: () => mergeDialog.close(),
+    open: ({ people }) => canEdit() && people.every(id => data.people.has(id)) && mergeDialog.open(people),
+  },
+  person: {
+    element: profileDialog, title: item => `${data.people.get(item.id)?.name ?? 'Fiche'}${item.timeline ? ' · Frise' : ''}`,
+    route: () => ({ name: 'person', id: selected, timeline: showTimeline }),
+    open({ id, timeline }) {
+      if (!data.people.has(id)) return false;
+      if (mode === 'branch' && !layout.positions.has(id)) setBranchRoot(id);
+      showTimeline = timeline;
+      openPerson(id, true, mode !== 'branch' || id === rootId);
+    },
+    close() {
+      showTimeline = false;
+      if (selected) openPerson(selected, false, false);
+    },
+  },
+  edit: {
+    element: editor, title: () => editing?.id ? `Modifier ${data.people.get(editing.id)?.name}` : editing?.link ? linkTitle(editing.link) : 'Nouvelle personne',
+    route: () => editing?.id ? { name: 'edit', id: editing.id, section: personEditor.section() }
+      : editing?.link ? { name: 'relative', id: editing.link.anchorId, role: editing.link.role, familyId: editing.link.familyId } : { name: 'new' },
+    open: ({ id, section }) => canEdit() && data.people.has(id) && openEditor(id, null, {}, section),
+    close() {
+      editing = null;
+      editor.close();
+    },
+  },
+  photo: { element: $('#media-dialog'), title: () => 'Photos et documents', route: () => ({ name: 'photo', id: selected, index: media.index() }), open: ({ index }) => media.open(index), close: () => $('#media-dialog').close() },
+  link: {
+    element: linkDialog, title: () => linkTitle(linking), route: () => ({ name: 'link', id: linking.anchorId, role: linking.role, familyId: linking.familyId }),
+    open: ({ id, role, familyId }) => canEdit() && data.people.has(id) && openLinkDialog(id, role, familyId), close: () => linkDialog.close(),
+  },
+  act: { element: $('#act-dialog'), title: () => 'Lire un acte', route: () => ({ name: 'act' }), open: () => actReader.open(), close: () => actReader.close() },
+  print: { element: $('#print-dialog'), title: () => 'Imprimer', route: () => printing.route(), open: item => printing.open(item), close: () => printing.close() },
+  rename: {
+    element: renameDialog, title: () => 'Renommer l’arbre', route: () => ({ name: 'rename', tree: renamed.id && renamed.id !== activeTree?.id ? renamed.id : null }),
+    async open({ tree }) {
+      if (!tree || tree === activeTree?.id) return canRename() && openRename(activeTree?.id ?? '', sourceName);
+      const trees = isCloudId(tree) ? (await listCloudTrees()).owned : await listLocalTrees();
+      const found = trees.find(({ id }) => id === tree);
+      return Boolean(found) && openRename(found.id, found.name);
+    },
+    close: () => renameDialog.close(),
+  },
+  share: { element: shareDialog, title: () => 'Partager', route: () => ({ name: 'share' }), open: () => Boolean(activeTree?.cloud && canEdit()) && void openShares(), close: () => shareDialog.close() },
+  settings: { element: dialog, title: () => 'Réglages', route: () => ({ name: 'settings' }), open: () => openSettings(), close: () => dialog.close() },
+  trees: { element: treeMenu, title: () => 'Mes arbres', route: () => ({ name: 'trees' }), open: () => openTreeMenu(), close: () => closeTreeMenu() },
+  shortcuts: { element: shortcutsDialog, title: () => 'Raccourcis clavier', route: () => ({ name: 'shortcuts' }), open: () => openPlain(shortcutsDialog), close: () => shortcutsDialog.close() },
+  account: { element: accountMenu, title: () => 'Compte', route: () => ({ name: 'account' }), open: () => openAccountMenu(), close: () => closeAccountMenu() },
+};
+// One form serves three screens.
+screens.new = { ...screens.edit, open: () => canEdit() && openEditor() };
+screens.relative = {
+  ...screens.edit,
+  open({ id, role, familyId }) {
+    const link = { anchorId: id, role, familyId };
+    if (!data.people.has(id) || !canAddRelative(id, role) || planLink(data, link).error) return false;
+    openEditor(null, link, relativePrefill(link));
+  },
+};
+const toolTitles = { dates: 'Dates à fêter', kinship: 'Lien de parenté', checks: 'Vérification', lists: 'Listes', stats: 'Statistiques', history: 'Historique' };
+
+// What is open, from bottom to top.
+const opened = [];
+const isOpen = element => element.tagName === 'DIALOG' ? element.open : !element.hidden;
+const watcher = new MutationObserver(changes => {
+  noteOpened(changes);
+  navigation.sync();
+});
+function noteOpened(changes) {
+  for (const { target } of changes) {
+    const screen = Object.values(screens).find(({ element }) => element === target);
+    const at = opened.indexOf(screen);
+    if (isOpen(target) === at >= 0) continue;
+    if (at < 0) opened.push(screen);
+    else opened.splice(at, 1);
   }
+}
+for (const element of new Set(Object.values(screens).map(screen => screen.element))) watcher.observe(element, { attributes: true, attributeFilter: ['open', 'hidden'] });
+const openedWindows = () => {
+  noteOpened(watcher.takeRecords());
+  return opened.map(screen => screen.route());
+};
+
+function currentRoute() {
+  if (waitingRoute) return waitingRoute;
+  const route = { tree: currentTree(), session: treeSession, view: currentView(), focus: focused, windows: openedWindows() };
+  return document.body.classList.contains('welcoming') ? { ...route, windows: [], welcome: true } : route;
+}
+
+/** Closes the windows from the top, down to the first ones when they are kept. */
+function closeWindows(kept = 0) {
+  noteOpened(watcher.takeRecords());
+  for (const screen of opened.slice(kept).reverse()) screen.close();
+  noteOpened(watcher.takeRecords());
+  showResults(false);
+}
+
+function showView(next) {
+  const root = data.people.has(next.root) ? next.root : homeRoot;
+  if (next.mode === 'path') return showPath(...next.ends);
+  if (next.mode === 'full') setMode('full');
+  else if (next.mode === 'ancestors') {
+    if (next.chart) ancestorChart = next.chart;
+    ancestorGenerations = next.generations ?? usualGenerations;
+    setAncestorRoot(root);
+  } else setBranchRoot(root);
+  return !next.root || root === next.root;
+}
+
+const missing = {
+  person: 'Cette personne n’est pas dans l’arbre ouvert.', photo: 'Cette photo n’est plus dans la fiche.',
+  share: 'Seul un arbre enregistré dans ton compte peut être partagé, par son propriétaire.',
+  rename: 'Cet arbre ne peut pas être renommé.', link: 'Ce lien ne peut pas être ajouté ici.', relative: 'Ce lien ne peut pas être ajouté ici.',
+  merge: 'Ces deux fiches ne peuvent pas être fusionnées.', edit: 'Cette fiche ne peut pas être modifiée ici.', new: 'Cet arbre est en lecture seule.',
+};
+
+/** Shows a screen of the open tree. Windows already there stay as they are. */
+async function showScreen({ view: next, windows, focus, unknown }) {
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const person = windows.find(item => item.name === 'person')?.id;
+  next ??= person ? { mode: 'branch', root: person } : currentView();
+  const viewKept = same(next, currentView());
+  const now = openedWindows();
+  let kept = 0;
+  if (viewKept) while (kept < windows.length && same(now[kept], windows[kept])) kept++;
+  closeWindows(kept);
+  let problem = unknown ? 'Cette adresse ne correspond à aucun écran de Rameau.' : '';
+  if (!viewKept && !showView(next)) problem = 'Une personne de cette adresse n’est pas dans l’arbre ouvert.';
+  if (focus && !windows.length && layout.positions.has(focus)) openPerson(focus, false, false);
+  for (const item of windows.slice(kept)) {
+    let shown;
+    try { shown = await screens[item.name].open(item); } catch { shown = false; }
+    if (shown !== false) continue;
+    problem = missing[item.name] ?? 'Cet écran n’est pas disponible.';
+    break;
+  }
+  if (problem) $('#file-status').textContent = problem;
+}
+
+const navigation = createNavigation({
+  current: currentRoute,
+  async show(route) {
+    if (waitingRoute && isCloudId(route.tree) && !account) return false;
+    if (route.welcome) return void showWelcome();
+    if (document.body.classList.contains('welcoming')) hideWelcome();
+    const here = !route.tree || route.session === treeSession || (route.tree !== draftTree && route.tree === currentTree());
+    if (!here) {
+      closeWindows();
+      if (route.tree === exampleTree) {
+        loadDemo();
+        rememberTree(null);
+      } else if (route.tree === draftTree) {
+        $('#file-status').textContent = 'Ce fichier n’avait pas encore été enregistré : importe-le à nouveau.';
+        return true;
+      } else if (!await openSavedTree(route.tree)) return false;
+    }
+    await showScreen(route);
+    return true;
+  },
+  hold() {
+    if (savingPerson || renaming || mergeDialog.busy()) return true;
+    if (editor.open && personEditor.dirty()) personEditor.requestClose();
+    else if (actReader.busy()) actReader.requestClose();
+    else return false;
+    return true;
+  },
+  title(route) {
+    const top = route.windows?.at(-1);
+    if (route.welcome || waitingRoute) return 'Rameau — Arbre généalogique';
+    const screen = top && opened.at(-1);
+    return `${screen ? screen.title(top) : data.people.get(activePersonId())?.name ?? sourceName} · Rameau`;
+  },
 });
 
-const initialRoute = readPersonRoute();
-loadDemo(initialRoute.tree === 'demo' ? initialRoute : null);
-renderAccount();
-let rememberedTree = null;
-try { rememberedTree = localStorage.getItem('rameau-active-tree'); } catch { /* Browser storage is optional. */ }
-const startingTree = initialRoute.saved ?? rememberedTree;
-// Local trees open at once; online ones once the account is known.
-if (startingTree && !isCloudId(startingTree)) openSavedTree(startingTree, initialRoute.saved === startingTree ? initialRoute : null);
-const signedOut = new URLSearchParams(location.search).has('deconnecte');
-if (signedOut) history.replaceState(history.state, '', location.pathname + location.hash);
-const opensLocalTree = Boolean(startingTree && !isCloudId(startingTree));
-const hasLocalTree = opensLocalTree ? Promise.resolve(true) : listLocalTrees().then(trees => trees.length > 0, () => false);
-// Hide the example tree for the instant it takes to know whether to welcome the visitor.
-if (!opensLocalTree) document.body.classList.add('starting');
-Promise.all([currentAccount(), hasLocalTree]).then(([user, local]) => {
+async function start() {
+  const signedOut = new URLSearchParams(location.search).has('deconnecte');
+  const asked = navigation.initial();
+  loadDemo();
+  renderAccount();
+  let remembered = null;
+  try { remembered = localStorage.getItem('rameau-active-tree'); } catch { /* Browser storage is optional. */ }
+  // Without a tree in the address, the last one comes back.
+  const tree = asked.tree ?? remembered;
+  const route = { ...asked, tree: tree ?? exampleTree };
+  const undecided = asked.home || asked.welcome || isCloudId(tree);
+  // Hide the example tree for the instant it takes to know whether to welcome the visitor.
+  if (undecided && (!tree || isCloudId(tree))) document.body.classList.add('starting');
+  // What is on this device opens at once; the rest once the account is known.
+  const local = !isCloudId(tree) && (tree || !undecided);
+  if (local) await (asked.welcome ? tree && openSavedTree(tree) : navigation.start(route));
+  const [user, hasLocalTree] = await Promise.all([currentAccount(), listLocalTrees().then(trees => trees.length > 0, () => false)]);
   account = user;
   renderAccount();
-  if (startingTree && isCloudId(startingTree) && activeTree?.id !== startingTree && demoActive && account) {
-    openSavedTree(startingTree, initialRoute.saved === startingTree ? initialRoute : null);
+  if (local && !asked.welcome) {
+    // Reading an act depends on the account.
+    if ($('#act-dialog').open && !actReader.busy()) actReader.open();
+  } else if (isCloudId(tree) && !account && !asked.welcome && !signedOut) {
+    showWelcome('Cet arbre est enregistré en ligne : connecte-toi pour l’ouvrir.', route);
+    await navigation.start(route);
+  } else {
+    if (isCloudId(tree) && account && asked.welcome) await openSavedTree(tree);
+    const welcome = asked.welcome || signedOut && !account || !tree && !account && !hasLocalTree;
+    await navigation.start(welcome ? { ...route, welcome: true } : route);
+    if (signedOut && !account) showWelcome('Tu es déconnecté. Tes arbres en ligne t’attendent : reconnecte-toi quand tu veux.');
   }
-  if (!account && (signedOut || !local)) {
-    showWelcome(signedOut ? 'Tu es déconnecté. Tes arbres en ligne t’attendent : reconnecte-toi quand tu veux.'
-      : startingTree && isCloudId(startingTree) ? 'Cet arbre est enregistré en ligne : connecte-toi pour l’ouvrir.' : '');
-  }
-}).finally(() => document.body.classList.remove('starting'));
+}
+start().finally(() => document.body.classList.remove('starting'));
+
 let viewportWidth = viewport.clientWidth;
 let viewportHeight = viewport.clientHeight;
 new ResizeObserver(() => {
@@ -2468,13 +2712,21 @@ document.addEventListener('click', event => {
   if (link) link.href = signInUrl();
 });
 
+// The links between screens open them without loading the page again.
+document.addEventListener('click', event => {
+  const link = event.target.closest('a[href="/bienvenue"], a[href^="/arbre/"]');
+  if (!link || event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  navigation.go(link.getAttribute('href'));
+});
+
 // Back online: replace the offline copy by the current tree.
 window.addEventListener('online', async () => {
   const user = await currentAccount();
   if (user?.offline) return;
   account = user;
   renderAccount();
-  if (activeTree?.offline && user) openSavedTree(activeTree.id, { ...readPersonRoute(), saved: activeTree.id });
+  if (activeTree?.offline && user) reopenTree();
 });
 
 startServiceWorker();

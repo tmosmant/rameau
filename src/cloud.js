@@ -96,7 +96,7 @@ export async function currentAccount() {
 const keepCopy = (tree, gedcom) => writeTreeCopy(tree, gedcom).catch(() => {});
 
 // Cloudflare Access shows its own sign-in page (code sent by email), then comes back here.
-export function signInUrl(back = location.pathname + location.hash) {
+export function signInUrl(back = location.pathname + location.search + location.hash) {
   return `/api/auth/login?retour=${encodeURIComponent(back)}`;
 }
 

@@ -286,7 +286,8 @@ export function layoutTree({ people }, cardHeight) {
 
 export const cardDetailZoom = 0.22;
 
-export function paintTree(canvas, layout, view, activeFamilyIds, cardHeight) {
+/** colors: { descent, union, 'far-card' }, those of the screen; the layout carries the ones of paper. */
+export function paintTree(canvas, layout, view, activeFamilyIds, cardHeight, colors) {
   const ctx = canvas.getContext('2d');
   const ratio = window.devicePixelRatio || 1;
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
@@ -321,8 +322,10 @@ export function paintTree(canvas, layout, view, activeFamilyIds, cardHeight) {
     ctx.stroke();
   };
   const weight = familyId => activeFamilyIds.has(familyId) ? 2.8 : 1.5;
-  const colorFor = ({ color, familyId }) => activeFamilyIds.size && !activeFamilyIds.has(familyId)
-    ? color + '64' : color;
+  const colorFor = ({ color: paper, familyId }) => {
+    const color = paper === unionColor ? colors.union : colors.descent;
+    return activeFamilyIds.size && !activeFamilyIds.has(familyId) ? color + '64' : color;
+  };
   const vertical = segments.filter(segment => segment.a.y !== segment.b.y);
   const horizontal = segments.filter(segment => segment.a.y === segment.b.y && segment.a.x !== segment.b.x);
   for (const segment of vertical) stroke(segment.a, segment.b, colorFor(segment), weight(segment.familyId));
@@ -340,7 +343,7 @@ export function paintTree(canvas, layout, view, activeFamilyIds, cardHeight) {
     stroke(b, { x: b.x, y: b.y - delta }, color, weight(familyId));
   }
   if (view.zoom < cardDetailZoom) {
-    ctx.fillStyle = '#d1dccf';
+    ctx.fillStyle = colors['far-card'];
     for (const { x, y } of layout.positions.values()) {
       if (x + cardWidth >= left && x <= right && y + cardHeight >= top && y <= bottom) {
         ctx.fillRect(x, y, cardWidth, cardHeight);

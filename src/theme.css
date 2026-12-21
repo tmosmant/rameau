@@ -1,0 +1,43 @@
+/* Fonts are part of the site: the same letters on every device, offline too. */
+@font-face { font-family: "DM Sans"; font-weight: 100 1000; font-display: swap; src: url("@fontsource-variable/dm-sans/files/dm-sans-latin-ext-wght-normal.woff2") format("woff2"); unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02CC, U+1E00-1E9F, U+1EF2-1EFF; }
+@font-face { font-family: "DM Sans"; font-weight: 100 1000; font-display: swap; src: url("@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
+@font-face { font-family: "Fraunces"; font-weight: 100 900; font-display: swap; src: url("@fontsource-variable/fraunces/files/fraunces-latin-ext-wght-normal.woff2") format("woff2"); unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02CC, U+1E00-1E9F, U+1EF2-1EFF; }
+@font-face { font-family: "Fraunces"; font-weight: 100 900; font-display: swap; src: url("@fontsource-variable/fraunces/files/fraunces-latin-wght-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
+
+/*
+  Every colour of the screens. Style rules only use these names, so that light and dark stay in step.
+  The preview of a printed page keeps the light ones, like paper.
+*/
+:root, .preview-paper {
+  color-scheme: light;
+  --page: #f8f7f2; --surface: #fdfcf8; --card: #fffefb; --field: #fff; --raised: #fff; --sunken: #f5f4ee; --track: #ecebe3; --mat: #e4e4db;
+  --hover: #edf1ea; --tint: #e5ede1; --tint-strong: #d0ddcb;
+  --line: #e8e8df; --edge: #dfe0d6; --field-edge: #d3d7cb; --dash: #bccab9; --focus: #55805f; --ring: #55805f38; --dots: #d8dacf;
+  --ink: #27342b; --title: #233e2e; --soft: #4d594f; --muted: #636a60; --faint: #969c92; --link: #2f523e; --leaf: #62876b;
+  --green: #2f523e; --green-hover: #3b654c; --on-green: #fff; --bar: #6d9478;
+  --danger: #93402a; --danger-bg: #f8e8e1; --danger-edge: #e9c6b9; --danger-solid: #9a3b24;
+  --warn: #6f5016; --warn-bg: #faf1da; --amber: #d29a35; --badge: #b95c35;
+  --rose: #f4e7e1; --rose-ink: #85544a; --sand: #efece1; --sand-ink: #665a45;
+  --descent: #658b75; --union: #ac8a5d; --far-card: #d1dccf; --strip: #cfdacb; --fact-bar: #c8a96c; --union-bar: #c98f8f;
+  --shadow-s: 0 1px 3px #2631281a; --shadow-m: 0 12px 32px #2631281f, 0 2px 6px #2631280d; --shadow-l: 0 18px 70px #26312838; --veil: #27382f55;
+}
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #121713; --surface: #181e1a; --card: #1e2621; --field: #151b17; --raised: #34423a; --sunken: #141a16; --track: #101512; --mat: #0e120f;
+    --hover: #26302a; --tint: #263a2d; --tint-strong: #365440;
+    --line: #29322c; --edge: #323d36; --field-edge: #3c4940; --dash: #4a5b50; --focus: #7fae8b; --ring: #7fae8b45; --dots: #29332c;
+    --ink: #e4eae2; --title: #eef3ea; --soft: #bfcabf; --muted: #9da99e; --faint: #738078; --link: #a5d0b0; --leaf: #82ad8d;
+    --green: #3b7050; --green-hover: #478460; --on-green: #fff; --bar: #6b9f7b;
+    --danger: #f2a48f; --danger-bg: #3a251f; --danger-edge: #5d372d; --danger-solid: #b04e35;
+    --warn: #e8c883; --warn-bg: #352c1a; --amber: #d29a35; --badge: #c0673f;
+    --rose: #3f2c28; --rose-ink: #ecbcae; --sand: #343127; --sand-ink: #d6cab0;
+    --descent: #7ba88b; --union: #c39f6e; --far-card: #3a4a3f; --strip: #3a473e; --fact-bar: #b3935a; --union-bar: #b67b7b;
+    --shadow-s: 0 1px 3px #0006; --shadow-m: 0 12px 32px #0008, 0 2px 6px #0004; --shadow-l: 0 18px 70px #000a; --veil: #070a08a6;
+  }
+  /* The drawings of ancestors carry the colours of paper, and take these on a dark screen. */
+  .chart {
+    --chart-ink: #e8eee6; --chart-quiet: #b3beb3; --chart-parents: #28312b; --chart-parents-line: #67776b; --chart-gap: #121713;
+    --chart-0: #26382b; --chart-1: #22343c; --chart-2: #3b321f; --chart-3: #3d2a25; --chart-empty: #171d19; --chart-empty-line: #29322c;
+  }
+}

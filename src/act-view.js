@@ -372,5 +372,5 @@ export function createActReader(dialog, input, host) {
     close();
   });
 
-  return { open, close: () => { if (dialog.open) close(true); }, busy: () => Boolean(state?.act || state?.saving || running) };
+  return { open, close: () => { if (dialog.open) close(true); }, requestClose: () => close(), busy: () => Boolean(state?.act || state?.saving || running) };
 }

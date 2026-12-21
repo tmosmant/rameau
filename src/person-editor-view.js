@@ -10,7 +10,7 @@ const suggestPools = { date: 'date', place: 'place', person: 'person' };
  * The person editor: identity, life events, facts, unions, notes and every other
  * field of the record, grouped in sections. Saving is delegated to onSave(form, initial).
  */
-export function createPersonEditor(dialog, { icon, html, onSave, onClose }) {
+export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSection = () => {} }) {
   const $ = selector => dialog.querySelector(selector);
   const body = $('.editor-body');
   const tabs = $('.editor-tabs');
@@ -255,6 +255,8 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose }) {
   }
 
   function setConfirm(open) {
+    // Leaving a field counts as typing in it, which would take the question back at once.
+    if (open && body.contains(document.activeElement)) document.activeElement.blur();
     state.confirming = open;
     $('.editor-confirm').hidden = !open;
     $('.editor-buttons').hidden = open;
@@ -356,6 +358,8 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose }) {
     }
     const { dataset } = button;
     if (dataset.tab) {
+      state.section = dataset.tab;
+      onSection();
       body.querySelector(`#editor-${dataset.tab}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
       return;
     }
@@ -436,12 +440,12 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose }) {
     event.preventDefault();
     if (!dialog.querySelector('#editor-suggestions:not([hidden])')) requestClose();
   });
-  dialog.addEventListener('close', () => { state = null; });
+  dialog.addEventListener('close', () => { if (!dialog.open) state = null; });
 
   return {
     show({ project, id = null, prefill = {}, eyebrow = '', context = '', section = '', existing = false }) {
       const { form, initial } = readPersonForm(project, id, prefill);
-      state = { form, initial, snapshot: JSON.stringify(form), picker: null, armed: null, opened: new Set(), busy: false, confirming: false };
+      state = { form, initial, snapshot: JSON.stringify(form), picker: null, armed: null, opened: new Set(), busy: false, confirming: false, section };
       $('#editor-eyebrow').textContent = eyebrow;
       $('#editor-eyebrow').hidden = !eyebrow;
       $('#editor-mode').hidden = !existing;
@@ -459,5 +463,9 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose }) {
         target.querySelector('input, textarea, .add-button')?.focus({ preventScroll: true });
       } else body.querySelector('[data-name="given"]').focus();
     },
+    /** The section asked for, by the way in or by its tab. */
+    section: () => state?.section ?? '',
+    dirty: () => Boolean(state && dirty()),
+    requestClose,
   };
 }
