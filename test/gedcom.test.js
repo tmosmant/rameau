@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formatGedcomDate, gedcomFieldLabel } from '../src/gedcom.js';
+import { associationRole, formatGedcomDate, formatPlace, gedcomFieldLabel, nameKey, parseGedcom } from '../src/gedcom.js';
 
 test('GEDCOM date keywords are localized without changing literal phrases', () => {
   assert.equal(formatGedcomDate('BET 2 JAN 1872 AND 3 FEB 1873'), 'entre 2 janvier 1872 et 3 février 1873');
@@ -9,7 +9,37 @@ test('GEDCOM date keywords are localized without changing literal phrases', () =
 
 test('common ceremony fields are translated and ambiguous extensions are preserved', () => {
   assert.equal(gedcomFieldLabel({ tag: 'BAPM', value: '' }), 'Baptême');
-  assert.equal(gedcomFieldLabel({ tag: '_WT1', value: '@639@' }), 'Témoin de mariage');
+  assert.equal(gedcomFieldLabel({ tag: '_WT1', value: '@639@' }), 'Témoin');
   assert.equal(gedcomFieldLabel({ tag: '_HOR', value: '08:15' }), 'Heure');
   assert.equal(gedcomFieldLabel({ tag: '_HOR', value: 'Autre valeur' }), 'Champ GEDCOM (_HOR)');
+});
+
+test('godparents, birth measures and death circumstances get readable labels', () => {
+  assert.equal(gedcomFieldLabel({ tag: '_GDD', value: 'Pierre Bernard' }), 'Parrain');
+  assert.equal(gedcomFieldLabel({ tag: '_GMM', value: 'Marie Bernard' }), 'Marraine');
+  assert.equal(gedcomFieldLabel({ tag: '_WGT', value: '3 kg 900' }), 'Poids');
+  assert.equal(gedcomFieldLabel({ tag: '_SIZ', value: '49cm' }), 'Taille');
+  assert.equal(gedcomFieldLabel({ tag: '_SIZ', value: 'Grand' }), 'Champ GEDCOM (_SIZ)');
+  assert.equal(gedcomFieldLabel({ tag: 'AGNC', value: 'Accident' }, 'DEAT'), 'Circonstances');
+  assert.equal(gedcomFieldLabel({ tag: 'MARC', value: '' }), 'Contrat de mariage');
+  assert.equal(associationRole('godfather'), 'Parrain');
+  assert.equal(associationRole('Témoin'), 'Témoin');
+});
+
+test('dates drop the leading zero of the day', () => {
+  assert.equal(formatGedcomDate('09 AUG 1958'), '9 août 1958');
+  assert.equal(formatGedcomDate('ABT 1905'), 'vers 1905');
+});
+
+test('places read town first when the header lists jurisdictions from largest to smallest', () => {
+  const project = parseGedcom([
+    '0 HEAD', '1 SOUR CENT FAMILLES', '1 PLAC', '2 FORM Country, Town',
+    '0 @1@ INDI', '1 NAME Jean_Pierre/Favre/', '2 SURN Favre', '1 BIRT', '2 PLAC Savoie,Bozel', '0 TRLR',
+  ].join('\n'));
+  const person = project.people.get('@1@');
+  assert.equal(person.name, 'Jean Pierre Favre');
+  assert.equal(person.place, 'Bozel, Savoie');
+  assert.equal(project.peopleByName.get(nameKey('Jean-Pierre Favre')), person);
+  assert.equal(formatPlace(',Vincennes (94)', true), 'Vincennes (94)');
+  assert.equal(formatPlace('Thonon 74,', false), 'Thonon 74');
 });
