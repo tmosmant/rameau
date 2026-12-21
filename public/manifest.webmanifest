@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "Rameau — Arbre généalogique",
+  "short_name": "Rameau",
+  "description": "Explore, complète et partage ta généalogie.",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8f7f2",
+  "theme_color": "#f8f7f2",
+  "icons": [
+    { "src": "/icons/rameau-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/rameau-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/rameau-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

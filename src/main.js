@@ -10,14 +10,19 @@ import { eventChildren, eventLabel, familyEventLabel, hasContent, visibleEvents 
 import { profileSections } from './profile-sections.js';
 import { familyOverview, linkPeople, planLink, unlinkPerson } from './kinship.js';
 import { deleteLocalTree, listLocalTrees, loadLocalTree, renameLocalTree, saveLocalTree } from './local-trees.js';
-import { ConflictError, addCloudRelative, createCloudTree, currentAccount, deleteCloudTree, grantPerson, isCloudId, listCloudTrees, listShares, loadCloudTree, renameCloudTree, revokePerson, saveCloudTree, shareTree, signInUrl, signOutUrl, unshareTree } from './cloud.js';
+import { ConflictError, addCloudRelative, createCloudTree, currentAccount, deleteCloudTree, downloadFile, forgetAccount, grantPerson, isCloudId, listCloudTrees, listShares, loadCloudTree, removeFile, renameCloudTree, revokePerson, saveCloudTree, shareTree, signInUrl, signOutUrl, unshareTree, uploadFile } from './cloud.js';
+import { adoptFiles, fileExtension, maxFileBytes, mediaFolder, mediaItems, mediaTypes, storedNames } from './media.js';
+import { deleteFile, forgetTree, readFile, writeFile } from './media-store.js';
+import { createMedia } from './media-view.js';
+import { appInstalled, installHint, onInstallChange, promptInstall, startServiceWorker } from './install.js';
+import { isZip, readZip, writeZip } from './zip.js';
 import { createTools } from './tools-view.js';
 import { timelineMarkup } from './timeline-view.js';
 import { bindTouchNavigation } from './touch-navigation.js';
 import { matchRanges, searchPeople, searchTerms } from './person-search.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
-const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,circle-alert,circle-check,triangle-alert}.svg', { eager: true, query: '?raw', import: 'default' });
+const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,monitor-down,circle-alert,circle-check,triangle-alert}.svg', { eager: true, query: '?raw', import: 'default' });
 const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '';
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -53,7 +58,8 @@ document.querySelector('#app').innerHTML = `
     </div>
     <div class="search-wrap"><label class="search">${icon('search')}<input id="search" type="search" aria-label="Rechercher par nom ou prénom" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="results" placeholder="Rechercher un nom, un prénom…" autocomplete="off"><kbd>/</kbd></label><div id="results" hidden></div></div>
     <nav class="topbar-actions" aria-label="Partage, réglages et compte">
-      <input id="file" type="file" accept=".ged,.gedcom,text/plain" hidden>
+      <input id="file" type="file" accept=".ged,.gedcom,.zip,.gdz,text/plain,application/zip" hidden>
+      <input id="media-file" type="file" accept="image/*,application/pdf" multiple hidden>
       <button id="share" class="secondary" type="button" hidden aria-label="Partager l’arbre">${icon('share-2')} <span>Partager</span></button>
       <button class="settings secondary" id="settings" aria-label="Réglages" title="Réglages">${icon('settings-2')}</button>
       <a id="sign-in" class="secondary" href="/api/auth/login" aria-label="Se connecter">${icon('log-in')} <span>Se connecter</span></a>
@@ -155,6 +161,7 @@ document.querySelector('#app').innerHTML = `
     </form>
     <ul id="editor-suggestions" role="listbox" aria-label="Suggestions de l’arbre" hidden></ul>
   </dialog>
+  <dialog id="media-dialog" aria-label="Photo ou document"></dialog>
   <dialog id="link-dialog" aria-labelledby="link-title">
     <div class="dialog-header"><h2 id="link-title"></h2><button id="close-link" class="icon-button" type="button" aria-label="Fermer">${icon('x')}</button></div>
     <p id="link-context"></p>
@@ -288,6 +295,11 @@ document.querySelector('#app').innerHTML = `
     <h3>Fiches repliées</h3>
     <p>Choisissez les informations à afficher sous le nom de chaque personne.</p>
     <div id="choices"></div>
+    <div id="install-app" hidden>
+      <h3>Application</h3>
+      <p id="install-text"></p>
+      <button id="install" type="button" class="secondary">${icon('monitor-down')} Installer Rameau</button>
+    </div>
     <p id="settings-status" role="status"></p>
     <form method="dialog" class="dialog-footer">
       <button id="reset-settings" type="button" class="secondary">Réinitialiser mes réglages</button>
@@ -321,13 +333,15 @@ let account = null;
 
 // A shared tree is read-only, except for the profiles its owner opened to this account:
 // on those, parents and children can be added.
-const canEdit = () => !activeTree?.cloud || activeTree.role === 'owner';
+// Offline, online trees are read from the copy kept on this device.
+const canEdit = () => !activeTree?.cloud || (activeTree.role === 'owner' && !activeTree.offline);
 const grantedRoles = new Set(['parent', 'child']);
-const canAddRelative = (id, role) => canEdit() || (grantedRoles.has(role) && Boolean(activeTree?.nodes?.includes(id)));
+const canAddRelative = (id, role) => canEdit() || (grantedRoles.has(role) && !activeTree.offline && Boolean(activeTree?.nodes?.includes(id)));
 
 function treeStatus() {
   if (!activeTree) return demoActive ? 'Exemple' : 'Pas encore enregistré';
   if (!activeTree.cloud) return 'Enregistré sur cet appareil';
+  if (activeTree.offline) return 'Copie hors ligne · lecture seule';
   if (activeTree.role === 'owner') return 'Enregistré dans ton compte';
   const access = activeTree.nodes.length ? `tu peux compléter ${plural(activeTree.nodes.length, 'fiche')}` : 'lecture seule';
   return `Partagé par ${activeTree.owner} · ${access}`;
@@ -337,7 +351,7 @@ function renderPermissions() {
   $('#tree-status').textContent = $('#tree-status').title = treeStatus();
   $('#profile-edit').hidden = !canEdit();
   $('#new-person').hidden = !canEdit();
-  $('#share').hidden = !(activeTree?.cloud && activeTree.role === 'owner');
+  $('#share').hidden = !(activeTree?.cloud && canEdit());
 }
 
 let data, layout, cardHeight, selected, focused, searchMatches, activeResult = -1;
@@ -404,6 +418,7 @@ function setData(next, filename, isDemo, tree = null, route = null) {
   demoActive = isDemo;
   renderPermissions();
   tools.close();
+  media.reset();
   renderToolsBadge();
   selected = focused = null;
   search.value = '';
@@ -566,6 +581,9 @@ function profile(person, sections) {
   }
 
   const events = visibleEvents(sections.events);
+  // Files of the gallery are not repeated among the sources, unless they carry other details such as notes.
+  const inGallery = new Set(mediaItems(data, person).filter(item => item.complete).map(item => item.link));
+  const sources = sections.sources.filter(node => !inGallery.has(node));
   // A link to a family that is missing from the file still says something about the person.
   const brokenLinks = person.node.children.filter(node => {
     if (!familyReferences.has(node.tag) || !hasContent(node)) return false;
@@ -624,9 +642,10 @@ function profile(person, sections) {
   return `<div class="profile-column">
       ${events.length ? section('Événements', 'calendar', list(events, node => lifeEvent(node)), 'life')
         : section('Événements', 'calendar', '<p class="profile-empty">Aucune date connue pour l’instant.</p>', 'life', 'Ajouter')}
+      ${media.markup()}
       ${sections.facts.length ? section('Profession et parcours', 'briefcase', list(sections.facts, fact), 'facts') : ''}
       ${sections.notes.length ? section('Notes', 'sticky-note', `<dl class="profile-notes">${details(sections.notes)}</dl>`, 'notes') : ''}
-      ${sections.sources.length ? section('Sources et documents', 'file-text', `<dl>${details(sections.sources)}</dl>`, 'extras') : ''}
+      ${sources.length ? section('Sources et documents', 'file-text', `<dl>${details(sources)}</dl>`, 'extras') : ''}
       ${other.length ? section('Autres informations', 'database', `<dl>${details(other)}</dl>`, 'extras') : ''}
       ${sections.technical.length ? `<details class="profile-technical"><summary>Données techniques du fichier (${sections.technical.length})</summary><dl>${details(sections.technical)}</dl></details>` : ''}
     </div>
@@ -668,6 +687,7 @@ function syncProfile() {
   profileBody.innerHTML = showTimeline
     ? timelineMarkup(data, person, { icon, html, relatives: timelineRelatives, canEdit: canEdit() })
     : profile(person, sections);
+  media.hydrate(profileBody, $('#profile-avatar'));
   if (!profileDialog.open) profileDialog.showModal();
   profileBody.scrollTop = scroll;
   if (!editor.open) profileBody.focus({ preventScroll: true });
@@ -984,6 +1004,9 @@ profileDialog.addEventListener('click', event => {
     moment.scrollIntoView({ block: 'center', behavior: 'smooth' });
     return;
   }
+  if (event.target.closest('[data-media-add]')) return media.choose();
+  const thumb = event.target.closest('[data-media]');
+  if (thumb) return media.open(Number(thumb.dataset.media));
   const jump = event.target.closest('[data-jump]');
   if (jump) findPerson(jump.dataset.jump);
 });
@@ -1118,18 +1141,23 @@ fileInput.addEventListener('change', async () => {
   const current = ++importVersion;
   $('#file-status').textContent = 'Lecture du fichier…';
   try {
-    const project = await readGedcom(file);
+    const { project, files } = await readImport(file);
     if (current !== importVersion) return;
-    setData(project, file.name, false);
+    const name = file.name.replace(/\.(?:zip|gdz)$/i, '');
+    setData(project, name, false);
     rememberTree(null);
     $('#file-status').textContent = '';
-    if (account) {
-      $('#file-status').textContent = 'Enregistrement dans ton compte…';
+    // Photos have to be kept somewhere at once; a GED alone is only stored on this device once modified.
+    if (account || files.size) {
+      $('#file-status').textContent = account ? 'Enregistrement dans ton compte…' : 'Enregistrement sur cet appareil…';
       storingImport = true;
       try {
-        await storeProject(project, file.name);
+        await storeProject(project, name);
         writePersonRoute(null, false);
-        if (current === importVersion) $('#file-status').textContent = '';
+        const missed = canStoreFiles() ? await putFiles(activeTree.id, files) : files.size;
+        media.reset();
+        syncProfile();
+        if (current === importVersion) $('#file-status').textContent = missed ? `${plural(missed, 'photo ou document n’a', 'photos ou documents n’ont')} pas pu être enregistré${missed > 1 ? 's' : ''}.` : '';
       } catch (error) {
         if (current === importVersion) $('#file-status').textContent = `${error.message || 'Enregistrement impossible.'} L’arbre reste ouvert : il sera enregistré à la première modification.`;
       } finally {
@@ -1140,6 +1168,28 @@ fileInput.addEventListener('change', async () => {
     if (current === importVersion) $('#file-status').textContent = error.message || 'Impossible de lire ce fichier.';
   }
 });
+
+/** Reads a GEDCOM, alone or in an archive with its photos (GEDZIP). */
+async function readImport(file) {
+  const files = new Map();
+  if (!isZip(new Uint8Array(await file.slice(0, 4).arrayBuffer()))) return { project: await readGedcom(file), files };
+  const entries = readZip(new Uint8Array(await file.arrayBuffer()));
+  const gedcom = entries.find(entry => /\.ged(?:com)?$/i.test(entry.path));
+  if (!gedcom) throw new Error('Cette archive ne contient pas de fichier GEDCOM (.ged).');
+  const project = await readGedcom(new Blob([await gedcom.read()]));
+  const supplied = new Map();
+  for (const entry of entries) {
+    if (entry === gedcom || entry.size > maxFileBytes) continue;
+    const bytes = await entry.read();
+    const extension = fileExtension(bytes);
+    if (extension) supplied.set(entry.path, { extension, bytes });
+  }
+  for (const [path, name] of adoptFiles(project, supplied)) {
+    const { bytes, extension } = supplied.get(path);
+    files.set(name, new Blob([bytes], { type: mediaTypes[extension] }));
+  }
+  return { project, files };
+}
 function loadDemo(route = null) {
   importVersion++;
   $('#file-status').textContent = '';
@@ -1152,6 +1202,7 @@ function renderSettings() {
 $('#settings').onclick = () => {
   $('#settings-status').textContent = '';
   renderSettings();
+  renderInstall();
   dialog.showModal();
 };
 $('#choices').addEventListener('change', () => {
@@ -1171,6 +1222,15 @@ $('#reset-settings').addEventListener('click', () => {
   draw();
   $('#settings-status').textContent = 'Réglages réinitialisés.';
 });
+function renderInstall() {
+  const { text, button } = installHint();
+  $('#install-app').hidden = appInstalled();
+  $('#install-text').textContent = text;
+  $('#install').hidden = !button;
+}
+onInstallChange(renderInstall);
+$('#install').onclick = promptInstall;
+
 function rememberTree(id) {
   try {
     if (id) localStorage.setItem('rameau-active-tree', id);
@@ -1191,6 +1251,7 @@ async function openTreeMenu() {
   let trees = [];
   let cloud = { owned: [], shared: [] };
   let cloudError = '';
+  const hasFiles = storedNames(data).size > 0;
   await Promise.all([
     listLocalTrees().then(list => { trees = list; }, () => { /* The example and import stay available. */ }),
     account && listCloudTrees().then(list => { cloud = list; }, error => { cloudError = error.message; }),
@@ -1218,16 +1279,16 @@ async function openTreeMenu() {
       detail: `${plural(data.people.size, 'personne')} · pas encore enregistré, il le sera à la première modification` }));
   }
   const accountSection = account ? `
-    <p class="menu-label">Mes arbres en ligne</p>
+    <p class="menu-label">Mes arbres en ligne${cloud.offline ? ' · copies hors ligne' : ''}</p>
     ${cloudError ? `<p class="menu-empty">${html(cloudError)}</p>` : cloudRows.join('') || '<p class="menu-empty">Aucun pour l’instant. Un arbre importé ou créé est enregistré dans ton compte.</p>'}
     ${sharedRows.length ? `<p class="menu-label">Partagés avec moi</p>${sharedRows.join('')}` : ''}
-    ${activeTree && !activeTree.cloud ? `<button type="button" role="menuitem" data-upload><span class="menu-check">${icon('cloud')}</span>
+    ${activeTree && !activeTree.cloud && !account.offline ? `<button type="button" role="menuitem" data-upload><span class="menu-check">${icon('cloud')}</span>
       <span class="menu-text"><strong>Copier « ${html(activeTree.name)} » dans mon compte</strong><small>Pour le retrouver sur tous tes appareils et le partager.</small></span></button>` : ''}
     <hr>` : `
     <a role="menuitem" class="menu-link" href="/api/auth/login"><span class="menu-check">${icon('log-in')}</span>
       <span class="menu-text"><strong>Se connecter</strong><small>Pour enregistrer tes arbres en ligne et les partager.</small></span></a>
     <hr>`;
-  const ownsActive = activeTree && (!activeTree.cloud || activeTree.role === 'owner');
+  const ownsActive = activeTree && canEdit();
   const where = activeTree?.cloud ? 'de ton compte' : 'de cet appareil';
   treeMenu.innerHTML = `${accountSection}
     ${rows.length || !account ? `<p class="menu-label">Arbres sur cet appareil</p>
@@ -1235,8 +1296,9 @@ async function openTreeMenu() {
     <hr>` : ''}
     ${item({ attrs: 'data-demo', checked: demoActive, title: 'Arbre d’exemple', detail: 'Famille Moreau', symbol: icon('sprout') })}
     ${canRename() ? `<button type="button" role="menuitem" data-rename><span class="menu-check">${icon('pencil')}</span><span class="menu-text"><strong>Renommer « ${html(sourceName)} »…</strong></span></button>` : ''}
-    <button type="button" role="menuitem" data-import><span class="menu-check">${icon('upload')}</span><span class="menu-text"><strong>Importer un fichier GEDCOM…</strong></span></button>
-    <button type="button" role="menuitem" data-export><span class="menu-check">${icon('download')}</span><span class="menu-text"><strong>Exporter cet arbre en GEDCOM</strong></span></button>
+    <button type="button" role="menuitem" data-import><span class="menu-check">${icon('upload')}</span><span class="menu-text"><strong>Importer un fichier GEDCOM…</strong><small>Fichier .ged, ou .zip avec les photos.</small></span></button>
+    <button type="button" role="menuitem" data-export><span class="menu-check">${icon('download')}</span><span class="menu-text"><strong>Exporter cet arbre en GEDCOM</strong>${hasFiles ? '<small>Sans les photos et documents.</small>' : ''}</span></button>
+    ${hasFiles ? `<button type="button" role="menuitem" data-export-files><span class="menu-check">${icon('file-archive')}</span><span class="menu-text"><strong>Exporter avec les photos (.zip)</strong><small>Une sauvegarde complète, que Rameau sait réimporter.</small></span></button>` : ''}
     ${ownsActive ? `<hr><button type="button" role="menuitem" class="menu-danger" data-forget>
       <span class="menu-check">${icon('trash-2')}</span>
       <span class="menu-text"><strong>Supprimer « ${html(activeTree.name)} » ${where}</strong><small>${activeTree.cloud ? 'Les personnes avec qui tu le partages n’y auront plus accès. ' : ''}Exporte d’abord le GED si tu veux en garder une copie.</small></span>
@@ -1273,6 +1335,7 @@ treeMenu.addEventListener('click', event => {
   if (choice.hasAttribute('data-rename')) openRename();
   if (choice.hasAttribute('data-import')) fileInput.click();
   if (choice.hasAttribute('data-export')) exportTree();
+  if (choice.hasAttribute('data-export-files')) exportWithFiles();
   if (choice.hasAttribute('data-upload')) uploadActiveTree();
 });
 treeMenu.addEventListener('keydown', event => {
@@ -1358,7 +1421,10 @@ async function forgetActiveTree() {
   closeTreeMenu(true);
   try {
     if (tree.cloud) await deleteCloudTree(tree.id);
-    else await deleteLocalTree(tree.id);
+    else {
+      await deleteLocalTree(tree.id);
+      await forgetTree(tree.id).catch(() => {});
+    }
   } catch (error) {
     $('#file-status').textContent = error.message || 'Impossible de supprimer cet arbre.';
     return;
@@ -1510,6 +1576,86 @@ async function storeProject(project, name) {
   renderToolsBadge();
 }
 
+// --- Photos and documents ------------------------------------------------------
+
+// A new tree goes to the account when there is one, so its files must be accepted there.
+const canStoreFiles = () => activeTree ? !activeTree.cloud || Boolean(account?.files) : !account || Boolean(account.files);
+
+/** Reads a file of the open tree. Files of online trees are kept on the device once seen, for offline use. */
+async function loadFile(name) {
+  const { id, cloud } = activeTree;
+  const kept = await readFile(id, name).catch(() => null);
+  if (kept) return kept;
+  if (!cloud) throw new Error('Ce fichier n’est pas sur cet appareil.');
+  const blob = await downloadFile(id, name);
+  writeFile(id, name, blob).catch(() => {});
+  return blob;
+}
+
+async function putFile(id, name, blob) {
+  if (!isCloudId(id)) return writeFile(id, name, blob);
+  await uploadFile(id, name, blob);
+  await writeFile(id, name, blob).catch(() => {});
+}
+
+async function dropFile(id, name) {
+  if (isCloudId(id)) await removeFile(id, name);
+  await deleteFile(id, name);
+}
+
+/** Keeps files given as Map name → Blob, and returns how many could not be. */
+async function putFiles(id, files) {
+  let missed = 0;
+  for (const [name, blob] of files) {
+    try { await putFile(id, name, blob); } catch { missed++; }
+  }
+  return missed;
+}
+
+async function saveMedia({ files, change }) {
+  if (savingPerson) throw new Error('Un enregistrement est déjà en cours.');
+  if (!canEdit()) throw new Error('Cet arbre est en lecture seule.');
+  savingPerson = true;
+  const added = [];
+  let id = activeTree?.id;
+  try {
+    // Files need a tree to belong to: an example or a file just opened gets its place first.
+    if (!activeTree) {
+      await storeProject(data, sourceName);
+      id = activeTree.id;
+    }
+    for (const { name, blob } of files) {
+      await putFile(id, name, blob);
+      added.push(name);
+    }
+    const { project, orphans } = change(data);
+    await storeProject(project, sourceName);
+    // The tree no longer mentions them: failing to erase them only leaves unused files behind.
+    for (const name of orphans) dropFile(id, name).catch(() => {});
+  } catch (error) {
+    for (const name of added) dropFile(id, name).catch(() => {});
+    throw error;
+  } finally {
+    savingPerson = false;
+  }
+}
+
+const media = createMedia($('#media-dialog'), $('#media-file'), {
+  icon, html, canEdit, load: loadFile, save: saveMedia,
+  getProject: () => data, personId: () => selected, treeId: () => activeTree?.id ?? null,
+  canAdd: () => canEdit() && canStoreFiles(),
+  refresh: () => {
+    rebuild();
+    draw();
+    syncProfile();
+    writePersonRoute(selected, Boolean(selected));
+  },
+  status: (message, failed) => {
+    $('#profile-status').textContent = message;
+    $('#profile-status').classList.toggle('is-progress', !failed);
+  },
+});
+
 // Someone else changed the online tree: the local copy must not overwrite their work.
 function offerReload(message) {
   $('#file-status').innerHTML = `${html(message)} <button type="button" class="link-button" id="reload-tree">Recharger l’arbre</button>`;
@@ -1525,11 +1671,18 @@ async function uploadActiveTree() {
   $('#file-status').textContent = 'Copie dans ton compte…';
   try {
     const tree = await createCloudTree(local.name, data);
+    let missed = 0;
+    for (const name of storedNames(data)) {
+      const blob = await readFile(local.id, name).catch(() => null);
+      missed += blob && account.files ? await putFiles(tree.id, new Map([[name, blob]])) : 1;
+    }
+    if (activeTree?.id !== local.id) return;
     activeTree = tree;
+    syncProfile();
     rememberTree(tree.id);
     renderPermissions();
     writePersonRoute(selected ?? focused ?? null, Boolean(selected));
-    $('#file-status').textContent = `« ${tree.name} » est maintenant dans ton compte. La copie sur cet appareil reste disponible dans le menu.`;
+    $('#file-status').textContent = `« ${tree.name} » est maintenant dans ton compte. La copie sur cet appareil reste disponible dans le menu.${missed ? ` ${plural(missed, 'photo ou document n’a', 'photos ou documents n’ont')} pas pu être copié${missed > 1 ? 's' : ''}.` : ''}`;
   } catch (error) {
     $('#file-status').textContent = error.message || 'Impossible de copier cet arbre dans ton compte.';
   }
@@ -1781,7 +1934,7 @@ async function updateShares(action) {
 }
 
 $('#share').onclick = async () => {
-  if (!activeTree?.cloud || activeTree.role !== 'owner') return;
+  if (!activeTree?.cloud || !canEdit()) return;
   shares = { readers: [], grants: [] };
   renderShares();
   shareDialog.showModal();
@@ -1813,11 +1966,12 @@ function renderAccount() {
   $('#account').setAttribute('aria-label', account ? `Mon compte (${account.email})` : 'Mon compte');
 }
 $('#account').onclick = () => {
-  $('#account-address').textContent = account.email;
+  $('#account-address').textContent = account.offline ? `${account.email} (hors ligne)` : account.email;
   $('#account-dialog').showModal();
 };
-$('#logout').onclick = () => {
+$('#logout').onclick = async () => {
   if (activeTree?.cloud) rememberTree(null);
+  await forgetAccount();
   location.assign(signOutUrl(`${location.origin}/?deconnecte`));
 };
 
@@ -1840,10 +1994,31 @@ $('#welcome-guest').onclick = () => {
 };
 
 function exportTree() {
-  const url = URL.createObjectURL(new Blob([exportGedcom(data)], { type: 'text/plain;charset=utf-8' }));
+  download(new Blob([exportGedcom(data)], { type: 'text/plain;charset=utf-8' }), '.ged');
+}
+
+async function exportWithFiles() {
+  const project = data;
+  const id = activeTree?.id;
+  const name = sourceName;
+  $('#file-status').textContent = 'Préparation de l’archive…';
+  const entries = [{ path: 'gedcom.ged', bytes: new TextEncoder().encode(exportGedcom(project)) }];
+  let missing = 0;
+  for (const file of storedNames(project)) {
+    if (activeTree?.id !== id) return void ($('#file-status').textContent = '');
+    try {
+      entries.push({ path: mediaFolder + file, bytes: new Uint8Array(await (await loadFile(file)).arrayBuffer()) });
+    } catch { missing++; }
+  }
+  download(writeZip(entries), '.zip', name);
+  $('#file-status').textContent = missing ? `${plural(missing, 'photo ou document manque', 'photos ou documents manquent')} dans l’archive.` : '';
+}
+
+function download(blob, extension, name = sourceName) {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = (sourceName.replace(/\.ged(?:com)?$/i, '').replace(/[\\/:*?"<>|]/g, '-') || 'Rameau') + '.ged';
+  link.download = (name.replace(/\.ged(?:com)?$/i, '').replace(/[\\/:*?"<>|]/g, '-') || 'Rameau') + extension;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -1852,6 +2027,7 @@ window.addEventListener('popstate', () => {
   if (savingPerson) return;
   const route = readPersonRoute();
   if (editor.open) editor.close();
+  if ($('#media-dialog').open) $('#media-dialog').close();
   if (dialog.open) dialog.close();
   if (linkDialog.open) linkDialog.close();
   if (shareDialog.open) shareDialog.close();
@@ -1913,3 +2089,14 @@ document.addEventListener('click', event => {
   const link = event.target.closest('a[href^="/api/auth/login"]');
   if (link) link.href = signInUrl();
 });
+
+// Back online: replace the offline copy by the current tree.
+window.addEventListener('online', async () => {
+  const user = await currentAccount();
+  if (user?.offline) return;
+  account = user;
+  renderAccount();
+  if (activeTree?.offline && user) openSavedTree(activeTree.id, { ...readPersonRoute(), saved: activeTree.id });
+});
+
+startServiceWorker();
