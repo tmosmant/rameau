@@ -16,6 +16,16 @@ const maxSharesPerTree = 100;
 // R2 est gratuit jusqu'à 10 Go : on refuse les envois avant d'y arriver, pour ne jamais rien payer.
 const maxTotalFileBytes = 9_000_000_000;
 const maxAccountFileBytes = 1_000_000_000;
+// Une ligne de tree_files sans type est une place réservée : l'envoi vers R2 n'est pas terminé.
+const uploading = '';
+const uploadTimeout = 5 * 60 * 1000;
+// La base D1 gratuite s'arrête à 500 Mo pour tout le monde : chaque compte a sa part, et les nouveaux
+// arbres sont refusés avant la fin pour que ceux qui existent puissent encore être enregistrés.
+const maxTreesPerAccount = 20;
+const maxAccountTreeBytes = 15_000_000;
+const maxAccountHistoryBytes = 10_000_000;
+const maxDatabaseBytes = 400_000_000;
+const maxGrantsPerTree = 500;
 // Chaque acte demande deux appels à l'IA (lecture, puis extraction) : de quoi lire une vingtaine d'actes par jour.
 const maxActCalls = 40;
 const relativeRoles = new Set(['parent', 'child']);
@@ -115,12 +125,23 @@ async function createTree(request, env, user) {
   const { gedcom, entry } = await readTreeBody(request);
   const id = crypto.randomUUID();
   const now = Date.now();
-  await env.DB.batch([
-    env.DB.prepare('INSERT INTO trees (id, owner_id, name, people, revision, gedcom, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?, ?)')
-      .bind(id, user.id, name, peopleCount(url.searchParams.get('people')), gedcom, now, now),
-    ...entry ? [env.DB.prepare(`INSERT INTO tree_changes (tree_id, revision, author, action, subject, undoes, change, created_at)
-      VALUES (?, 1, ?, ?, ?, ?, ?, ?)`).bind(id, user.email, entry.action, entry.subject, entry.undoes, entry.change, now)] : [],
+  const { meta } = await env.DB.prepare('SELECT 1').run();
+  if (meta.size_after > maxDatabaseBytes) throw new HttpError(507, 'L’espace des arbres en ligne de Rameau est plein. Ton arbre peut rester sur cet appareil.');
+  // Les limites sont vérifiées par l'écriture elle-même : des envois simultanés ne les dépassent pas.
+  const [created] = await env.DB.batch([
+    env.DB.prepare(`INSERT INTO trees (id, owner_id, name, people, revision, gedcom, created_at, updated_at)
+      SELECT ?1, ?2, ?3, ?4, 1, ?5, ?6, ?6 FROM (SELECT count(*) AS trees, coalesce(sum(length(gedcom)), 0) AS bytes FROM trees WHERE owner_id = ?2)
+      WHERE trees < ?7 AND bytes + ?8 <= ?9`)
+      .bind(id, user.id, name, peopleCount(url.searchParams.get('people')), gedcom, now, maxTreesPerAccount, gedcom.length, maxAccountTreeBytes),
+    ...entry ? [
+      env.DB.prepare(`INSERT INTO tree_changes (tree_id, revision, author, action, subject, undoes, change, created_at)
+        SELECT id, 1, ?, ?, ?, ?, ?, ? FROM trees WHERE id = ?`).bind(user.email, entry.action, entry.subject, entry.undoes, entry.change, now, id),
+      trimHistory(env, id),
+    ] : [],
   ]);
+  if (!created.meta.changes) {
+    throw new HttpError(413, `Ton compte a atteint sa limite d’arbres en ligne (${maxTreesPerAccount} arbres ou ${maxAccountTreeBytes / 1_000_000} Mo). Supprimes-en un avant d’en ajouter.`);
+  }
   return json(await requireTree(env, user, id), 201);
 }
 
@@ -132,23 +153,38 @@ async function readTreeGedcom(env, user, id) {
   });
 }
 
+// Au-delà de sa part, un compte oublie ses modifications les plus anciennes, tous arbres confondus.
+const trimHistory = (env, id) => env.DB.prepare(`DELETE FROM tree_changes WHERE rowid IN (SELECT entry FROM (
+    SELECT c.rowid AS entry, sum(length(c.change)) OVER (ORDER BY c.created_at DESC, c.rowid DESC) AS used
+    FROM tree_changes c JOIN trees t ON t.id = c.tree_id WHERE t.owner_id = (SELECT owner_id FROM trees WHERE id = ?)
+  ) WHERE used > ?)`).bind(id, maxAccountHistoryBytes);
+
+// Un arbre ne peut grossir que dans la part de son propriétaire ; il peut toujours rétrécir.
+const fitsAccount = `(length(trees.gedcom) >= ? OR
+  ? + (SELECT coalesce(sum(length(o.gedcom)), 0) FROM trees o WHERE o.owner_id = trees.owner_id AND o.id <> trees.id) <= ?)`;
+
 // Remplace le contenu d'un arbre si personne ne l'a changé entre-temps, et note la modification dans
 // l'historique. Tout passe dans une seule transaction : l'historique est écrit avant l'arbre, tant que
 // la révision attendue est encore celle de l'arbre. Renvoie false si elle ne l'est plus.
 async function writeTree(env, user, id, revision, gedcom, people, entry) {
   const now = Date.now();
+  const size = [gedcom.length, gedcom.length, maxAccountTreeBytes];
   const results = await env.DB.batch([
     ...entry ? [
       env.DB.prepare(`INSERT INTO tree_changes (tree_id, revision, author, action, subject, undoes, change, created_at)
-        SELECT id, revision + 1, ?, ?, ?, ?, ?, ? FROM trees WHERE id = ? AND revision = ?`)
-        .bind(user.email, entry.action, entry.subject, entry.undoes, entry.change, now, id, revision),
+        SELECT id, revision + 1, ?, ?, ?, ?, ?, ? FROM trees WHERE id = ? AND revision = ? AND ${fitsAccount}`)
+        .bind(user.email, entry.action, entry.subject, entry.undoes, entry.change, now, id, revision, ...size),
       env.DB.prepare(`DELETE FROM tree_changes WHERE tree_id = ?1 AND revision NOT IN
         (SELECT revision FROM tree_changes WHERE tree_id = ?1 ORDER BY revision DESC LIMIT ?2)`).bind(id, historyLimit),
+      trimHistory(env, id),
     ] : [],
-    env.DB.prepare('UPDATE trees SET gedcom = ?, people = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ?')
-      .bind(gedcom, people, now, id, revision),
+    env.DB.prepare(`UPDATE trees SET gedcom = ?, people = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ? AND ${fitsAccount}`)
+      .bind(gedcom, people, now, id, revision, ...size),
   ]);
-  return Boolean(results.at(-1).meta.changes);
+  if (results.at(-1).meta.changes) return true;
+  const current = await env.DB.prepare('SELECT revision FROM trees WHERE id = ?').bind(id).first();
+  if (current?.revision === revision) throw new HttpError(413, `Les arbres en ligne de ce compte ont atteint ${maxAccountTreeBytes / 1_000_000} Mo. Supprimes-en un avant de continuer.`);
+  return false;
 }
 
 // L'historique contient des valeurs effacées et les adresses des participants : seul le propriétaire le voit.
@@ -187,12 +223,10 @@ async function renameTree(request, env, user, id) {
 async function deleteTree(env, user, id) {
   await requireTree(env, user, id, true);
   await deleteAllFiles(env, id);
-  await env.DB.batch([
-    env.DB.prepare('DELETE FROM tree_shares WHERE tree_id = ?').bind(id),
-    env.DB.prepare('DELETE FROM node_grants WHERE tree_id = ?').bind(id),
-    env.DB.prepare('DELETE FROM tree_changes WHERE tree_id = ?').bind(id),
-    env.DB.prepare('DELETE FROM trees WHERE id = ?').bind(id),
-  ]);
+  // Tant qu'un fichier est compté, l'arbre reste : sinon ce fichier resterait dans R2 sans être compté.
+  // Partages, droits et historique partent avec l'arbre (ON DELETE CASCADE).
+  const { meta } = await env.DB.prepare('DELETE FROM trees WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM tree_files WHERE tree_id = ?1)').bind(id).run();
+  if (!meta.changes) throw uploadInProgress();
   return new Response(null, { status: 204 });
 }
 
@@ -205,6 +239,22 @@ function requireFiles(env, name) {
 }
 
 const fileKey = (id, name) => `${id}/${name}`;
+const fileRow = (env, id, name) => env.DB.prepare('SELECT name, type, created_at FROM tree_files WHERE tree_id = ? AND name = ?').bind(id, name).first();
+const uploadInProgress = () => new HttpError(423, 'Une photo est encore en cours d’envoi. Réessaie dans quelques minutes.');
+// Un envoi interrompu ne se termine jamais : passé ce délai, sa place peut être libérée.
+const isUploading = row => row.type === uploading && row.created_at > Date.now() - uploadTimeout;
+
+// Le fichier est effacé de R2 avant de ne plus être compté : en cas d'échec, il reste compté.
+// La date distingue un fichier renvoyé entre-temps sous le même nom.
+async function eraseFiles(env, id, rows) {
+  // R2 supprime au plus 1 000 objets par appel.
+  for (let start = 0; start < rows.length; start += 1000) {
+    const part = rows.slice(start, start + 1000);
+    await env.MEDIA.delete(part.map(row => fileKey(id, row.name)));
+    await env.DB.prepare("DELETE FROM tree_files WHERE tree_id = ? AND name || ' ' || created_at IN (SELECT value FROM json_each(?))")
+      .bind(id, JSON.stringify(part.map(row => `${row.name} ${row.created_at}`))).run();
+  }
+}
 
 async function putFile(request, env, user, id, name) {
   requireFiles(env, name);
@@ -216,19 +266,30 @@ async function putFile(request, env, user, id, name) {
   // Le type servi plus tard vient du contenu réel, jamais de ce qu'annonce le navigateur.
   const extension = fileExtension(bytes);
   if (!extension || !name.endsWith(`.${extension}`)) throw new HttpError(415, 'Seuls les photos (JPEG, PNG, WebP) et les PDF sont acceptés.');
-  const used = await env.DB.prepare(`SELECT coalesce(sum(f.size), 0) AS total,
-      coalesce(sum(CASE WHEN t.owner_id = ? THEN f.size END), 0) AS account
-    FROM tree_files f JOIN trees t ON t.id = f.tree_id`).bind(user.id).first();
-  if (used.account + bytes.length > maxAccountFileBytes) throw new HttpError(413, 'Ton compte a atteint 1 Go de photos et documents. Supprimes-en avant d’en ajouter.');
-  if (used.total + bytes.length > maxTotalFileBytes) throw new HttpError(507, 'L’espace de stockage des photos de Rameau est plein.');
-  const row = await env.DB.prepare('INSERT INTO tree_files (tree_id, name, type, size, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
-    .bind(id, name, mediaTypes[extension], bytes.length, Date.now()).run();
-  if (!row.meta.changes) throw new HttpError(400, 'Ce fichier existe déjà.');
+  // La place est réservée en une seule écriture : des envois simultanés ne dépassent pas les limites.
+  const now = Date.now();
+  const reserved = await env.DB.prepare(`INSERT INTO tree_files (tree_id, name, type, size, created_at)
+    SELECT ?1, ?2, ?3, ?4, ?5 FROM (SELECT coalesce(sum(f.size), 0) AS total, coalesce(sum(CASE WHEN t.owner_id = ?6 THEN f.size END), 0) AS account
+      FROM tree_files f JOIN trees t ON t.id = f.tree_id)
+    WHERE account + ?4 <= ?7 AND total + ?4 <= ?8 ON CONFLICT DO NOTHING`)
+    .bind(id, name, uploading, bytes.length, now, user.id, maxAccountFileBytes, maxTotalFileBytes).run();
+  if (!reserved.meta.changes) {
+    if (await fileRow(env, id, name)) throw new HttpError(400, 'Ce fichier existe déjà.');
+    const account = await env.DB.prepare('SELECT coalesce(sum(f.size), 0) AS size FROM tree_files f JOIN trees t ON t.id = f.tree_id WHERE t.owner_id = ?').bind(user.id).first();
+    if (account.size + bytes.length > maxAccountFileBytes) throw new HttpError(413, 'Ton compte a atteint 1 Go de photos et documents. Supprimes-en avant d’en ajouter.');
+    throw new HttpError(507, 'L’espace de stockage des photos de Rameau est plein.');
+  }
   try {
     await env.MEDIA.put(fileKey(id, name), bytes);
   } catch (error) {
-    await env.DB.prepare('DELETE FROM tree_files WHERE tree_id = ? AND name = ?').bind(id, name).run();
+    await eraseFiles(env, id, [{ name, created_at: now }]);
     throw error;
+  }
+  const stored = await env.DB.prepare('UPDATE tree_files SET type = ? WHERE tree_id = ? AND name = ? AND created_at = ?').bind(mediaTypes[extension], id, name, now).run();
+  if (!stored.meta.changes) {
+    // Envoi si long que sa place a été libérée entre-temps.
+    await env.MEDIA.delete(fileKey(id, name));
+    throw new HttpError(408, 'L’envoi a pris trop de temps. Réessaie.');
   }
   return json({ name }, 201);
 }
@@ -236,8 +297,8 @@ async function putFile(request, env, user, id, name) {
 async function readFile(env, user, id, name) {
   requireFiles(env, name);
   await requireTree(env, user, id);
-  const row = await env.DB.prepare('SELECT type FROM tree_files WHERE tree_id = ? AND name = ?').bind(id, name).first();
-  const file = row && await env.MEDIA.get(fileKey(id, name));
+  const row = await fileRow(env, id, name);
+  const file = row?.type && await env.MEDIA.get(fileKey(id, name));
   if (!file) throw new HttpError(404, 'Ce fichier est introuvable.');
   return new Response(file.body, {
     headers: { 'Content-Type': row.type, 'Content-Disposition': 'attachment', 'Content-Security-Policy': "default-src 'none'; sandbox" },
@@ -247,19 +308,16 @@ async function readFile(env, user, id, name) {
 async function deleteFile(env, user, id, name) {
   requireFiles(env, name);
   await requireTree(env, user, id, true);
-  await env.MEDIA.delete(fileKey(id, name));
-  await env.DB.prepare('DELETE FROM tree_files WHERE tree_id = ? AND name = ?').bind(id, name).run();
+  const row = await fileRow(env, id, name);
+  if (row && isUploading(row)) throw uploadInProgress();
+  if (row) await eraseFiles(env, id, [row]);
   return new Response(null, { status: 204 });
 }
 
 async function deleteAllFiles(env, id) {
   if (!env.MEDIA) return;
-  const { results } = await env.DB.prepare('SELECT name FROM tree_files WHERE tree_id = ?').bind(id).all();
-  // R2 supprime au plus 1 000 objets par appel.
-  for (let start = 0; start < results.length; start += 1000) {
-    await env.MEDIA.delete(results.slice(start, start + 1000).map(row => fileKey(id, row.name)));
-  }
-  await env.DB.prepare('DELETE FROM tree_files WHERE tree_id = ?').bind(id).run();
+  const { results } = await env.DB.prepare('SELECT name, type, created_at FROM tree_files WHERE tree_id = ?').bind(id).all();
+  await eraseFiles(env, id, results.filter(row => !isUploading(row)));
 }
 
 // --- Partage -----------------------------------------------------------------
@@ -321,6 +379,8 @@ async function addGrant(request, env, user, id) {
     const known = await env.DB.prepare(`SELECT 1 AS found FROM tree_shares WHERE tree_id = ?1 AND email = ?2
       UNION SELECT 1 FROM node_grants WHERE tree_id = ?1 AND email = ?2`).bind(id, email).first();
     if (!known && await countShares(env, id) >= maxSharesPerTree) throw new HttpError(400, 'Cet arbre est déjà partagé avec trop de personnes.');
+    const grants = await env.DB.prepare('SELECT count(*) AS total FROM node_grants WHERE tree_id = ?').bind(id).first();
+    if (grants.total >= maxGrantsPerTree) throw new HttpError(400, 'Trop de fiches de cet arbre sont déjà ouvertes à la modification.');
     await env.DB.prepare('INSERT INTO node_grants (tree_id, email, person_id, created_at) VALUES (?, ?, ?, ?)')
       .bind(id, email, person, Date.now()).run();
   }
