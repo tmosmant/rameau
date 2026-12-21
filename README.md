@@ -29,6 +29,9 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 - **Compte par email** : connexion sans mot de passe par [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/), avec un code reçu par email. Les arbres créés ou importés une fois connecté sont enregistrés en ligne.
 - **Partage** : le propriétaire d’un arbre en ligne le partage en **lecture seule** avec des adresses email, et peut ouvrir **une fiche à l’écriture** pour une personne : elle pourra y ajouter des parents et des enfants, sans rien modifier d’autre.
 
+- **Photos et documents** : chaque fiche a sa galerie (photos, actes scannés, PDF). La première photo sert de portrait. L’export `.zip` contient le GEDCOM et les fichiers.
+- **Application installable** : Rameau s’installe sur ordinateur et téléphone (Réglages) et s’ouvre sans internet.
+
 ## Utiliser Rameau
 
 1. Clique sur le nom de l’arbre en haut à gauche, puis sur **Importer un fichier GEDCOM**, et sélectionne ton fichier `.ged`. Un arbre de démonstration est chargé au démarrage.
@@ -46,6 +49,19 @@ Sans compte, tout reste sur ton appareil : le GED est lu par le navigateur et n�
 Une fois connecté, les arbres créés ou importés sont envoyés compressés (gzip) dans une base [Cloudflare D1](https://developers.cloudflare.com/d1/) et ne sont visibles que par leur propriétaire et les adresses avec qui il les partage. Un arbre déjà enregistré sur l’appareil peut être copié dans le compte depuis le menu des arbres. L’import et l’export GEDCOM restent disponibles dans tous les cas.
 
 Un export GEDCOM en UTF-8 est recommandé. Si ton fichier utilise ANSEL, réexporte-le en UTF-8 depuis ton logiciel de généalogie.
+
+### Photos et documents
+
+Le GEDCOM ne contient que des références (`OBJE` / `FILE medias/<identifiant>.jpg`). Les photos sont réduites à 2600 pixels et leurs données de localisation retirées avant l’enregistrement.
+
+- **Arbre local** : les fichiers restent dans le navigateur (IndexedDB, base `rameau-media`).
+- **Arbre en ligne** : ils sont envoyés dans Cloudflare R2, avec les mêmes droits que l’arbre. Limites : 10 Mo par fichier, 1 Go par compte et 9 Go au total, pour rester dans l’offre gratuite de R2 (10 Go).
+
+L’export `.zip` suit la structure GEDZIP (`gedcom.ged` et ses fichiers) et peut être réimporté.
+
+### Hors ligne
+
+Un service worker (`build/sw.js`, complété au build) garde l’application sur l’appareil. Les arbres locaux restent modifiables sans internet. Les arbres en ligne déjà ouverts sur l’appareil sont consultables en lecture seule, avec les photos déjà vues ; ces copies sont effacées à la déconnexion.
 
 ## Développement
 
@@ -81,6 +97,7 @@ Rameau est hébergé sur [Cloudflare Workers](https://developers.cloudflare.com/
 - **Production** : après chaque push sur `main`, Cloudflare Workers Builds lance `npm test && npm run build` puis `npx wrangler deploy`, qui publie le dossier `dist`. Si un test échoue, rien n’est déployé.
 - **Aperçus de PR** : chaque pull request reçoit une URL d’aperçu (`npm run build` puis `npx wrangler preview`), indiquée par Cloudflare dans la PR. Les tests ne tournent pas sur les aperçus. Attention : les aperçus utilisent la même base D1 que la production.
 - **Base D1** : la base `rameau` est liée au Worker sous le nom `DB`. Une nouvelle migration (`migrations/*.sql`) s’applique avec `npx wrangler d1 migrations apply DB --remote`, avant de fusionner le code qui en dépend.
+- **Photos** : elles demandent un bucket R2 lié au Worker sous le nom `MEDIA`. Sans cette liaison, l’ajout de photos est masqué pour les arbres en ligne et le reste fonctionne.
 - **Connexion** : l’application Cloudflare Access « Rameau » protège `rameau.mosmant.fr/api` (code à usage unique par email, ouvert à toute adresse ; offre Zero Trust gratuite jusqu’à 50 utilisateurs). Le Worker vérifie le jeton d’Access (`ACCESS_TEAM_DOMAIN` et `ACCESS_AUD` dans `wrangler.jsonc`). Le reste du site reste public, donc l’appli marche sans compte. Les aperçus de PR ne sont pas derrière Access : on n’y est jamais connecté.
 
 Il n’y a pas de GitHub Actions ni de GitHub Pages : tout le déploiement passe par Cloudflare.

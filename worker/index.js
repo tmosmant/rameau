@@ -1,14 +1,18 @@
 // API de Rameau : comptes (connexion par Cloudflare Access), arbres enregistrés dans D1,
-// partage en lecture seule et écriture limitée à une fiche.
+// partage en lecture seule et écriture limitée à une fiche, photos et documents dans R2.
 // Les ressources statiques (dist/) sont servies par Cloudflare ; seul /api/* passe par ce Worker.
 import { parseGedcom } from '../src/gedcom.js';
 import { exportGedcom, savePerson } from '../src/person-editor.js';
 import { planLink } from '../src/kinship.js';
+import { fileExtension, maxFileBytes, mediaNamePattern, mediaTypes } from '../src/media.js';
 import { accessEmail } from './access.js';
 
 // D1 refuse une valeur de plus de 2 Mo : on garde de la marge.
 const maxStoredBytes = 1_900_000;
 const maxSharesPerTree = 100;
+// R2 est gratuit jusqu'à 10 Go : on refuse les envois avant d'y arriver, pour ne jamais rien payer.
+const maxTotalFileBytes = 9_000_000_000;
+const maxAccountFileBytes = 1_000_000_000;
 const relativeRoles = new Set(['parent', 'child']);
 const personFields = ['given', 'surname', 'suffix', 'sex', 'birthDate', 'birthPlace', 'deathDate', 'deathPlace', 'job', 'residence', 'note'];
 
@@ -166,12 +170,79 @@ async function renameTree(request, env, user, id) {
 
 async function deleteTree(env, user, id) {
   await requireTree(env, user, id, true);
+  await deleteAllFiles(env, id);
   await env.DB.batch([
     env.DB.prepare('DELETE FROM tree_shares WHERE tree_id = ?').bind(id),
     env.DB.prepare('DELETE FROM node_grants WHERE tree_id = ?').bind(id),
     env.DB.prepare('DELETE FROM trees WHERE id = ?').bind(id),
   ]);
   return new Response(null, { status: 204 });
+}
+
+// --- Photos et documents -------------------------------------------------------
+
+// Sans R2 (liaison MEDIA absente), Rameau marche comme avant, sans photos en ligne.
+function requireFiles(env, name) {
+  if (!env.MEDIA) throw new HttpError(503, 'Les photos ne sont pas encore disponibles pour les arbres en ligne.');
+  if (!mediaNamePattern.test(name)) throw new HttpError(400, 'Nom de fichier invalide.');
+}
+
+const fileKey = (id, name) => `${id}/${name}`;
+
+async function putFile(request, env, user, id, name) {
+  requireFiles(env, name);
+  await requireTree(env, user, id, true);
+  const tooBig = () => new HttpError(413, 'Ce fichier est trop volumineux (10 Mo maximum).');
+  if (Number(request.headers.get('Content-Length')) > maxFileBytes) throw tooBig();
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  if (bytes.length > maxFileBytes) throw tooBig();
+  // Le type servi plus tard vient du contenu réel, jamais de ce qu'annonce le navigateur.
+  const extension = fileExtension(bytes);
+  if (!extension || !name.endsWith(`.${extension}`)) throw new HttpError(415, 'Seuls les photos (JPEG, PNG, WebP) et les PDF sont acceptés.');
+  const used = await env.DB.prepare(`SELECT coalesce(sum(f.size), 0) AS total,
+      coalesce(sum(CASE WHEN t.owner_id = ? THEN f.size END), 0) AS account
+    FROM tree_files f JOIN trees t ON t.id = f.tree_id`).bind(user.id).first();
+  if (used.account + bytes.length > maxAccountFileBytes) throw new HttpError(413, 'Ton compte a atteint 1 Go de photos et documents. Supprimes-en avant d’en ajouter.');
+  if (used.total + bytes.length > maxTotalFileBytes) throw new HttpError(507, 'L’espace de stockage des photos de Rameau est plein.');
+  const row = await env.DB.prepare('INSERT INTO tree_files (tree_id, name, type, size, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
+    .bind(id, name, mediaTypes[extension], bytes.length, Date.now()).run();
+  if (!row.meta.changes) throw new HttpError(400, 'Ce fichier existe déjà.');
+  try {
+    await env.MEDIA.put(fileKey(id, name), bytes);
+  } catch (error) {
+    await env.DB.prepare('DELETE FROM tree_files WHERE tree_id = ? AND name = ?').bind(id, name).run();
+    throw error;
+  }
+  return json({ name }, 201);
+}
+
+async function readFile(env, user, id, name) {
+  requireFiles(env, name);
+  await requireTree(env, user, id);
+  const row = await env.DB.prepare('SELECT type FROM tree_files WHERE tree_id = ? AND name = ?').bind(id, name).first();
+  const file = row && await env.MEDIA.get(fileKey(id, name));
+  if (!file) throw new HttpError(404, 'Ce fichier est introuvable.');
+  return new Response(file.body, {
+    headers: { 'Content-Type': row.type, 'Content-Disposition': 'attachment', 'Content-Security-Policy': "default-src 'none'; sandbox" },
+  });
+}
+
+async function deleteFile(env, user, id, name) {
+  requireFiles(env, name);
+  await requireTree(env, user, id, true);
+  await env.MEDIA.delete(fileKey(id, name));
+  await env.DB.prepare('DELETE FROM tree_files WHERE tree_id = ? AND name = ?').bind(id, name).run();
+  return new Response(null, { status: 204 });
+}
+
+async function deleteAllFiles(env, id) {
+  if (!env.MEDIA) return;
+  const { results } = await env.DB.prepare('SELECT name FROM tree_files WHERE tree_id = ?').bind(id).all();
+  // R2 supprime au plus 1 000 objets par appel.
+  for (let start = 0; start < results.length; start += 1000) {
+    await env.MEDIA.delete(results.slice(start, start + 1000).map(row => fileKey(id, row.name)));
+  }
+  await env.DB.prepare('DELETE FROM tree_files WHERE tree_id = ?').bind(id).run();
 }
 
 // --- Partage -----------------------------------------------------------------
@@ -312,7 +383,7 @@ async function route(request, env) {
   }
   if (pathname === '/api/me' && method === 'GET') {
     const user = await currentUser(request, env);
-    return json({ user: user ? { email: user.email } : null });
+    return json({ user: user ? { email: user.email, files: Boolean(env.MEDIA) } : null });
   }
 
   const user = await requireUser(request, env);
@@ -340,6 +411,11 @@ async function route(request, env) {
     if (section === '/grants' && !extra) {
       if (method === 'POST') return addGrant(request, env, user, id);
       if (method === 'DELETE') return removeGrant(request, env, user, id);
+    }
+    if (section === '/files' && extra) {
+      if (method === 'GET') return readFile(env, user, id, extra);
+      if (method === 'PUT') return putFile(request, env, user, id, extra);
+      if (method === 'DELETE') return deleteFile(env, user, id, extra);
     }
     if (section === '/relatives' && !extra && method === 'POST') return addRelative(request, env, user, id);
   }
