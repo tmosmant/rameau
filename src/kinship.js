@@ -1,4 +1,4 @@
-import { buildProject } from './gedcom.js';
+import { buildProject, clearDisproven, freeId, isDisproven } from './gedcom.js';
 
 const partnerTags = ['HUSB', 'WIFE', 'PART'];
 const memberTags = [...partnerTags, 'CHIL'];
@@ -153,13 +153,11 @@ export function planLink(project, { anchorId, role, familyId = '', personId = nu
       }
     }
   }
+  const child = role === 'child' || role === 'sibling' ? personId : anchorId;
+  if (child && target.family?.refuted.has(child)) {
+    warnings.push(`Le fichier indique une filiation réfutée entre ${name(project, child)} et cette famille : la relier retirera cette mention.`);
+  }
   return { familyId: target.family?.id ?? null, merge, warnings };
-}
-
-function nextId(records, type) {
-  let index = 1;
-  while (records.has(`@${type}${index}@`)) index++;
-  return `@${type}${index}@`;
 }
 
 function addReference(record, tag, id) {
@@ -174,7 +172,7 @@ export function editableCopy(project) {
   const roots = structuredClone(project.roots);
   const records = new Map(roots.filter(item => item.id).map(item => [item.id, item]));
   const addFamily = () => {
-    const family = node('FAM', '', [], nextId(records, 'F'));
+    const family = node('FAM', '', [], freeId(roots, 'F'));
     const end = roots.findIndex(item => item.tag === 'TRLR');
     roots.splice(end < 0 ? roots.length : end, 0, family);
     records.set(family.id, family);
@@ -195,7 +193,10 @@ export function editableCopy(project) {
   };
   const addChild = (family, id) => {
     addReference(family, 'CHIL', id);
-    addReference(records.get(id), 'FAMC', family.id);
+    const child = records.get(id);
+    addReference(child, 'FAMC', family.id);
+    // Linking them again takes back what refuted the filiation.
+    for (const link of child.children) if (link.value === family.id && isDisproven(link)) clearDisproven(link);
   };
   return { roots, records, addFamily, addParent, addChild };
 }
@@ -248,7 +249,7 @@ export function unlinkPerson(project, familyId, personId) {
   for (const id of family.parents) copy.addParent(record, id);
   removeReferences(record, memberTags, personId);
   removeReferences(copy.records.get(personId), ['FAMC', 'FAMS'], familyId);
-  const remaining = new Set([...family.parents, ...family.children]);
+  const remaining = new Set([...family.parents, ...family.children, ...family.refuted]);
   remaining.delete(personId);
   const otherData = record.children.some(item => !memberTags.includes(item.tag));
   if (!remaining.size || (remaining.size === 1 && !otherData)) {

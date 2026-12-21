@@ -1,5 +1,5 @@
 import { eventChildren } from './events.js';
-import { buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel } from './gedcom.js';
+import { buildProject, formatGedcomDate, formatPlace, freeId, gedcomFieldLabel } from './gedcom.js';
 import { linkPeople } from './kinship.js';
 
 // The editor works on a plain "form" read from a person's GEDCOM record and the
@@ -486,7 +486,7 @@ function citationValue(text, context, uid) {
   const known = sources.find(record => sourceTitle(record) === text);
   if (known) return known.id;
   if (!sources.length && !context.gedcom7) return text;
-  const record = node('SOUR', '', [node('TITL', text)], nextId(records, 'S'));
+  const record = node('SOUR', '', [node('TITL', text)], freeId(context.roots, 'S'));
   records.set(record.id, record);
   appendRecord(roots, record);
   return record.id;
@@ -584,12 +584,6 @@ function writeRecord(record, part, initialPart, scope, context) {
   }
 }
 
-function nextId(records, type) {
-  let index = 1;
-  while (records.has(`@${type}${index}@`)) index++;
-  return `@${type}${index}@`;
-}
-
 function appendRecord(roots, record) {
   const end = roots.findIndex(item => item.tag === 'TRLR');
   roots.splice(end < 0 ? roots.length : end, 0, record);
@@ -630,7 +624,7 @@ export function savePersonForm(project, form, initial, relationship) {
   const records = new Map(roots.filter(item => item.id).map(item => [item.id, item]));
   const existing = form.id ? records.get(form.id) : null;
   if (form.id && !existing) throw new Error('Cette fiche n’existe plus.');
-  const person = existing ?? node('INDI', '', [], nextId(records, 'I'));
+  const person = existing ?? node('INDI', '', [], freeId(roots, 'I'));
   const version = first(first(roots.find(item => item.tag === 'HEAD'), 'GEDC'), 'VERS')?.value ?? '';
   const context = {
     placesReversed: project.placesReversed, centFamilles: /^CENT FAMILLES\b/i.test(project.software),

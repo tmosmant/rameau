@@ -3,7 +3,9 @@ import './style.css';
 import './home.css';
 import { demo } from './demo.js';
 import { branchNeighbors, initialBranch, visibleBranch } from './branch.js';
-import { associationRole, buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel, nameKey, parseGedcom, readGedcom } from './gedcom.js';
+import { associationRole, buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel, isDisproven, nameKey, namedRoles, parseGedcom, readGedcom } from './gedcom.js';
+import { importReport } from './import-report.js';
+import { hasConfidential, shareableCopy } from './share-export.js';
 import { cardDetailZoom, cardWidth, layoutTree, paintTree } from './tree.js';
 import { emptyTree, exportGedcom, readPersonFields } from './person-editor.js';
 import { dateInputText, savePersonForm } from './person-form.js';
@@ -103,6 +105,7 @@ document.querySelector('#app').innerHTML = `
         </div>
       </div>
       <p id="file-status" role="status"></p>
+      <div id="import-notice" role="status" hidden></div>
       <div class="viewport" id="viewport" aria-label="Arbre généalogique interactif">
         <canvas aria-hidden="true"></canvas>
         <div class="cards"></div>
@@ -376,7 +379,50 @@ function renderPermissions() {
   $('#tree-status').textContent = $('#tree-status').title = treeStatus();
   $('#profile-edit').hidden = !canEdit();
   $('#new-person').hidden = !canEdit();
+  renderImportNotice();
 }
+
+// What the file just imported holds that could not be used, until the notice is closed.
+let importIssues = [];
+
+/** Under the bar: an imported tree that is not saved yet, and what its file holds that could not be used. */
+function renderImportNotice() {
+  const notice = $('#import-notice');
+  const unsaved = !activeTree && !demoActive;
+  notice.hidden = storingImport || !unsaved && !importIssues.length;
+  if (notice.hidden) return void notice.replaceChildren();
+  const open = Boolean(notice.querySelector('details')?.open);
+  const count = importIssues.reduce((total, group) => total + group.count, 0);
+  notice.innerHTML = `<div class="notice-row">
+      ${unsaved ? `<p><strong>Importé, pas encore enregistré.</strong> <span>Il disparaîtra si tu recharges la page.</span></p>
+        <button id="save-import" class="import" type="button">Enregistrer cet arbre</button>` : '<p><strong>Arbre importé et enregistré.</strong></p>'}
+      ${unsaved ? '' : `<button id="close-notice" class="icon-button" type="button" aria-label="Fermer ce message">${icon('x')}</button>`}
+    </div>
+    ${count ? `<details${open ? ' open' : ''}><summary>${plural(count, 'anomalie')} dans le fichier</summary>
+      <p>L’export complet garde les liens tels quels. Les lignes illisibles, elles, n’y seront pas : garde le fichier d’origine.</p>
+      ${importIssues.map(group => `<h3>${html(group.title)} (${group.count.toLocaleString('fr-FR')})</h3>
+        <ul>${group.items.map(item => `<li>${html(item)}</li>`).join('')}${group.count > group.items.length ? `<li>… et ${(group.count - group.items.length).toLocaleString('fr-FR')} de plus</li>` : ''}</ul>`).join('')}
+    </details>` : ''}`;
+}
+$('#import-notice').addEventListener('click', async event => {
+  const button = event.target.closest('button');
+  if (button?.id === 'close-notice') {
+    importIssues = [];
+    renderImportNotice();
+  }
+  if (button?.id !== 'save-import' || savingPerson) return;
+  button.disabled = savingPerson = true;
+  $('#file-status').textContent = '';
+  try {
+    await storeProject(data, sourceName);
+    treeButton.focus({ preventScroll: true });
+  } catch (error) {
+    $('#file-status').textContent = error.message || 'Impossible d’enregistrer cet arbre.';
+    button.disabled = false;
+  } finally {
+    savingPerson = false;
+  }
+});
 
 let data, layout, cardHeight, selected, focused, searchMatches, activeResult = -1;
 let rootId, visible, mode = 'branch';
@@ -409,6 +455,7 @@ function setData(next, filename, isDemo, tree = null) {
   activeTree = tree;
   sourceName = filename;
   demoActive = isDemo;
+  importIssues = [];
   renderPermissions();
   media.reset();
   renderToolsBadge();
@@ -561,8 +608,10 @@ const familyEvents = new Set(['MARR', 'DIV', 'DIVF', 'ENGA', 'MARB', 'MARC', 'MA
 const familyReferences = new Set(['FAMC', 'FAMS']);
 const familyMemberTags = new Set(['HUSB', 'WIFE', 'PART', 'CHIL']);
 const compactFields = new Set(['DATE', 'TIME', '_HOR', 'AGE', 'SEX', 'PLAC', '_WGT', '_SIZ']);
-// Vendor fields that name a person in plain text rather than with a pointer.
-const namedRoles = new Set(['_GDD', '_GMM', '_GODP', '_GODF', '_GODM', '_WT1', '_WT2', '_WITN']);
+const filiationStatuses = { proven: 'Prouvée', challenged: 'Contestée', disproven: 'Réfutée' };
+// Shared notes and sources are written out wherever they are cited: a small file can unfold into a huge page.
+const mostDetails = 500;
+const deepestDetail = 12;
 
 function readableValue(text) {
   return text.trim().replace(/\r\n?/g, '\n').replace(/\n(?:[ \t]*\n){2,}/g, '\n\n');
@@ -589,8 +638,14 @@ function profile(person, sections) {
     </button>`;
   }
 
-  function details(nodes, parent = null, visited = new Set()) {
+  function details(nodes, parent = null, visited = new Set(), limit = { left: mostDetails, told: false }, depth = 0) {
     return nodes.filter(hasContent).map(node => {
+      if (limit.left <= 0 || depth > deepestDetail) {
+        if (limit.told) return '';
+        limit.told = true;
+        return '<div class="datum"><dd class="datum-value">La suite n’est pas affichée ici, elle reste dans l’arbre et dans l’export.</dd></div>';
+      }
+      limit.left--;
       const target = data.records.get(node.value);
       let relative = data.people.get(node.value);
       const familyReference = familyReferences.has(node.tag);
@@ -609,6 +664,7 @@ function profile(person, sections) {
       if (node.tag === 'PLAC') text = formatPlace(text, data.placesReversed);
       if (node.tag === 'EVEN') label = eventLabel(node);
       if (node.tag === 'EVEN') children = children.filter(child => child.tag !== 'TYPE' || child.value.trim() !== label);
+      if (node.tag === 'STAT') text = filiationStatuses[text.trim().toLowerCase()] ?? text;
       if (text === 'Y' && ['DEAT', 'BIRT', 'MARR', 'DIV'].includes(node.tag)) text = 'Oui';
       if (namedRoles.has(node.tag) && !relative) relative = namedPerson(text, parent);
       if (node.tag === 'ASSO' && relative) {
@@ -622,7 +678,7 @@ function profile(person, sections) {
       const shownChildren = children.filter(hasContent);
       return `<div class="datum${inline ? ' datum-inline' : ''}"><dt>${html(label)}</dt>
         ${relative && !familyReference ? `<dd>${personLink(relative)}</dd>` : text ? `<dd class="datum-value">${html(text)}</dd>` : ''}
-        ${shownChildren.length ? `<dd><dl>${details(shownChildren, node, reference ? new Set([...visited, reference.id]) : visited)}</dl></dd>` : ''}
+        ${shownChildren.length ? `<dd><dl>${details(shownChildren, node, reference ? new Set([...visited, reference.id]) : visited, limit, depth + 1)}</dl></dd>` : ''}
       </div>`;
     }).join('');
   }
@@ -666,6 +722,7 @@ function profile(person, sections) {
   const brokenLinks = person.node.children.filter(node => {
     if (!familyReferences.has(node.tag) || !hasContent(node)) return false;
     const family = data.families.get(node.value);
+    if (family?.refuted.has(person.id)) return false;
     return !family?.[node.tag === 'FAMC' ? 'children' : 'parents'].has(person.id);
   });
   const other = [...sections.other, ...brokenLinks];
@@ -699,6 +756,14 @@ function profile(person, sections) {
       ${siblings.map(id => member(id, gendered(id, 'Sœur', 'Frère', 'Fratrie'), family)).join('')}
       ${slot('sibling', family, 'Ajouter un frère ou une sœur')}
     </div>`).join('');
+  // The file keeps these links to say that they are wrong: they are told, and drawn nowhere.
+  const refutedGroups = person.node.children.filter(node => isDisproven(node) && data.families.get(node.value)?.refuted.has(person.id)).map(node => `
+    <div class="family-group">
+      <h4>Filiation réfutée</h4>
+      <p class="profile-empty">Le fichier indique que ${html(person.name)} n’est pas l’enfant de cette famille.</p>
+      ${[...data.families.get(node.value).parents].map(id => `<div class="kin-row">${personLink(data.people.get(id))}</div>`).join('')}
+      <dl>${details(node.children.filter(child => child.tag !== 'STAT'))}</dl>
+    </div>`).join('');
   const unionGroups = unions.map(({ family, partners, children }) => `
     <div class="family-group">
       <h4>${partners.length ? `Union avec ${html(partners.map(id => data.people.get(id).name).join(' et '))}` : 'Union, partenaire non renseigné'}</h4>
@@ -710,7 +775,7 @@ function profile(person, sections) {
     </div>`).join('');
   const familyActions = unions.length ? slot('partner', null, 'Nouvelle union') :
     slot('partner', null, 'Ajouter un partenaire') + slot('child', null, 'Ajouter un enfant');
-  const familyDetails = `${originGroups}${unionGroups}${familyActions ? `<div class="family-group family-actions">${familyActions}</div>` : ''}`;
+  const familyDetails = `${originGroups}${refutedGroups}${unionGroups}${familyActions ? `<div class="family-group family-actions">${familyActions}</div>` : ''}`;
   const section = (title, iconName, content, target, action = 'Modifier') => `<section class="profile-section">
       <div class="section-title">${icon(iconName)}<h3>${title}</h3>${target && canEdit()
         ? `<button type="button" class="section-edit" data-edit-section="${target}" aria-label="${html(`${action} : ${title}`)}">${icon(action === 'Ajouter' ? 'plus' : 'pencil')} ${action}</button>` : ''}</div>
@@ -1367,10 +1432,13 @@ async function importFile(file) {
     setData(project, name, false);
     rememberTree(null);
     $('#file-status').textContent = '';
+    importIssues = importReport(project);
+    renderImportNotice();
     // Photos have to be kept somewhere at once; a GED alone is only stored on this device once modified.
     if (account || files.size) {
       $('#file-status').textContent = account ? 'Enregistrement dans ton compte…' : 'Enregistrement sur cet appareil…';
       storingImport = true;
+      renderImportNotice();
       try {
         await storeProject(project, name);
         const missed = canStoreFiles() ? await putFiles(activeTree.id, files) : files.size;
@@ -1380,9 +1448,10 @@ async function importFile(file) {
         syncProfile();
         if (current === importVersion) $('#file-status').textContent = missed ? `${plural(missed, 'photo ou document n’a', 'photos ou documents n’ont')} pas pu être enregistré${missed > 1 ? 's' : ''}.` : '';
       } catch (error) {
-        if (current === importVersion) $('#file-status').textContent = `${error.message || 'Enregistrement impossible.'} L’arbre reste ouvert : il sera enregistré à la première modification.`;
+        if (current === importVersion) $('#file-status').textContent = `${error.message || 'Enregistrement impossible.'} L’arbre reste ouvert.`;
       } finally {
         storingImport = false;
+        renderImportNotice();
       }
     }
   } catch (error) {
@@ -1464,6 +1533,7 @@ async function fillTreeMenu() {
   let cloud = { owned: [], shared: [] };
   let cloudError = '';
   const hasFiles = storedNames(data).size > 0;
+  const confidential = hasConfidential(data);
   await Promise.all([
     listLocalTrees().then(list => { trees = list; }, () => { /* The example and import stay available. */ }),
     account && listCloudTrees().then(list => { cloud = list; }, error => { cloudError = error.message; }),
@@ -1495,7 +1565,7 @@ async function fillTreeMenu() {
   }));
   if (!activeTree && !demoActive) {
     (account ? cloudRows : rows).unshift(item({ attrs: 'disabled', checked: true, title: sourceName,
-      detail: `${plural(data.people.size, 'personne')} · pas encore enregistré, il le sera à la première modification`, rename: canRename() ? '' : null }));
+      detail: `${plural(data.people.size, 'personne')} · pas encore enregistré`, rename: canRename() ? '' : null }));
   }
   const accountSection = account ? `
     <p class="menu-label">Mes arbres en ligne${cloud.offline ? ' · copies hors ligne' : ''}</p>
@@ -1513,15 +1583,16 @@ async function fillTreeMenu() {
   const where = activeTree?.cloud ? 'de ton compte' : 'de cet appareil';
   treeMenu.innerHTML = `${accountSection}
     ${rows.length || !account ? `<p class="menu-label">Arbres sur cet appareil</p>
-    ${rows.join('') || '<p class="menu-empty">Aucun pour l’instant. Un arbre importé est enregistré ici dès sa première modification.</p>'}
+    ${rows.join('') || '<p class="menu-empty">Aucun pour l’instant. Un arbre importé s’enregistre avec le bouton « Enregistrer cet arbre ».</p>'}
     <hr>` : ''}
     ${item({ attrs: 'data-demo', checked: demoActive, title: 'Arbre d’exemple', detail: 'Famille Moreau', symbol: icon('sprout') })}
     <button type="button" role="menuitem" data-import><span class="menu-check">${icon('upload')}</span><span class="menu-text"><strong>Importer un fichier GEDCOM…</strong><small>Fichier .ged, ou .zip avec les photos.</small></span></button>
     ${canEdit() ? `<button type="button" role="menuitem" data-act><span class="menu-check">${icon('scan-text')}</span><span class="menu-text"><strong>Compléter avec un acte…</strong><small>Photo ou PDF, à choisir ou à déposer sur la page.</small></span></button>` : ''}
     <hr>
     ${activeTree?.cloud && canEdit() ? `<button type="button" role="menuitem" data-share><span class="menu-check">${icon('share-2')}</span><span class="menu-text"><strong>Partager cet arbre…</strong><small>En lecture, ou une fiche à compléter.</small></span></button>` : ''}
-    <button type="button" role="menuitem" data-export><span class="menu-check">${icon('download')}</span><span class="menu-text"><strong>Exporter cet arbre en GEDCOM</strong>${hasFiles ? '<small>Sans les photos et documents.</small>' : ''}</span></button>
-    ${hasFiles ? `<button type="button" role="menuitem" data-export-files><span class="menu-check">${icon('file-archive')}</span><span class="menu-text"><strong>Exporter avec les photos (.zip)</strong><small>Une sauvegarde complète, que Rameau sait réimporter.</small></span></button>` : ''}
+    ${confidential ? `<button type="button" role="menuitem" data-export-share><span class="menu-check">${icon('file-up')}</span><span class="menu-text"><strong>Exporter pour partager</strong><small>GEDCOM sans les données marquées confidentielles.</small></span></button>` : ''}
+    <button type="button" role="menuitem" data-export><span class="menu-check">${icon('download')}</span><span class="menu-text"><strong>${confidential ? 'Exporter tout l’arbre en GEDCOM' : 'Exporter cet arbre en GEDCOM'}</strong>${confidential || hasFiles ? `<small>${[confidential && 'Pour tes sauvegardes : données confidentielles comprises.', hasFiles && 'Sans les photos et documents.'].filter(Boolean).join(' ')}</small>` : ''}</span></button>
+    ${hasFiles ? `<button type="button" role="menuitem" data-export-files><span class="menu-check">${icon('file-archive')}</span><span class="menu-text"><strong>Exporter avec les photos (.zip)</strong><small>Une sauvegarde complète, que Rameau sait réimporter.${confidential ? ' Données confidentielles comprises.' : ''}</small></span></button>` : ''}
     ${ownsActive ? `<hr><button type="button" role="menuitem" class="menu-danger" data-forget>
       <span class="menu-check">${icon('trash-2')}</span>
       <span class="menu-text"><strong>Supprimer « ${html(activeTree.name)} » ${where}</strong><small>${activeTree.cloud ? 'Les personnes avec qui tu le partages n’y auront plus accès. ' : ''}Exporte d’abord le GED si tu veux en garder une copie.</small></span>
@@ -1554,6 +1625,7 @@ treeMenu.addEventListener('click', event => {
   if (choice.hasAttribute('data-import')) fileInput.click();
   if (choice.hasAttribute('data-act')) actReader.open();
   if (choice.hasAttribute('data-export')) exportTree();
+  if (choice.hasAttribute('data-export-share')) exportForSharing();
   if (choice.hasAttribute('data-export-files')) exportWithFiles();
   if (choice.hasAttribute('data-upload')) uploadActiveTree();
 });
@@ -2463,6 +2535,17 @@ function renderWelcome() {
 
 function exportTree() {
   download(new Blob([exportGedcom(data)], { type: 'text/plain;charset=utf-8' }), '.ged');
+}
+
+function exportForSharing() {
+  const { roots, people, details } = shareableCopy(data);
+  if (!roots.some(record => record.tag === 'INDI')) {
+    $('#file-status').textContent = 'Toutes les fiches de cet arbre sont marquées confidentielles : il n’y a rien à partager.';
+    return;
+  }
+  download(new Blob([exportGedcom({ roots })], { type: 'text/plain;charset=utf-8' }), ' - à partager.ged');
+  const left = [people && plural(people, 'fiche'), details && plural(details, 'information')].filter(Boolean).join(' et ');
+  $('#file-status').textContent = `Exporté sans ${left} ${people + details > 1 ? 'marquées confidentielles' : 'marquée confidentielle'}. Relis les notes et textes libres : ils peuvent encore citer quelqu’un.`;
 }
 
 async function exportWithFiles() {

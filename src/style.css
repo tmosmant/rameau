@@ -72,6 +72,15 @@ kbd { border: 1px solid var(--edge); border-radius: 4px; background: var(--sunke
 .import:hover { background: var(--green-hover); }
 #file-status { color: var(--danger); font-size: 12px; line-height: 1.5; margin: 0 0 8px; }
 #file-status:empty { margin: 0; }
+#import-notice { margin: 0 0 8px; padding: 6px 12px; border-radius: 8px; background: var(--warn-bg); color: var(--warn); font-size: 13px; }
+#import-notice .notice-row { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; }
+#import-notice p { margin: 0; }
+#import-notice .import { min-height: 32px; flex: none; }
+#import-notice summary { cursor: pointer; padding: 4px 0; font-weight: 600; }
+#import-notice details { max-height: 34vh; overflow: auto; }
+#import-notice h3 { margin: 8px 0 2px; font-size: 13px; }
+#import-notice ul { margin: 0; padding-left: 18px; overflow-wrap: anywhere; }
+@media (max-width: 460px) { #import-notice .notice-row span { display: none; } }
 .tree-switcher { position: relative; flex: 0 1 auto; min-width: 120px; }
 .tree-button { display: flex; align-items: center; gap: 8px; max-width: min(300px, 100%); min-height: 38px; padding: 3px 10px; border: 1px solid var(--edge); border-radius: 8px; background: transparent; color: var(--ink); text-align: left; }
 .tree-button-text { display: grid; min-width: 0; line-height: 1.25; }
@@ -286,7 +295,8 @@ dialog p { color: var(--muted); font-size: 13px; line-height: 1.4; margin: 6px 0
   .zoom { right: 8px; }
 }
 
-@media (max-width: 350px) { .legend { display: none; } }
+@media (max-width: 830px) { #sign-in { display: none; } }
+@media (max-width: 380px) { .legend { display: none; } }
 @media (max-width: 460px) {
   #active-details { display: none; }
   .legend { flex-direction: column; align-items: flex-start; gap: 4px; padding: 6px 8px; }

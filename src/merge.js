@@ -1,4 +1,4 @@
-import { buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel, nameKey } from './gedcom.js';
+import { buildProject, clearDisproven, formatGedcomDate, formatPlace, gedcomFieldLabel, isDisproven, nameKey } from './gedcom.js';
 import { editableCopy, familyOverview, lineage } from './kinship.js';
 
 // Merging two records of the same person. Everything both records say is kept once; where they
@@ -90,7 +90,10 @@ function redirect(roots, from, to) {
       if (!linkTags.has(child.tag)) return !(record.id === to && ['ASSO', 'ALIA'].includes(child.tag) && child.value === to);
       const key = `${child.tag} ${child.value}`;
       if (!seen.has(key)) return seen.set(key, child);
-      absorb(seen.get(key), child);
+      const twin = seen.get(key);
+      // One record refutes the filiation and the other states it: it stays established.
+      if (isDisproven(twin) !== isDisproven(child)) for (const link of [twin, child]) clearDisproven(link);
+      absorb(twin, child);
       return false;
     });
   }

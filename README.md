@@ -13,13 +13,14 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 
 ## Fonctionnalités
 
-- **Import et export GEDCOM** : le fichier `.ged` est lu localement, modifié dans l’appli, puis réexporté.
+- **Import et export GEDCOM** : le fichier `.ged` est lu localement, modifié dans l’appli, puis réexporté. Un arbre importé sans compte s’enregistre sur l’appareil en un clic. Les lignes illisibles et les liens sans destination sont signalés à l’import.
+- **Export pour partager** : quand le fichier contient des données marquées confidentielles (`RESN`), un second export les laisse de côté, avec les liens, notes, sources et événements de couple qui ne concernaient qu’elles. Les textes libres ne sont pas relus.
 - **Arbre interactif** sur Canvas, en **vue centrée** sur une personne ou en **arbre complet**, avec zoom, recentrage, plein écran et navigation au pavé tactile ou au doigt.
 - **Interface compacte** : une barre (arbre ouvert, recherche, outils, ajout, compte) et une ligne pour la personne active et le choix de la vue, pour laisser la place à l’arbre sur les petits écrans.
 - **Menu des arbres** : un clic sur le nom de l’arbre ouvre un menu qui liste les arbres enregistrés sur l’appareil, l’arbre d’exemple, le partage, l’import et l’export d’un fichier. Le crayon à côté d’un arbre le renomme, et l’arbre ouvert peut y être supprimé.
 - **Recherche** par nom ou prénom avec suggestions, accessible avec la touche `/`, y compris en plein écran.
 - **Fiches détaillées** : consultation et modification dans la même fenêtre, section par section ; événements, lieux, professions, parrains et marraines, témoins, heure, poids et taille, circonstances du décès, mariages civil et religieux (champs des exports Cent Familles compris).
-- **Section Famille** : chaque emplacement (parents, frères et sœurs, partenaires, enfants de chaque union) a un bouton **+** pour relier une personne existante ou en créer une nouvelle. Les liens impossibles sont refusés et les écarts d’âge improbables signalés.
+- **Section Famille** : chaque emplacement (parents, frères et sœurs, partenaires, enfants de chaque union) a un bouton **+** pour relier une personne existante ou en créer une nouvelle. Les liens impossibles sont refusés et les écarts d’âge improbables signalés. Une filiation réfutée dans le fichier (`STAT DISPROVEN`) est mentionnée sur la fiche, sans compter dans l’arbre.
 - **Outils** (dans la barre du haut) :
   - **Dates à fêter** : anniversaires, anniversaires de mariage et dates de mémoire de l’année à venir, à partir des dates complètes de l’arbre.
   - **Lien de parenté** : « Qui est… pour… ? », avec les ancêtres communs ou les mariages qui relient deux personnes, et le chemin affiché dans l’arbre.
@@ -71,7 +72,7 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 
 ## Données
 
-Sans compte, tout reste sur ton appareil : le GED est lu par le navigateur et n’est envoyé à aucun serveur. Les arbres modifiés sont enregistrés dans IndexedDB, et les préférences dans le stockage local du navigateur.
+Sans compte, tout reste sur ton appareil : le GED est lu par le navigateur et n’est envoyé à aucun serveur. Les arbres enregistrés ou modifiés sont gardés dans IndexedDB, et les préférences dans le stockage local du navigateur.
 
 Une fois connecté, les arbres créés ou importés sont envoyés compressés (gzip) dans une base [Cloudflare D1](https://developers.cloudflare.com/d1/) et ne sont visibles que par leur propriétaire et les adresses avec qui il les partage. Un arbre déjà enregistré sur l’appareil peut être copié dans le compte depuis le menu des arbres. L’import et l’export GEDCOM restent disponibles dans tous les cas.
 
@@ -121,6 +122,7 @@ L’API est dans [`worker/index.js`](worker/index.js) et le schéma de la base d
 
 ```sh
 npm test         # tests node:test (dossier test/)
+npm run test:browser  # parcours dans Chromium (dossier e2e/) ; la première fois : npx playwright install chromium
 npm run build    # build de production dans dist/
 npm run preview  # sert le build localement
 ```
@@ -129,7 +131,7 @@ npm run preview  # sert le build localement
 
 Rameau est hébergé sur [Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/) (ressources statiques, mode application monopage), à l’adresse [rameau.mosmant.fr](https://rameau.mosmant.fr/). La configuration est dans [`wrangler.jsonc`](wrangler.jsonc).
 
-- **Production** : après chaque push sur `main`, Cloudflare Workers Builds lance `npm test && npm run build` puis `npx wrangler deploy`, qui publie le dossier `dist`. Si un test échoue, rien n’est déployé.
+- **Production** : après chaque push sur `main`, Cloudflare Workers Builds lance `npm test && npm run build` puis `npx wrangler deploy`, qui publie le dossier `dist`. Si un test échoue, rien n’est déployé. Les tests dans un navigateur (`npm run test:browser`) se lancent à la main.
 - **Aperçus de PR** : chaque pull request reçoit une URL d’aperçu (`npm run build` puis `npx wrangler preview`), indiquée par Cloudflare dans la PR. Les tests ne tournent pas sur les aperçus. Attention : les aperçus utilisent la même base D1 que la production.
 - **Base D1** : la base `rameau` est liée au Worker sous le nom `DB`. Une nouvelle migration (`migrations/*.sql`) s’applique avec `npx wrangler d1 migrations apply DB --remote`, avant de fusionner le code qui en dépend.
 - **Limites des arbres en ligne** : 20 arbres et 15 Mo compressés par compte, 10 Mo d’historique (les modifications les plus anciennes sont oubliées), et plus de nouvel arbre quand la base dépasse 400 Mo sur les 500 Mo gratuits.

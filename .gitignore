@@ -6,3 +6,5 @@ dist/
 *.gedcom
 *.gedzip
 .wrangler/
+test-results/
+playwright-report/
