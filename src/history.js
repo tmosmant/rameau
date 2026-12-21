@@ -6,7 +6,7 @@ import { buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel } from '.
 export const historyLimit = 200;
 export const changeActions = {
   create: 'Fiche ajoutée', edit: 'Fiche modifiée', link: 'Lien ajouté', unlink: 'Lien retiré', merge: 'Fiches fusionnées',
-  media: 'Photos ou documents modifiés', unmedia: 'Photo ou document supprimé', undo: 'Annulation', redo: 'Rétablissement',
+  media: 'Photos ou documents modifiés', unmedia: 'Photo ou document supprimé', act: 'Acte lu et ajouté', undo: 'Annulation', redo: 'Rétablissement',
 };
 
 /** The file of a deleted photo is erased, so bringing its record back would show nothing. */

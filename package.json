@@ -10,7 +10,8 @@
     "test": "node --test"
   },
   "dependencies": {
-    "lucide-static": "0.563.0"
+    "lucide-static": "0.563.0",
+    "pdfjs-dist": "^6.5.438"
   },
   "devDependencies": {
     "vite": "^7.3.0",

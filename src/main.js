@@ -10,8 +10,9 @@ import { eventChildren, eventLabel, familyEventLabel, hasContent, visibleEvents 
 import { profileSections } from './profile-sections.js';
 import { familyOverview, linkPeople, planLink, unlinkPerson } from './kinship.js';
 import { deleteLocalTree, listLocalTrees, loadLocalTree, renameLocalTree, saveLocalTree } from './local-trees.js';
-import { ConflictError, addCloudRelative, createCloudTree, currentAccount, deleteCloudTree, downloadFile, forgetAccount, grantPerson, isCloudId, listCloudChanges, listCloudTrees, listShares, loadCloudChange, loadCloudTree, removeFile, renameCloudTree, revokePerson, saveCloudTree, shareTree, signInUrl, signOutUrl, unshareTree, uploadFile } from './cloud.js';
-import { adoptFiles, fileExtension, maxFileBytes, mediaFolder, mediaItems, mediaTypes, storedNames } from './media.js';
+import { ConflictError, addCloudRelative, createCloudTree, currentAccount, deleteCloudTree, downloadFile, extractAct, forgetAccount, grantPerson, isCloudId, listCloudChanges, listCloudTrees, listShares, loadCloudChange, loadCloudTree, removeFile, renameCloudTree, revokePerson, saveCloudTree, shareTree, signInUrl, signOutUrl, transcribeAct, unshareTree, uploadFile } from './cloud.js';
+import { createActReader } from './act-view.js';
+import { addMedia, adoptFiles, fileExtension, maxFileBytes, mediaFolder, mediaItems, mediaTypes, storedNames } from './media.js';
 import { deleteFile, forgetTree, readFile, writeFile } from './media-store.js';
 import { setMarkup } from './markup.js';
 import { createMedia } from './media-view.js';
@@ -30,7 +31,7 @@ import { bindTouchNavigation } from './touch-navigation.js';
 import { matchRanges, searchPeople, searchTerms } from './person-search.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
-const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down,merge,link,undo-2,redo-2}.svg', { eager: true, query: '?raw', import: 'default' });
+const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down,merge,link,undo-2,redo-2,scan-text}.svg', { eager: true, query: '?raw', import: 'default' });
 const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '';
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -67,6 +68,7 @@ document.querySelector('#app').innerHTML = `
     </div>
     <div class="search-wrap"><label class="search">${icon('search')}<input id="search" type="search" aria-label="Rechercher par nom ou prénom" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="results" placeholder="Rechercher un nom, un prénom…" autocomplete="off"><kbd>/</kbd></label><div id="results" hidden></div></div>
     <input id="file" type="file" accept=".ged,.gedcom,.zip,.gdz,text/plain,application/zip" hidden>
+    <input id="act-file" type="file" accept="image/*,application/pdf" multiple hidden>
     <input id="media-file" type="file" accept="image/*,application/pdf" multiple hidden>
     <nav class="topbar-actions" aria-label="Outils, ajout et compte">
       <button id="tools" class="quiet" type="button">${icon('wrench')} <span>Outils</span><b id="tools-badge" hidden></b></button>
@@ -173,6 +175,7 @@ document.querySelector('#app').innerHTML = `
           <h2 id="editor-title"></h2>
           <p id="editor-context" class="sheet-meta" hidden></p>
         </div>
+        <button id="editor-from-act" class="secondary" type="button" title="Lire un acte en photo ou en PDF">${icon('scan-text')} <span>Depuis un acte</span></button>
         <div id="editor-mode" class="mode-switch" role="group" aria-label="Mode de la fiche">
           <button id="view-person" type="button" aria-pressed="false">${icon('eye')} <span>Consulter</span></button>
           <button type="button" aria-pressed="true">${icon('pencil')} <span>Modifier</span></button>
@@ -199,6 +202,24 @@ document.querySelector('#app').innerHTML = `
     </form>
     <ul id="editor-suggestions" role="listbox" aria-label="Suggestions de l’arbre" hidden></ul>
   </dialog>
+  <dialog id="act-dialog" class="person-sheet" aria-labelledby="act-title">
+    <header class="editor-head">
+      <div class="editor-heading"><h2 id="act-title">Compléter l’arbre avec un acte</h2></div>
+      <button class="icon-button" type="button" data-close aria-label="Fermer">${icon('x')}</button>
+    </header>
+    <div class="editor-body act-body"></div>
+    <footer class="editor-foot">
+      <p id="act-error" role="alert"></p>
+      <div class="editor-foot-row">
+        <div class="act-options"></div>
+        <div class="editor-buttons">
+          <button id="act-cancel" class="secondary" type="button" data-close>Annuler</button>
+          <button id="act-save" class="import" type="button">Ajouter à l’arbre</button>
+        </div>
+      </div>
+    </footer>
+  </dialog>
+  <div id="drop-hint" popover="manual">${icon('scan-text')}<strong>Dépose ton fichier</strong><span>Un acte en photo ou en PDF pour compléter l’arbre, ou un fichier GEDCOM à ouvrir</span></div>
   <dialog id="print-dialog" class="person-sheet" aria-labelledby="print-title">
     <header class="editor-head">
       <div class="editor-heading"><h2 id="print-title">Imprimer</h2></div>
@@ -1305,10 +1326,13 @@ document.addEventListener('keydown', event => {
 });
 
 const fileInput = $('#file');
-fileInput.addEventListener('change', async () => {
+fileInput.addEventListener('change', () => {
   const [file] = fileInput.files;
   fileInput.value = '';
-  if (!file) return;
+  if (file) importFile(file);
+});
+
+async function importFile(file) {
   const current = ++importVersion;
   $('#file-status').textContent = 'Lecture du fichier…';
   try {
@@ -1340,7 +1364,7 @@ fileInput.addEventListener('change', async () => {
   } catch (error) {
     if (current === importVersion) $('#file-status').textContent = error.message || 'Impossible de lire ce fichier.';
   }
-});
+}
 
 /** Reads a GEDCOM, alone or in an archive with its photos (GEDZIP). */
 async function readImport(file) {
@@ -1467,6 +1491,7 @@ async function fillTreeMenu() {
     <hr>` : ''}
     ${item({ attrs: 'data-demo', checked: demoActive, title: 'Arbre d’exemple', detail: 'Famille Moreau', symbol: icon('sprout') })}
     <button type="button" role="menuitem" data-import><span class="menu-check">${icon('upload')}</span><span class="menu-text"><strong>Importer un fichier GEDCOM…</strong><small>Fichier .ged, ou .zip avec les photos.</small></span></button>
+    ${canEdit() ? `<button type="button" role="menuitem" data-act><span class="menu-check">${icon('scan-text')}</span><span class="menu-text"><strong>Compléter avec un acte…</strong><small>Photo ou PDF, à choisir ou à déposer sur la page.</small></span></button>` : ''}
     <hr>
     ${activeTree?.cloud && canEdit() ? `<button type="button" role="menuitem" data-share><span class="menu-check">${icon('share-2')}</span><span class="menu-text"><strong>Partager cet arbre…</strong><small>En lecture, ou une fiche à compléter.</small></span></button>` : ''}
     <button type="button" role="menuitem" data-export><span class="menu-check">${icon('download')}</span><span class="menu-text"><strong>Exporter cet arbre en GEDCOM</strong>${hasFiles ? '<small>Sans les photos et documents.</small>' : ''}</span></button>
@@ -1501,6 +1526,7 @@ treeMenu.addEventListener('click', event => {
   if (choice.hasAttribute('data-rename')) openRename(choice.dataset.rename, choice.dataset.name);
   if (choice.hasAttribute('data-share')) openShares();
   if (choice.hasAttribute('data-import')) fileInput.click();
+  if (choice.hasAttribute('data-act')) actReader.open();
   if (choice.hasAttribute('data-export')) exportTree();
   if (choice.hasAttribute('data-export-files')) exportWithFiles();
   if (choice.hasAttribute('data-upload')) uploadActiveTree();
@@ -1656,8 +1682,13 @@ function openEditor(id = null, link = null, prefill = {}, section = '') {
     eyebrow: person ? '' : link ? linkTitle(link) : 'Ajouter une personne',
     context: person ? personMeta(person, profileSections(person)) : link ? linkContext(link) : editing.newTree ? 'Cette fiche commencera un nouvel arbre local.' : '',
   });
+  $('#editor-from-act').hidden = Boolean(person || link);
   prepareEditorSuggestions(data);
 }
+$('#editor-from-act').onclick = () => {
+  editor.close();
+  actReader.open();
+};
 
 async function savePersonFromEditor(form, initial) {
   if (savingPerson || !editing) return;
@@ -1813,6 +1844,85 @@ const media = createMedia($('#media-dialog'), $('#media-file'), {
     $('#profile-status').textContent = message;
     $('#profile-status').classList.toggle('is-progress', !failed);
   },
+});
+
+// --- Reading acts ---------------------------------------------------------------
+
+// Like a new person, an act dropped on the example starts a tree of its own.
+let blankTree = null;
+const actProject = () => demoActive ? blankTree ??= emptyTree() : data;
+
+async function saveAct({ files, subject, change }) {
+  if (savingPerson) throw new Error('Un enregistrement est déjà en cours.');
+  if (!canEdit()) throw new Error('Cet arbre est en lecture seule.');
+  savingPerson = true;
+  const added = [];
+  const base = actProject();
+  const { project, subject: id } = change(base);
+  try {
+    if (files.length && !activeTree) {
+      // Files need a tree to belong to: it is created with the people of the act, then receives the document.
+      await storeProject(project, demoActive ? subject : sourceName, { action: 'act', subject, base });
+      for (const { name, blob } of files) {
+        await putFile(activeTree.id, name, blob);
+        added.push(name);
+      }
+      await storeProject(addMedia(project, id, files), sourceName, { action: 'media', subject });
+    } else {
+      for (const { name, blob } of files) {
+        await putFile(activeTree.id, name, blob);
+        added.push(name);
+      }
+      await storeProject(files.length ? addMedia(project, id, files) : project, demoActive ? subject : sourceName, { action: 'act', subject, base });
+    }
+  } catch (error) {
+    if (activeTree) for (const name of added) dropFile(activeTree.id, name).catch(() => {});
+    throw error;
+  } finally {
+    savingPerson = false;
+  }
+  tools.close();
+  media.reset();
+  setBranchRoot(id);
+  openPerson(id, true, true);
+}
+
+const actReader = createActReader($('#act-dialog'), $('#act-file'), {
+  icon, html, avatarTone, lifespan: fields.dates[1], signInUrl,
+  getProject: actProject, canAttach: () => canStoreFiles(), save: saveAct,
+  transcribe: transcribeAct, extract: extractAct,
+  signedOut: () => !account,
+  access: () => !account ? 'La lecture se fait en ligne : connecte-toi pour l’utiliser.'
+    : account.offline ? 'La lecture se fait en ligne, et tu es hors ligne pour l’instant.'
+      : !account.acts ? 'La lecture d’actes n’est pas disponible pour le moment.'
+        : !canEdit() ? 'Cet arbre est en lecture seule : ouvre un de tes arbres pour le compléter.' : '',
+});
+
+const dropHint = $('#drop-hint');
+const carriesFiles = event => event.dataTransfer?.types.includes('Files');
+// A window with unsaved work keeps the page: the drop is ignored rather than losing it.
+const canDrop = () => !document.body.classList.contains('welcoming') && !savingPerson && !actReader.busy() &&
+  [...document.querySelectorAll('dialog[open]')].every(open => [profileDialog, $('#act-dialog'), $('#tools-dialog')].includes(open));
+function showDropHint(shown) {
+  if (dropHint.matches(':popover-open') !== shown) dropHint.togglePopover(shown);
+}
+window.addEventListener('dragover', event => {
+  if (!carriesFiles(event)) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = canDrop() ? 'copy' : 'none';
+  showDropHint(canDrop());
+});
+window.addEventListener('dragleave', event => { if (!event.relatedTarget) showDropHint(false); });
+window.addEventListener('drop', event => {
+  if (!carriesFiles(event)) return;
+  event.preventDefault();
+  showDropHint(false);
+  const files = [...event.dataTransfer.files];
+  if (!files.length || !canDrop()) return;
+  const tree = files.find(file => /\.(?:ged|gedcom|zip|gdz)$/i.test(file.name));
+  if (!tree) return actReader.open(files);
+  actReader.close();
+  importFile(tree);
 });
 
 // Someone else changed the online tree: the local copy must not overwrite their work.
@@ -2297,6 +2407,7 @@ window.addEventListener('popstate', () => {
   if (linkDialog.open) linkDialog.close();
   if (shareDialog.open) shareDialog.close();
   mergeDialog.close();
+  actReader.close();
   tools.close();
   printing.close();
   showResults(false);
