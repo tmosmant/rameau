@@ -513,6 +513,8 @@ function writeSources(target, item, original, context) {
 
 function writeItem(target, item, original, context) {
   const kind = kindsFor(item.scope)[item.tag];
+  // Cent Familles writes empty placeholders ("1 DIV"): saving must not turn them into facts.
+  const placeholder = original && !target.value && !target.children.length;
   const removed = new Set();
   writeExtras([...target.children], item.extras, original?.extras ?? [], removed);
   writeSources(target, item, original, context);
@@ -529,7 +531,7 @@ function writeItem(target, item, original, context) {
   }
   target.children = target.children.filter(child => !removed.has(child));
   // A card that stays in the form means the event happened, even with no date or place.
-  if (!kind.valueLabel && item.tag !== 'RESI' && !target.value && !target.children.length) target.value = 'Y';
+  if (!placeholder && !kind.valueLabel && item.tag !== 'RESI' && !target.value && !target.children.length) target.value = 'Y';
 }
 
 function insertNew(record, nodes, scope) {

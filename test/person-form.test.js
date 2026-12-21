@@ -125,3 +125,12 @@ test('sources become shared records in files that use them', () => {
   assert.equal(text.match(/1 TITL Livret de famille/g).length, 1);
   assert.deepEqual(readPersonForm(saved, '@I1@').form.items.find(item => item.tag === 'BIRT').sources.map(source => source.text), ['État civil', 'Livret de famille']);
 });
+
+test('saving leaves the empty events written by other software as they are', () => {
+  const project = parseGedcom('0 HEAD\n0 @1@ INDI\n1 NAME Paul/Roy/\n1 FAMS @2@\n0 @2@ FAM\n1 HUSB @1@\n1 MARR\n1 DIV\n0 TRLR');
+  const { form, initial } = readPersonForm(project, '@1@');
+  form.items.push(newItem('DEAT'));
+  const text = exportGedcom(savePersonForm(project, form, initial).project);
+  assert.match(text, /1 MARR\r\n1 DIV\r\n/);
+  assert.match(text, /1 DEAT Y/);
+});

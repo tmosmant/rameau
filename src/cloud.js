@@ -10,13 +10,11 @@ const clientTree = tree => ({ ...tree, id: cloudPrefix + tree.id, cloud: true })
 
 export class ConflictError extends Error {}
 
-async function request(path, { method = 'GET', body, gzip } = {}) {
+async function request(path, { method = 'GET', body, form } = {}) {
   const headers = {};
   let payload;
-  if (gzip) {
-    headers['Content-Type'] = 'application/gzip';
-    payload = gzip;
-  } else if (body !== undefined) {
+  if (form) payload = form;
+  else if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
     payload = JSON.stringify(body);
   }
@@ -78,16 +76,37 @@ export async function loadCloudTree(id) {
   return { tree, project: parseGedcom(await decompress(response)) };
 }
 
-export async function createCloudTree(name, project) {
+// The tree, with the change that led to it when there is one (see history.js).
+async function treeForm(project, change) {
+  const form = new FormData();
+  form.set('gedcom', new Blob([await compress(exportGedcom(project))], { type: 'application/gzip' }));
+  if (change) {
+    const { records, ...entry } = change;
+    form.set('entry', JSON.stringify(entry));
+    form.set('change', new Blob([await compress(JSON.stringify(records))], { type: 'application/gzip' }));
+  }
+  return form;
+}
+
+export async function createCloudTree(name, project, change = null) {
   const query = new URLSearchParams({ name, people: project.people.size });
-  const response = await request(`/api/trees?${query}`, { method: 'POST', gzip: await compress(exportGedcom(project)) });
+  const response = await request(`/api/trees?${query}`, { method: 'POST', form: await treeForm(project, change) });
   return clientTree(await response.json());
 }
 
-export async function saveCloudTree(tree, project) {
+export async function saveCloudTree(tree, project, change = null) {
   const query = new URLSearchParams({ revision: tree.revision, people: project.people.size });
-  const response = await request(`/api/trees/${serverId(tree.id)}/gedcom?${query}`, { method: 'PUT', gzip: await compress(exportGedcom(project)) });
+  const response = await request(`/api/trees/${serverId(tree.id)}/gedcom?${query}`, { method: 'PUT', form: await treeForm(project, change) });
   return clientTree(await response.json());
+}
+
+/** Changes of an online tree, newest first, without their content. */
+export async function listCloudChanges(id) {
+  return (await (await request(`/api/trees/${serverId(id)}/changes`)).json()).changes;
+}
+
+export async function loadCloudChange(id, revision) {
+  return JSON.parse(await decompress(await request(`/api/trees/${serverId(id)}/changes/${revision}`)));
 }
 
 export async function renameCloudTree(id, name) {

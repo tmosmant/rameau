@@ -28,3 +28,12 @@ test('large indexes merge sorted chunks and cap the number of suggestions', asyn
   assert.deepEqual(searchSuggestions(index, 'surname', '460').map(item => item.value), ['Famille 460']);
   assert.deepEqual(searchSuggestions(index, 'surname', '4599').map(item => item.value), ['Famille 4599']);
 });
+
+test('the most used sources are offered before anything is typed', async () => {
+  const event = source => `1 BIRT\n2 SOUR ${source}`;
+  const tree = parseGedcom(['Directe', 'Livret de famille', 'Livret de Famille', '@S1@'].map((source, index) =>
+    `0 @I${index}@ INDI\n1 NAME P${index}\n${event(source)}`).join('\n') + '\n0 @S1@ SOUR\n1 TITL Archives');
+  const index = await buildSuggestionIndex(tree);
+  assert.deepEqual(searchSuggestions(index, 'source', '').map(item => item.value), ['Livret de famille', 'Directe', 'Archives']);
+  assert.deepEqual(searchSuggestions(index, 'source', 'arch').map(item => item.value), ['Archives']);
+});
