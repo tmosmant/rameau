@@ -7,9 +7,10 @@ import { emptyTree, exportGedcom, readPersonFields, savePerson } from './person-
 import { familyOverview, linkPeople, planLink, unlinkPerson } from './kinship.js';
 import { listLocalTrees, loadLocalTree, saveLocalTree } from './local-trees.js';
 import { bindTouchNavigation } from './touch-navigation.js';
+import { matchRanges, searchPeople, searchTerms } from './person-search.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
-const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,search,settings-2,network,file-text,upload,rotate-ccw,scan,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink}.svg', { eager: true, query: '?raw', import: 'default' });
+const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,scan,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink}.svg', { eager: true, query: '?raw', import: 'default' });
 const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '';
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -37,7 +38,7 @@ try {
 document.querySelector('#app').innerHTML = `
   <header class="topbar">
     <div class="brand"><div class="brand-icon">${icon('sprout')}</div><span>Rameau<span class="brand-dot">.</span></span></div>
-    <div class="search-wrap"><label class="search">${icon('search')}<input id="search" type="search" aria-label="Rechercher par nom ou prénom" aria-controls="results" placeholder="Rechercher un nom, un prénom…" autocomplete="off"><kbd>/</kbd></label><div id="results" hidden></div></div>
+    <div class="search-wrap"><label class="search">${icon('search')}<input id="search" type="search" aria-label="Rechercher par nom ou prénom" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="results" placeholder="Rechercher un nom, un prénom…" autocomplete="off"><kbd>/</kbd></label><div id="results" hidden></div></div>
     <nav class="topbar-actions" aria-label="Fichier et réglages">
       <button id="import" class="import" aria-label="Importer un fichier">${icon('upload')} <span>Importer<span class="wide-action-label"> un fichier</span></span></button>
       <button id="export" class="secondary" aria-label="Exporter le GED">${icon('download')} <span>Exporter<span class="wide-action-label"> le GED</span></span></button>
@@ -49,9 +50,11 @@ document.querySelector('#app').innerHTML = `
       <div class="tree-header">
         <div class="tree-heading">
           <div class="source-row">
-            ${icon('file-text')} <span id="filename"></span>
-            <select id="local-trees" aria-label="Ouvrir un arbre enregistré" hidden></select>
-            <button id="demo" class="text-button" hidden>${icon('rotate-ccw')} Revenir à l’exemple</button>
+            <div class="tree-switcher">
+              <button id="tree-button" class="tree-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="tree-menu" title="Changer d’arbre">${icon('file-text')}<span id="filename"></span>${icon('chevron-down')}</button>
+              <div id="tree-menu" role="menu" aria-label="Arbres" hidden></div>
+            </div>
+            <span id="tree-status" role="status"></span>
           </div>
           <div class="active-person">
             <h1 id="active-name"></h1>
@@ -59,7 +62,6 @@ document.querySelector('#app').innerHTML = `
           </div>
           <p id="active-details"></p>
           <p id="file-status" role="status"></p>
-          <p id="tree-status" role="status"></p>
         </div>
         <div class="tree-controls">
           <p id="summary"></p>
@@ -172,14 +174,15 @@ const fullscreenSearch = $('.fullscreen-search');
 const dialog = $('#settings-dialog');
 const editor = $('#person-editor');
 const personForm = $('#person-form');
-const savedTrees = $('#local-trees');
+const treeButton = $('#tree-button');
+const treeMenu = $('#tree-menu');
 let editing = null;
 let savingPerson = false;
 let activeTree = null;
 let sourceName = '';
 let demoActive = true;
 
-let data, layout, cardHeight, selected, focused, searchMatches;
+let data, layout, cardHeight, selected, focused, searchMatches, activeResult = -1;
 let rootId, visible, mode = 'branch';
 const branchDirections = {
   ancestors: ['Parents', 'Afficher les parents de'],
@@ -241,13 +244,11 @@ function setData(next, filename, isDemo, tree = null, route = null) {
   activeTree = tree;
   sourceName = filename;
   demoActive = isDemo;
-  savedTrees.value = tree?.id ?? '';
-  $('#tree-status').textContent = tree ? 'Enregistré sur cet appareil.' : '';
+  $('#tree-status').textContent = tree ? 'Enregistré sur cet appareil' : isDemo ? 'Exemple' : 'Pas encore enregistré';
   selected = focused = null;
   search.value = '';
-  results.hidden = true;
+  showResults(false);
   $('#filename').textContent = filename;
-  $('#demo').hidden = isDemo;
   const first = [...data.people.values()].find(person => {
     const families = [...person.families];
     return families.some(family => family.children.has(person.id)) &&
@@ -812,23 +813,56 @@ cards.addEventListener('click', event => {
   }
 });
 
-search.addEventListener('input', () => {
-  const query = normalize(search.value).trim().split(/\s+/).filter(Boolean);
-  results.hidden = !query.length;
-  searchMatches = [];
-  if (query.length) {
-    for (const person of data.people.values()) {
-      if (query.every(term => normalize(person.aliases).includes(term))) searchMatches.push(person);
-      if (searchMatches.length === 10) break;
-    }
+
+function setActiveResult(index) {
+  const options = [...results.querySelectorAll('[role="option"]')];
+  activeResult = options.length ? (index + options.length) % options.length : -1;
+  options.forEach((option, at) => option.setAttribute('aria-selected', String(at === activeResult)));
+  const active = options[activeResult];
+  if (active) {
+    search.setAttribute('aria-activedescendant', active.id);
+    active.scrollIntoView({ block: 'nearest' });
+  } else search.removeAttribute('aria-activedescendant');
+}
+function showResults(open) {
+  results.hidden = !open;
+  search.setAttribute('aria-expanded', String(open));
+  if (!open) setActiveResult(-1);
+}
+function highlighted(text, query) {
+  let out = '';
+  let from = 0;
+  for (const [start, end] of matchRanges(text, query)) {
+    out += `${html(text.slice(from, start))}<mark>${html(text.slice(start, end))}</mark>`;
+    from = end;
   }
-  results.innerHTML = searchMatches.length ? searchMatches.map(person =>
-    `<button data-result="${html(person.id)}"><strong>${html(person.name)}</strong><small>${html(fields.dates[1](person))}</small></button>`).join('') :
-    '<p>Aucune personne trouvée.</p>';
-});
+  return out + html(text.slice(from));
+}
+function renderSearch() {
+  const query = search.value;
+  const { matches, total } = searchPeople(data.people.values(), query);
+  searchMatches = matches;
+  if (!searchTerms(query).length) return showResults(false);
+  const rows = matches.map((person, index) => {
+    const meta = [fields.dates[1](person), person.place].filter(Boolean).join(' · ');
+    const tone = person.sex === 'F' ? 'rose' : person.sex === 'M' ? 'sage' : 'neutral';
+    return `<li id="result-${index}" role="option" aria-selected="false" data-result="${html(person.id)}">
+      <span class="avatar ${tone}" aria-hidden="true">${html(person.initials)}</span>
+      <span class="result-text"><span class="result-name">${highlighted(person.name, query)}</span>${meta ? `<span class="result-meta">${html(meta)}</span>` : ''}</span>
+    </li>`;
+  }).join('');
+  const more = total - matches.length;
+  results.innerHTML = matches.length
+    ? `<ul role="listbox" aria-label="Personnes trouvées">${rows}</ul>${more > 0 ? `<p class="results-more">${plural(more, 'autre personne', 'autres personnes')} · précisez la recherche</p>` : ''}`
+    : `<p class="results-empty">Aucune personne ne correspond à « ${html(query.trim())} ».</p>`;
+  showResults(true);
+  setActiveResult(matches.length ? 0 : -1);
+}
+search.addEventListener('input', renderSearch);
+search.addEventListener('focus', () => { if (search.value.trim() && results.hidden) renderSearch(); });
 function selectSearchResult(id) {
   search.value = data.people.get(id).name;
-  results.hidden = true;
+  showResults(false);
   search.blur();
   findPerson(id);
 }
@@ -837,33 +871,31 @@ search.addEventListener('keydown', event => {
   if (event.isComposing || results.hidden) return;
   if (event.key === 'Enter' && searchMatches?.length) {
     event.preventDefault();
-    selectSearchResult(searchMatches[0].id);
+    selectSearchResult(searchMatches[Math.max(activeResult, 0)].id);
   }
   if (event.key === 'Escape') {
     event.preventDefault();
     event.stopPropagation();
-    results.hidden = true;
+    showResults(false);
   }
-  if (event.key === 'ArrowDown') {
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault();
-    results.querySelector('button')?.focus();
+    setActiveResult(activeResult + (event.key === 'ArrowDown' ? 1 : -1));
   }
+});
+results.addEventListener('mousedown', event => event.preventDefault());
+results.addEventListener('mousemove', event => {
+  const option = event.target.closest('[role="option"]');
+  if (option) setActiveResult([...results.querySelectorAll('[role="option"]')].indexOf(option));
 });
 results.addEventListener('click', event => {
   const result = event.target.closest('[data-result]');
   if (!result) return;
   selectSearchResult(result.dataset.result);
 });
-results.addEventListener('keydown', event => {
-  if (event.key !== 'Escape') return;
-  event.preventDefault();
-  event.stopPropagation();
-  results.hidden = true;
-  search.focus({ preventScroll: true });
-});
 document.addEventListener('click', event => {
   const path = event.composedPath();
-  if (!path.includes(searchWrap) && !path.includes(fullscreenButton)) results.hidden = true;
+  if (!path.includes(searchWrap) && !path.includes(fullscreenButton)) showResults(false);
 });
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && fullscreenFallback && !dialog.open && !editor.open) {
@@ -903,10 +935,6 @@ function loadDemo(route = null) {
   $('#file-status').textContent = '';
   setData(parseGedcom(demo), 'Famille Moreau', true, null, route);
 }
-$('#demo').onclick = () => {
-  loadDemo();
-  rememberTree(null);
-};
 function renderSettings() {
   $('#choices').innerHTML = Object.entries(fields).map(([field, [label]]) =>
     `<label class="choice"><span>${label}</span><input type="checkbox" value="${field}" ${preferences.includes(field) ? 'checked' : ''}></label>`).join('');
@@ -940,16 +968,74 @@ function rememberTree(id) {
   } catch { /* Saved trees can still be opened from the list. */ }
 }
 
-async function refreshSavedTrees() {
-  const trees = await listLocalTrees();
-  savedTrees.replaceChildren(new Option('Arbres enregistrés…', ''));
-  for (const tree of trees) {
-    const date = new Date(tree.updatedAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
-    savedTrees.add(new Option(`${tree.name} · ${date}`, tree.id));
-  }
-  savedTrees.hidden = !trees.length;
-  savedTrees.value = activeTree?.id ?? '';
+function treeMenuItems() {
+  return [...treeMenu.querySelectorAll('[role^="menuitem"]:not(:disabled)')];
 }
+function closeTreeMenu(focus = false) {
+  if (treeMenu.hidden) return;
+  treeMenu.hidden = true;
+  treeButton.setAttribute('aria-expanded', 'false');
+  if (focus) treeButton.focus({ preventScroll: true });
+}
+async function openTreeMenu() {
+  let trees = [];
+  try { trees = await listLocalTrees(); } catch { /* The example and import stay available. */ }
+  const updated = time => new Date(time).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+  const item = ({ attrs, checked, title, detail, symbol }) => `<button type="button" role="menuitemradio" aria-checked="${checked}" ${attrs}>
+      <span class="menu-check">${checked ? icon('check') : symbol ?? ''}</span>
+      <span class="menu-text"><strong>${html(title)}</strong>${detail ? `<small>${html(detail)}</small>` : ''}</span>
+    </button>`;
+  const rows = trees.map(tree => item({
+    attrs: `data-tree="${html(tree.id)}"`, checked: tree.id === activeTree?.id, title: tree.name,
+    detail: [tree.people ? plural(tree.people, 'personne') : '', `modifié le ${updated(tree.updatedAt)}`].filter(Boolean).join(' · '),
+  }));
+  if (!activeTree && !demoActive) {
+    rows.unshift(item({ attrs: 'disabled', checked: true, title: sourceName,
+      detail: `${plural(data.people.size, 'personne')} · pas encore enregistré, il le sera à la première modification` }));
+  }
+  treeMenu.innerHTML = `
+    <p class="menu-label">Arbres sur cet appareil</p>
+    ${rows.join('') || '<p class="menu-empty">Aucun pour l’instant. Un arbre importé est enregistré ici dès sa première modification.</p>'}
+    <hr>
+    ${item({ attrs: 'data-demo', checked: demoActive, title: 'Arbre d’exemple', detail: 'Famille Moreau', symbol: icon('sprout') })}
+    <button type="button" role="menuitem" data-import><span class="menu-check">${icon('upload')}</span><span class="menu-text"><strong>Importer un fichier GEDCOM…</strong></span></button>`;
+  treeMenu.hidden = false;
+  treeButton.setAttribute('aria-expanded', 'true');
+  (treeMenu.querySelector('[aria-checked="true"]:not(:disabled)') ?? treeMenuItems()[0])?.focus({ preventScroll: true });
+}
+treeButton.addEventListener('click', () => {
+  if (treeMenu.hidden) openTreeMenu();
+  else closeTreeMenu();
+});
+treeMenu.addEventListener('click', event => {
+  const choice = event.target.closest('button');
+  if (!choice || choice.disabled) return;
+  closeTreeMenu();
+  if (choice.dataset.tree && choice.dataset.tree !== activeTree?.id) openSavedTree(choice.dataset.tree);
+  if (choice.hasAttribute('data-demo') && !demoActive) {
+    loadDemo();
+    rememberTree(null);
+  }
+  if (choice.hasAttribute('data-import')) fileInput.click();
+});
+treeMenu.addEventListener('keydown', event => {
+  const items = treeMenuItems();
+  const at = items.indexOf(document.activeElement);
+  const move = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[event.key];
+  if (move !== undefined) {
+    event.preventDefault();
+    items[(move + items.length) % items.length]?.focus();
+  }
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    closeTreeMenu(true);
+  }
+  if (event.key === 'Tab') closeTreeMenu();
+});
+document.addEventListener('click', event => {
+  if (!event.composedPath().includes(treeMenu.parentElement)) closeTreeMenu();
+});
 
 async function openSavedTree(id, route = null) {
   const current = ++importVersion;
@@ -962,14 +1048,10 @@ async function openSavedTree(id, route = null) {
   } catch (error) {
     if (current === importVersion) {
       $('#file-status').textContent = error.message || 'Impossible d’ouvrir cet arbre.';
-      savedTrees.value = activeTree?.id ?? '';
     }
   }
 }
 
-savedTrees.addEventListener('change', () => {
-  if (savedTrees.value) openSavedTree(savedTrees.value);
-});
 
 
 let indexedProject;
@@ -1034,9 +1116,7 @@ async function storeProject(project, name) {
   invalidateEditorSuggestions();
   data = project;
   $('#filename').textContent = sourceName;
-  $('#demo').hidden = false;
-  $('#tree-status').textContent = 'Enregistré sur cet appareil.';
-  refreshSavedTrees().catch(() => {});
+  $('#tree-status').textContent = 'Enregistré sur cet appareil';
 }
 
 const linkDialog = $('#link-dialog');
@@ -1183,7 +1263,7 @@ async function detachMember(button) {
     rebuild();
     openPerson(data.people.has(anchorId) ? anchorId : member, true, false);
   } catch (error) {
-    $('#tree-status').textContent = error.message || 'Impossible de détacher cette personne.';
+    $('#file-status').textContent = error.message || 'Impossible de détacher cette personne.';
   } finally {
     savingPerson = false;
   }
@@ -1243,7 +1323,7 @@ window.addEventListener('popstate', () => {
   if (editor.open) editor.close();
   if (dialog.open) dialog.close();
   if (linkDialog.open) linkDialog.close();
-  results.hidden = true;
+  showResults(false);
   if (route.tree === treeKey || (route.saved && route.saved === activeTree?.id)) {
     showPersonRoute(route);
   } else if (route.saved) {
@@ -1258,7 +1338,6 @@ window.addEventListener('popstate', () => {
 
 const initialRoute = readPersonRoute();
 loadDemo(initialRoute.tree === 'demo' ? initialRoute : null);
-refreshSavedTrees().catch(() => {});
 try {
   const saved = initialRoute.saved ?? localStorage.getItem('rameau-active-tree');
   if (saved) openSavedTree(saved, initialRoute.saved === saved ? initialRoute : null);
