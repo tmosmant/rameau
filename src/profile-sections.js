@@ -1,7 +1,8 @@
+import { hasContent } from './events.js';
 import { itemKinds } from './person-form.js';
 
-const eventOrder = ['BIRT', 'CHR', 'BAPM', 'CONF', 'FCOM', 'GRAD', 'ORDN', 'NATU', 'EMIG', 'IMMI', 'CENS', 'RETI', 'EVEN', 'WILL', 'DEAT', 'BURI', 'CREM', 'PROB'];
-const factTags = new Set(Object.keys(itemKinds).filter(tag => itemKinds[tag].group === 'facts'));
+export const eventOrder = ['BIRT', 'CHR', 'BAPM', 'CONF', 'FCOM', 'GRAD', 'ORDN', 'NATU', 'EMIG', 'IMMI', 'CENS', 'RETI', 'EVEN', 'WILL', 'DEAT', 'BURI', 'CREM', 'PROB'];
+export const factTags = new Set(Object.keys(itemKinds).filter(tag => itemKinds[tag].group === 'facts'));
 const noteTags = new Set(['NOTE', 'SNOTE']);
 const sourceTags = new Set(['SOUR', 'OBJE']);
 // Bookkeeping written by genealogy software, of no use when reading a profile.
@@ -9,7 +10,6 @@ const technicalTags = new Set(['REFN', 'RIN', 'CHAN', 'UID', '_UID', 'RESN', 'SU
 const sexNames = { M: 'Homme', F: 'Femme', X: 'Autre' };
 
 const nameText = text => text.replace(/[/_]/g, ' ').replace(/ +/g, ' ').trim();
-const hasContent = node => Boolean(node.value.trim()) || node.children.some(hasContent);
 
 /**
  * Sorts the fields of a person's record into the sections of the profile. What the header
