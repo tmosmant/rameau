@@ -58,8 +58,8 @@ export function drawingSheets(drawing, plan, title) {
       if (!content) continue;
       const name = `${String.fromCharCode(65 + row % 26)}${row > 25 ? Math.floor(row / 26) : ''}${column + 1}`;
       const where = columns * rows > 1 ? `Feuille ${name} · ligne ${row + 1} sur ${rows}, colonne ${column + 1} sur ${columns}` : '';
-      sheets.push({ column, row, name, html: `<section class="paper-sheet" style="width:${sheetWidth}mm">
-        <svg viewBox="${[x, y, tile.width, tile.height].map(value => value.toFixed(2)).join(' ')}" style="width:${sheetWidth}mm;height:${drawingHeight}mm">${content}</svg>
+      sheets.push({ column, row, name, html: `<section class="paper-sheet" data-style="width:${sheetWidth}mm">
+        <svg viewBox="${[x, y, tile.width, tile.height].map(value => value.toFixed(2)).join(' ')}" data-style="width:${sheetWidth}mm;height:${drawingHeight}mm">${content}</svg>
         <p class="paper-caption"><span>${xml(title)}</span><span>${where}</span></p></section>` });
     }
   }

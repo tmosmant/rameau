@@ -13,10 +13,10 @@ function strip({ entries, start, end, living }, { html }) {
   for (let year = Math.ceil(yearOf(start) / step) * step; year <= yearOf(end); year += step) {
     const left = at((year - 1970) * daysPerYear);
     // Leave room for the first and last years, written at both ends.
-    if (left > 7 && left < 93) ticks.push(`<i style="left:${left.toFixed(2)}%"><span>${year}</span></i>`);
+    if (left > 7 && left < 93) ticks.push(`<i data-style="left:${left.toFixed(2)}%"><span>${year}</span></i>`);
   }
   const points = entries.map((entry, index) => `<button type="button" class="strip-point is-${entry.kind}" data-entry="${index}" tabindex="-1"
-    style="left:${at(sortDay(entry.date)).toFixed(2)}%" title="${html(`${entry.when} : ${entry.label}`)}" aria-label="${html(`${entry.label}, ${entry.when}`)}"></button>`);
+    data-style="left:${at(sortDay(entry.date)).toFixed(2)}%" title="${html(`${entry.when} : ${entry.label}`)}" aria-label="${html(`${entry.label}, ${entry.when}`)}"></button>`);
   return `<div class="life-strip${living ? ' is-living' : ''}" aria-hidden="true">
     <div class="strip-line"></div>${ticks.join('')}${points.join('')}
     <span class="strip-end">${yearOf(start)}</span><span class="strip-end">${living ? 'aujourd’hui' : yearOf(end)}</span>

@@ -3,6 +3,7 @@ import { createHistoryTab } from './history-view.js';
 import { familyOverview } from './kinship.js';
 import { keyDates, weddingName } from './key-dates.js';
 import { createLists } from './lists-view.js';
+import { setMarkup } from './markup.js';
 import { mergeError } from './merge.js';
 import { searchPeople } from './person-search.js';
 import { findRelationship } from './relationship.js';
@@ -15,7 +16,7 @@ const shortMonths = ['janv.', 'févr.', 'mars', 'avril', 'mai', 'juin', 'juil.',
 /**
  * The tools window: coming anniversaries, relationship between two people, checks of the tree, lists, figures and history.
  * host: { icon, html, getProject, lifespan, avatarTone, canEdit, openPerson, editPerson, showPath, loadIgnored, saveIgnored,
- *   sosaRoot, treeName, printDocument, mergePeople(ids), account, loadHistory, loadChange, undoChange }
+ *   sosaRoot, treeName, mergePeople(ids), account, loadHistory, loadChange, undoChange }
  */
 export function createTools(dialog, host) {
   const { icon, html } = host;
@@ -215,7 +216,7 @@ export function createTools(dialog, host) {
   function render() {
     for (const side of ['a', 'b']) if (!person(pair[side])) pair[side] = null;
     renderTabs();
-    body.innerHTML = tab === 'dates' ? datesMarkup() : tab === 'kinship' ? kinshipMarkup() : tab === 'lists' ? lists.listsMarkup() : tab === 'stats' ? lists.statsMarkup() : tab === 'history' ? history.markup() : checksMarkup();
+    setMarkup(body, tab === 'dates' ? datesMarkup() : tab === 'kinship' ? kinshipMarkup() : tab === 'lists' ? lists.listsMarkup() : tab === 'stats' ? lists.statsMarkup() : tab === 'history' ? history.markup() : checksMarkup());
   }
   function refresh() {
     if (!dialog.open) return;
@@ -319,6 +320,8 @@ export function createTools(dialog, host) {
       refresh();
     },
     close() { if (dialog.open) dialog.close(); },
+    /** What to print when the window shows a list, or null. */
+    printable: () => dialog.open && tab === 'lists' ? lists.listDocument() : null,
     /** Names celebrated today, for the button that opens the window. */
     today: () => dates().filter(item => item.living && item.next.inDays === 0).map(item => item.people.map(id => person(id).name).join(' et ')),
   };

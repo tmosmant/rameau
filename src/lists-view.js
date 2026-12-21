@@ -1,4 +1,5 @@
 import { filterGroups, groupPeople, peopleGroups, treeStatistics } from './people-lists.js';
+import { setMarkup } from './markup.js';
 import { tableDocument } from './print.js';
 import { generationName } from './sosa.js';
 
@@ -11,7 +12,7 @@ const plural = (count, word, words = `${word}s`) => `${count.toLocaleString('fr-
 const decimal = (value, digits = 0) => value.toLocaleString('fr-FR', { maximumFractionDigits: digits });
 const span = ({ from, to }) => !from ? '' : from === to ? String(from) : `${from} – ${to}`;
 
-/** host: { icon, html, getProject, lifespan, avatarTone, sosaRoot, treeName, printDocument }; render redraws the tab. */
+/** host: { icon, html, getProject, lifespan, avatarTone, sosaRoot, treeName }; render redraws the tab. */
 export function createLists(body, host, render) {
   const { icon, html } = host;
   let kind = 'names', query = '', order = 'count', openKey = null, eventKind = '', shown = pageSize, listScroll = 0;
@@ -26,7 +27,6 @@ export function createLists(body, host, render) {
   const segmented = (name, options, value, aria) => `<div class="segmented" role="radiogroup" aria-label="${aria}">${Object.entries(options).map(([key, text]) =>
     `<label><input type="radio" name="${name}" value="${key}"${key === value ? ' checked' : ''}><span>${text}</span></label>`).join('')}</div>`;
   const more = total => total > shown ? `<button type="button" class="add-button" data-list-more>Afficher la suite (${total - shown})</button>` : '';
-  const printButton = '<button type="button" class="secondary list-print" data-list-print aria-label="Imprimer cette liste" title="Imprimer cette liste">' + icon('printer') + '</button>';
 
   function visibleGroups() {
     const found = filterGroups(groups(), query);
@@ -39,7 +39,7 @@ export function createLists(body, host, render) {
     return `<ul class="group-list">${list.slice(0, shown).map(group => `<li><button type="button" class="group-row" data-group="${html(group.key)}">
         <span class="group-name"><strong>${html(label(group))}</strong>${group.regions.length ? `<small>${html(group.regions.join(' ; '))}</small>` : ''}</span>
         <span class="group-years">${span(group)}</span>
-        <span class="group-bar" aria-hidden="true"><i style="width:${Math.max(2, group.people.size / most * 100)}%"></i></span>
+        <span class="group-bar" aria-hidden="true"><i data-style="width:${Math.max(2, group.people.size / most * 100)}%"></i></span>
         <span class="group-count" title="${plural(group.people.size, 'personne')}">${group.people.size}</span></button></li>`).join('')}</ul>${more(list.length)}`;
   }
 
@@ -54,7 +54,7 @@ export function createLists(body, host, render) {
     const present = Object.fromEntries(Object.entries(eventKinds).filter(([key]) => !key || [...group.people.values()].some(events => events.some(event => event.kind === key))));
     return `<div class="list-tools"><button type="button" class="secondary" data-list-back aria-label="Revenir à la liste">${icon('arrow-left')}</button>
         <h3 class="list-title">${html(label(group))} <small>${plural(list.length, 'personne')}</small></h3>
-        ${kind === 'places' && Object.keys(present).length > 2 ? segmented('event-kind', present, eventKind, 'Événements à ce lieu') : ''}${printButton}</div>
+        ${kind === 'places' && Object.keys(present).length > 2 ? segmented('event-kind', present, eventKind, 'Événements à ce lieu') : ''}</div>
       <ul class="group-list">${list.slice(0, shown).map(({ person, events }) => {
     const detail = kind === 'places' ? eventsText(events) : [person.place, kind === 'names' && person.job].filter(Boolean).join(' · ');
     return `<li><button type="button" class="group-row is-person" data-open="${html(person.id)}"><span class="avatar ${host.avatarTone(person)}" aria-hidden="true">${html(person.initials)}</span>
@@ -69,7 +69,7 @@ export function createLists(body, host, render) {
     const [, one, many] = kinds[kind];
     return `<div class="list-tools">${segmented('list-kind', Object.fromEntries(Object.entries(kinds).map(([key, [text]]) => [key, text])), kind, 'Liste à afficher')}
         <label class="link-search">${icon('search')}<input type="search" data-list-filter aria-label="Filtrer la liste" placeholder="Filtrer ${plural(groups().filter(item => item.key).length, one, many)}…" autocomplete="off" value="${html(query)}"></label>
-        <button type="button" class="secondary" data-list-order title="Changer l’ordre">${icon('arrow-up-down')} <span>${order === 'count' ? 'Par nombre' : 'De A à Z'}</span></button>${printButton}</div>
+        <button type="button" class="secondary" data-list-order title="Changer l’ordre">${icon('arrow-up-down')} <span>${order === 'count' ? 'Par nombre' : 'De A à Z'}</span></button></div>
       <div data-list-rows>${rowsMarkup()}</div>`;
   }
 
@@ -78,7 +78,7 @@ export function createLists(body, host, render) {
   const tile = (value, text, note = '') => `<div class="stat-tile"><strong>${value}</strong><span>${text}</span>${note ? `<small>${note}</small>` : ''}</div>`;
   /** Horizontal bars, all in one colour, with the figure written beside each. */
   const bars = rows => `<ul class="stat-bars">${rows.map(({ label: text, share, value, title = '' }) => `<li title="${html(title || `${text} : ${value}`)}"><span>${html(text)}</span>
-      <span class="stat-track"><i style="width:${share ? Math.max(1, share * 100) : 0}%"></i></span><b>${html(value)}</b></li>`).join('')}</ul>`;
+      <span class="stat-track"><i data-style="width:${share ? Math.max(1, share * 100) : 0}%"></i></span><b>${html(value)}</b></li>`).join('')}</ul>`;
   const block = (title, content, note = '') => `<section class="stat-block"><h3>${title}</h3>${content}${note ? `<p class="tool-note">${note}</p>` : ''}</section>`;
 
   function statsMarkup() {
@@ -114,27 +114,28 @@ export function createLists(body, host, render) {
       </div>`;
   }
 
-  function printList() {
+  /** The list on screen, for paper: { content, fileName }. */
+  function listDocument() {
     const group = openKey === null ? null : openGroup();
     const tree = host.treeName();
     if (!group) {
       const list = visibleGroups();
       const title = `${kinds[kind][0]} · ${tree}`;
       const wide = kind === 'places';
-      return host.printDocument(tableDocument(title, plural(list.length, kinds[kind][1], kinds[kind][2]), [kinds[kind][1].replace(/^./, char => char.toUpperCase()), ...wide ? ['Département ou région'] : [], 'Années', 'Personnes'],
-        list.map(item => [label(item), ...wide ? [item.regions.join(' ; ')] : [], span(item), item.people.size])), { fileName: title });
+      return { fileName: title, content: tableDocument(title, plural(list.length, kinds[kind][1], kinds[kind][2]), [kinds[kind][1].replace(/^./, char => char.toUpperCase()), ...wide ? ['Département ou région'] : [], 'Années', 'Personnes'],
+        list.map(item => [label(item), ...wide ? [item.regions.join(' ; ')] : [], span(item), item.people.size])) };
     }
     const list = members();
     const title = `${label(group)}${eventKind && kind === 'places' ? ` (${eventKinds[eventKind].toLowerCase()})` : ''} · ${tree}`;
-    host.printDocument(tableDocument(title, plural(list.length, 'personne'), ['Nom', 'Naissance', 'Décès', kind === 'places' ? 'Événements' : 'Lieu de naissance', ...kind === 'names' ? ['Profession'] : []],
-      list.map(({ person, events }) => [person.name, person.birth, person.death, kind === 'places' ? eventsText(events) : person.place, ...kind === 'names' ? [person.job] : []])), { fileName: title });
+    return { fileName: title, content: tableDocument(title, plural(list.length, 'personne'), ['Nom', 'Naissance', 'Décès', kind === 'places' ? 'Événements' : 'Lieu de naissance', ...kind === 'names' ? ['Profession'] : []],
+      list.map(({ person, events }) => [person.name, person.birth, person.death, kind === 'places' ? eventsText(events) : person.place, ...kind === 'names' ? [person.job] : []])) };
   }
 
   body.addEventListener('input', event => {
     if (!event.target.matches('[data-list-filter]')) return;
     query = event.target.value;
     shown = pageSize;
-    body.querySelector('[data-list-rows]').innerHTML = rowsMarkup();
+    setMarkup(body.querySelector('[data-list-rows]'), rowsMarkup());
   });
   body.addEventListener('change', event => {
     const { name, value } = event.target;
@@ -172,8 +173,8 @@ export function createLists(body, host, render) {
       shown += pageSize * 3;
       render();
       body.scrollTop = scrollTop;
-    } else if (target.hasAttribute('data-list-print')) printList();
+    }
   });
 
-  return { listsMarkup, statsMarkup, reset() { [openKey, query, shown] = [null, '', pageSize]; } };
+  return { listsMarkup, statsMarkup, listDocument, reset() { [openKey, query, shown] = [null, '', pageSize]; } };
 }

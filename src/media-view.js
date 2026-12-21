@@ -1,6 +1,8 @@
 import { addMedia, fileExtension, maxFileBytes, mediaItems, putMediaFirst, removeMedia, renameMedia } from './media.js';
 
 const longestSide = 2600;
+// Sharp enough for a card zoomed in on a dense screen.
+const portraitSide = 180;
 
 /** Makes a chosen file ready to keep: photos are turned upright, reduced and stripped of their GPS position. */
 async function prepareFile(file) {
@@ -39,6 +41,8 @@ async function prepareFile(file) {
 export function createMedia(dialog, input, host) {
   const { icon, html } = host;
   const urls = new Map();
+  // Small portraits for the cards of the tree: file → address, or a promise of it.
+  const portraits = new Map();
   let shown = 0;
   let busy = false;
   let target = null;
@@ -65,6 +69,8 @@ export function createMedia(dialog, input, host) {
   function reset() {
     for (const pending of urls.values()) pending.then(value => URL.revokeObjectURL(value), () => {});
     urls.clear();
+    for (const source of portraits.values()) Promise.resolve(source).then(URL.revokeObjectURL, () => {});
+    portraits.clear();
     if (dialog.open) dialog.close();
   }
 
@@ -113,6 +119,42 @@ export function createMedia(dialog, input, host) {
       image.alt = '';
       avatar.replaceChildren(image);
     }, () => { /* The initials stay. */ });
+  }
+
+  async function shrink(source) {
+    const picture = new Image();
+    picture.src = source;
+    await picture.decode();
+    const { naturalWidth: width, naturalHeight: height } = picture;
+    const scale = Math.min(1, portraitSide / Math.min(width, height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    const context = canvas.getContext('2d');
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    return URL.createObjectURL(await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85)));
+  }
+
+  /** Shows the portrait of a person in place of the initials, at once when it is already known. */
+  function showPortrait(avatar, id) {
+    const file = items(id).find(item => item.image && item.name);
+    if (!file || !host.treeId()) return;
+    const key = `${host.treeId()}/${file.name}`;
+    const show = source => {
+      const image = document.createElement('img');
+      image.src = source;
+      image.alt = '';
+      avatar.replaceChildren(image);
+    };
+    if (!portraits.has(key)) {
+      const pending = url(file.name).then(shrink);
+      portraits.set(key, pending);
+      pending.then(source => { if (portraits.get(key) === pending) portraits.set(key, source); }, () => portraits.delete(key));
+    }
+    const known = portraits.get(key);
+    if (typeof known === 'string') show(known);
+    else known.then(source => { if (avatar.isConnected) show(source); }, () => { /* The initials stay. */ });
   }
 
   async function add(files) {
@@ -271,5 +313,5 @@ export function createMedia(dialog, input, host) {
     if (event.key === 'ArrowRight') step(1);
   });
 
-  return { markup, hydrate, loadPictures, open, choose, reset };
+  return { markup, hydrate, showPortrait, loadPictures, open, choose, reset };
 }
