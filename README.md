@@ -21,7 +21,7 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 - **Fiches détaillées** : événements, lieux, professions, parrains et marraines, témoins, heure, poids et taille, circonstances du décès, mariages civil et religieux (champs des exports Cent Familles compris).
 - **Section Famille** : chaque emplacement (parents, frères et sœurs, partenaires, enfants de chaque union) a un bouton **+** pour relier une personne existante ou en créer une nouvelle. Les liens impossibles sont refusés et les écarts d’âge improbables signalés.
 - **Réglages** : choix des champs visibles sur les fiches repliées.
-- **Compte par email** : connexion sans mot de passe, avec un code à six chiffres reçu par email (page `/connexion`). Les arbres créés ou importés une fois connecté sont enregistrés en ligne.
+- **Compte par email** : connexion sans mot de passe par [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/), avec un code reçu par email. Les arbres créés ou importés une fois connecté sont enregistrés en ligne.
 - **Partage** : le propriétaire d’un arbre en ligne le partage en **lecture seule** avec des adresses email, et peut ouvrir **une fiche à l’écriture** pour une personne : elle pourra y ajouter des parents et des enfants, sans rien modifier d’autre.
 
 ## Utiliser Rameau
@@ -58,7 +58,7 @@ Pour tester les comptes et le partage, lance le Worker et sa base locale :
 ```sh
 npm run build
 npx wrangler d1 migrations apply DB --local
-npx wrangler dev   # http://localhost:8787, les emails sont affichés dans la console au lieu d’être envoyés
+npx wrangler dev --var DEV_ACCESS_EMAIL:moi@example.org   # http://localhost:8787, connecté avec cette adresse
 ```
 
 L’API est dans [`worker/index.js`](worker/index.js) et le schéma de la base dans [`migrations/`](migrations/).
@@ -76,6 +76,6 @@ Rameau est hébergé sur [Cloudflare Workers](https://developers.cloudflare.com/
 - **Production** : après chaque push sur `main`, Cloudflare Workers Builds lance `npm test && npm run build` puis `npx wrangler deploy`, qui publie le dossier `dist`. Si un test échoue, rien n’est déployé.
 - **Aperçus de PR** : chaque pull request reçoit une URL d’aperçu (`npm run build` puis `npx wrangler preview`), indiquée par Cloudflare dans la PR. Les tests ne tournent pas sur les aperçus. Attention : les aperçus utilisent la même base D1 que la production.
 - **Base D1** : la base `rameau` est liée au Worker sous le nom `DB`. Une nouvelle migration (`migrations/*.sql`) s’applique avec `npx wrangler d1 migrations apply DB --remote`, avant de fusionner le code qui en dépend.
-- **Emails** : les codes de connexion partent de `connexion@mosmant.fr` via [Cloudflare Email Service](https://developers.cloudflare.com/email-service/). Le domaine doit être activé pour l’envoi (Email Service › Onboard Domain). L’envoi à n’importe quelle adresse demande l’offre Workers Paid ; sur l’offre gratuite, seules les adresses de destination vérifiées du compte reçoivent les codes.
+- **Connexion** : l’application Cloudflare Access « Rameau » protège `rameau.mosmant.fr/api` (code à usage unique par email, ouvert à toute adresse ; offre Zero Trust gratuite jusqu’à 50 utilisateurs). Le Worker vérifie le jeton d’Access (`ACCESS_TEAM_DOMAIN` et `ACCESS_AUD` dans `wrangler.jsonc`). Le reste du site reste public, donc l’appli marche sans compte. Les aperçus de PR ne sont pas derrière Access : on n’y est jamais connecté.
 
 Il n’y a pas de GitHub Actions ni de GitHub Pages : tout le déploiement passe par Cloudflare.
