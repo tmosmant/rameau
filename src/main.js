@@ -47,23 +47,29 @@ document.querySelector('#app').innerHTML = `
     <main>
       <div class="tree-header">
         <div class="tree-heading">
-          <h1>Arbre généalogique</h1>
-          <p id="summary"></p>
           <div class="source-row">
             ${icon('file-text')} <span id="filename"></span>
-            <button id="demo" class="text-button" hidden>${icon('rotate-ccw')} Revenir à l’exemple</button>
             <select id="local-trees" aria-label="Ouvrir un arbre enregistré" hidden></select>
+            <button id="demo" class="text-button" hidden>${icon('rotate-ccw')} Revenir à l’exemple</button>
           </div>
+          <div class="active-person">
+            <h1 id="active-name"></h1>
+            <button id="edit-active" class="icon-button" type="button" title="Modifier la fiche">${icon('pencil')}</button>
+          </div>
+          <p id="active-details"></p>
           <p id="file-status" role="status"></p>
           <p id="tree-status" role="status"></p>
         </div>
         <div class="tree-controls">
-          <button id="new-person" class="import">${icon('user-plus')} Ajouter une personne</button>
-          <div class="view-switch" role="group" aria-label="Vue de l’arbre">
-            <button id="branch-view" type="button" aria-pressed="true">Vue centrée</button>
-            <button id="full-view" type="button" aria-pressed="false">Arbre complet</button>
+          <p id="summary"></p>
+          <div class="tree-actions">
+            <div class="view-switch" role="group" aria-label="Vue de l’arbre">
+              <button id="branch-view" type="button" aria-pressed="true">Vue centrée</button>
+              <button id="full-view" type="button" aria-pressed="false">Arbre complet</button>
+            </div>
+            <button id="fit" class="secondary" title="Recentrer l’arbre" aria-label="Recentrer l’arbre">${icon('scan')} <span>Recentrer</span></button>
+            <button id="new-person" class="import" aria-label="Ajouter une personne">${icon('user-plus')} <span>Ajouter<span class="wide-action-label"> une personne</span></span></button>
           </div>
-          <button id="fit" class="secondary">${icon('scan')} <span>Recentrer</span></button>
         </div>
       </div>
       <div class="viewport" id="viewport" aria-label="Arbre généalogique interactif">
@@ -269,12 +275,24 @@ function rebuild() {
   cardHeight = 80 + Math.max(0, preferences.length - 1) * 17;
   layout = layoutTree(mode === 'branch' ? visibleBranch(data, visible) : data, cardHeight);
   $('#summary').textContent = mode === 'branch'
-    ? `${data.people.get(rootId).name} · ${visible.size} sur ${plural(data.people.size, 'personne')}`
-    : [
-      plural(data.people.size, 'personne'), plural(layout.generations, 'génération'), plural(data.families.size, 'famille'),
-    ].join('  ·  ');
+    ? `${visible.size} sur ${plural(data.people.size, 'personne')} affichées`
+    : [plural(data.people.size, 'personne'), plural(layout.generations, 'génération')].join(' · ');
+  renderActivePerson();
   mountedCards.clear();
   cards.replaceChildren();
+}
+
+function activePersonId() {
+  return data.people.has(selected) ? selected : data.people.has(rootId) ? rootId : null;
+}
+
+function renderActivePerson() {
+  const person = data.people.get(activePersonId());
+  $('#active-name').textContent = person?.name ?? sourceName;
+  $('#edit-active').hidden = !person;
+  if (person) $('#edit-active').setAttribute('aria-label', `Modifier la fiche de ${person.name}`);
+  $('#active-details').textContent = person ? [fields.dates[1](person), person.job, person.place].filter(Boolean).join(' · ') : '';
+  document.title = person ? `${person.name} · Rameau` : 'Rameau — Arbre généalogique';
 }
 
 const vitalEvents = ['BIRT', 'CHR', 'BAPM', 'DEAT', 'BURI'];
@@ -482,6 +500,7 @@ function openPerson(id, expanded, center, remember = true) {
   selected = expanded ? id : null;
   focused = id;
   for (const changed of previous) updateCard(changed);
+  renderActivePerson();
 
   const position = layout.positions.get(id);
   const refocus = center || (expanded && view.zoom < 0.8);
@@ -923,6 +942,7 @@ function openEditor(id = null, anchorId = null) {
 }
 
 $('#new-person').onclick = () => openEditor();
+$('#edit-active').onclick = () => openEditor(activePersonId());
 for (const id of ['#close-editor', '#cancel-editor']) {
   $(id).onclick = () => { if (!savingPerson) editor.close(); };
 }
