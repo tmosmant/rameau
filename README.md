@@ -39,4 +39,4 @@ npm run preview
 
 ## Déploiement
 
-Rameau est hébergé sur Cloudflare Workers, à l’adresse [rameau.mosmant.fr](https://rameau.mosmant.fr/). Après chaque push sur `main`, Cloudflare Workers Builds lance `npm run build` puis `npx wrangler deploy`, qui publie le dossier `dist` en ressources statiques.
+Rameau est hébergé sur Cloudflare Workers, à l’adresse [rameau.mosmant.fr](https://rameau.mosmant.fr/). Après chaque push sur `main`, Cloudflare Workers Builds lance `npm test && npm run build` puis `npx wrangler deploy`, qui publie le dossier `dist` en ressources statiques (voir [`wrangler.jsonc`](wrangler.jsonc)). Si un test échoue, rien n’est déployé.
