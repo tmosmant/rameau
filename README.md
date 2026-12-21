@@ -82,9 +82,13 @@ Un export GEDCOM en UTF-8 est recommandé. Si ton fichier utilise ANSEL, réexpo
 Le GEDCOM ne contient que des références (`OBJE` / `FILE medias/<identifiant>.jpg`). Les photos sont réduites à 2600 pixels et leurs données de localisation retirées avant l’enregistrement.
 
 - **Arbre local** : les fichiers restent dans le navigateur (IndexedDB, base `rameau-media`).
-- **Arbre en ligne** : ils sont envoyés dans Cloudflare R2, avec les mêmes droits que l’arbre. Limites : 10 Mo par fichier, 1 Go par compte et 9 Go au total, pour rester dans l’offre gratuite de R2 (10 Go). Un fichier est compté avant son envoi et jusqu’à son effacement réel.
+- **Arbre en ligne** : ils sont envoyés dans Cloudflare R2, avec les mêmes droits que l’arbre. Limites : 10 Mo par fichier, 1 Go par compte et 8 Go au total, pour rester dans l’offre gratuite de R2 (10 Go). Un fichier est compté avant son envoi et jusqu’à son effacement réel.
 
 L’export `.zip` suit la structure GEDZIP (`gedcom.ged` et ses fichiers) et peut être réimporté.
+
+### Sauvegardes
+
+Chaque arbre en ligne modifié dans la semaine est copié en GEDCOM le dimanche matin, dans un stockage privé (Cloudflare R2). Les 4 dernières versions de chaque arbre sont gardées. Après la suppression d’un arbre, ses copies sont effacées au bout de 30 jours environ. Les photos ne sont pas copiées.
 
 ### Lecture des actes
 
@@ -130,6 +134,9 @@ Rameau est hébergé sur [Cloudflare Workers](https://developers.cloudflare.com/
 - **Base D1** : la base `rameau` est liée au Worker sous le nom `DB`. Une nouvelle migration (`migrations/*.sql`) s’applique avec `npx wrangler d1 migrations apply DB --remote`, avant de fusionner le code qui en dépend.
 - **Limites des arbres en ligne** : 20 arbres et 15 Mo compressés par compte, 10 Mo d’historique (les modifications les plus anciennes sont oubliées), et plus de nouvel arbre quand la base dépasse 400 Mo sur les 500 Mo gratuits.
 - **Photos** : le bucket R2 `rameau-medias` est lié au Worker sous le nom `MEDIA`. Sans cette liaison, l’ajout de photos est masqué pour les arbres en ligne et le reste fonctionne.
+- **Logs** : les requêtes de l’API et les erreurs sont gardées 7 jours dans le tableau de bord Cloudflare (Worker `rameau`, onglet **Observability**). Les paramètres des adresses, qui contiennent des noms d’arbres, sont masqués.
+- **Revenir en arrière sur toute la base** : [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) de D1 est toujours actif et remonte à 7 jours sur l’offre gratuite. `npx wrangler d1 time-travel info rameau --timestamp <date>` montre le point de retour, et `npx wrangler d1 time-travel restore rameau --timestamp <date>` remplace **toute** la base (arbres et comptes de tout le monde).
+- **Sauvegarde hebdomadaire** : [`worker/backups.js`](worker/backups.js), lancé par un Cron Trigger le dimanche entre 3 h et 6 h UTC, copie les arbres modifiés dans `rameau-medias`, sous `sauvegardes/<arbre>/<date>-r<révision>.ged.gz` (1,5 Go au plus). Pour récupérer un seul arbre : télécharger le fichier depuis R2 dans le tableau de bord, le décompresser (`gunzip`), puis importer le `.ged` dans Rameau. Le nom de l’arbre et l’adresse de son propriétaire sont dans les métadonnées du fichier. La migration `0007` est nécessaire.
 - **Lecture des actes** : le Worker utilise Workers AI par la liaison `AI` ([`worker/acts.js`](worker/acts.js)). Un acte d’une page consomme environ 600 neurones, soit une quinzaine d’actes par jour dans les 10 000 neurones gratuits, partagés par tous les comptes. Sur l’offre Workers gratuite, la lecture s’arrête jusqu’au lendemain une fois ce quota atteint, sans frais. Le Worker limite aussi chaque compte à 40 appels par jour (deux par acte). La migration `0005` est nécessaire.
 - **Connexion** : comptes gérés par le Worker (`worker/auth.js`, tables `sessions`, `passkeys`, `recovery_codes`…). Le navigateur étire le mot de passe (PBKDF2, 600 000 tours) avant de l’envoyer, le serveur le resale (10 000 tours) pour rester dans le temps de calcul de Workers Free. Session d’un mois dans un cookie `HttpOnly`, essais ratés freinés par adresse et par réseau. L’application Cloudflare Access « Rameau » ne protège que `rameau.mosmant.fr/api/auth/email`, avec une session immédiate : chaque passage demande un code. Le Worker vérifie son jeton (`ACCESS_TEAM_DOMAIN` et `ACCESS_AUD`). Sur les aperçus de PR, le code par email ne marche pas, le mot de passe si.
 

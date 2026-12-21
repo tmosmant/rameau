@@ -6,6 +6,16 @@
   "workers_dev": false,
   "preview_urls": true,
   "previews": {},
+  // Logs kept 7 days in the Cloudflare dashboard (Workers Free: 0.5 GB a day, then logging stops until the next day).
+  // Query strings are hidden: they hold tree names.
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": true }
+  },
+  // Weekly backup of online trees (worker/backups.js), Sunday 3:00 to 5:50 UTC. Each run takes a few trees,
+  // to stay within Workers Free limits; runs with nothing left to do cost almost nothing.
+  "triggers": { "crons": ["*/10 3-5 * * SUN"] },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
@@ -16,6 +26,7 @@
   // Reads the acts dropped in Rameau. On the Workers Free plan, reading stops for the day once the free quota is used.
   "ai": { "binding": "AI" },
   // Photos and documents of online trees. The Worker stops accepting files before the free 10 GB are used.
+  // Backups go to the same bucket, under "sauvegardes/".
   "r2_buckets": [
     {
       "binding": "MEDIA",

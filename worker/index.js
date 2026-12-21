@@ -8,13 +8,13 @@ import { planLink } from '../src/kinship.js';
 import { fileExtension, maxFileBytes, mediaNamePattern, mediaTypes } from '../src/media.js';
 import { authRoute, currentUser, requireUser, withSession } from './auth.js';
 import { HttpError, json, normalizeEmail, readJson, secure } from './http.js';
+import { backUpTrees } from './backups.js';
+import { maxTotalFileBytes } from './limits.js';
 import { explainFailure, extract, extractionInput, readingInput, transcribe } from './acts.js';
 
 // D1 refuse une valeur de plus de 2 Mo : on garde de la marge.
 const maxStoredBytes = 1_900_000;
 const maxSharesPerTree = 100;
-// R2 est gratuit jusqu'à 10 Go : on refuse les envois avant d'y arriver, pour ne jamais rien payer.
-const maxTotalFileBytes = 9_000_000_000;
 const maxAccountFileBytes = 1_000_000_000;
 // Une ligne de tree_files sans type est une place réservée : l'envoi vers R2 n'est pas terminé.
 const uploading = '';
@@ -551,5 +551,8 @@ export default {
       console.error(error);
       return secure(json({ error: 'Erreur du serveur. Réessaie plus tard.' }, 500));
     }
+  },
+  async scheduled(controller, env) {
+    await backUpTrees(env, controller.scheduledTime);
   },
 };
