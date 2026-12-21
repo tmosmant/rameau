@@ -1043,6 +1043,68 @@ dialog .media-error { margin: 0; color: var(--danger); font-weight: 600; }
 }
 @media (prefers-reduced-motion: reduce) { .act-spinner { animation-duration: 4s; } }
 
+/* Connexion, inscription et sécurité du compte */
+.auth-dialog { width: min(410px, calc(100% - 24px)); }
+.auth-dialog .mode-switch { margin-bottom: 14px; }
+.auth-dialog .mode-switch button { flex: 1; justify-content: center; min-height: 34px; }
+.auth-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.security-dialog { width: min(480px, calc(100% - 24px)); }
+.auth-form { display: grid; gap: 12px; }
+.auth-field { display: grid; gap: 5px; font-size: 13px; font-weight: 600; }
+.auth-field small { color: var(--muted); font-weight: 400; font-size: 12px; }
+.auth-field input, .auth-code { width: 100%; height: 42px; border: 1px solid var(--field-edge); border-radius: 8px; padding: 0 11px; background: var(--field); font-size: 15px; }
+.auth-field input:focus-visible, .auth-code:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; border-color: var(--focus); }
+.auth-password { position: relative; display: block; }
+.auth-password input { padding-right: 42px; }
+.auth-reveal { position: absolute; top: 5px; right: 5px; width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 6px; background: none; color: var(--muted); }
+.auth-reveal:hover { background: var(--hover); }
+.auth-code { font: 600 20px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; text-align: center; }
+.auth-code::placeholder { font: 400 15px "DM Sans", system-ui, sans-serif; letter-spacing: normal; }
+.auth-submit { min-height: 42px; font-size: 14px; }
+.auth-submit.is-busy, .auth-dialog button.is-busy { opacity: .75; cursor: progress; }
+dialog .auth-error { display: flex; gap: 7px; align-items: flex-start; margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--danger-bg); color: var(--danger); }
+dialog .auth-error svg { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+dialog .auth-error a { color: inherit; font-weight: 700; }
+.auth-or { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; color: var(--muted); font-size: 12px; }
+.auth-or::before, .auth-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.auth-passkey { width: 100%; min-height: 42px; font-size: 14px; }
+dialog .auth-alt { margin: 14px 0 0; text-align: center; font-size: 12.5px; }
+dialog .auth-alt a { color: var(--link); font-weight: 600; }
+dialog .auth-lead { display: flex; gap: 9px; align-items: flex-start; color: var(--soft); font-size: 14px; }
+dialog .auth-lead svg { flex: none; width: 20px; height: 20px; color: var(--link); }
+.auth-offer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0; padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.auth-offer > div { display: flex; gap: 10px; align-items: flex-start; font-size: 12.5px; color: var(--muted); }
+.auth-offer > div > svg { flex: none; width: 20px; height: 20px; color: var(--link); }
+.auth-offer strong { display: block; color: var(--ink); font-size: 13px; }
+.auth-offer .secondary { flex: none; }
+.security-section { padding: 14px 0; border-top: 1px solid var(--line); }
+.security-section:first-of-type { padding-top: 0; border-top: 0; }
+.security-section:last-of-type { padding-bottom: 0; }
+.security-dialog h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font: 600 17px var(--serif); letter-spacing: -.01em; color: var(--link); }
+.security-dialog h3 svg { width: 16px; height: 16px; color: var(--link); }
+.security-dialog .auth-form { margin-bottom: 8px; }
+.security-dialog .auth-form > button { justify-self: start; }
+.security-dialog .share-list { margin-bottom: 10px; }
+dialog .security-email { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--ink); }
+.security-ok, .security-warn { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 11.5px; font-weight: 700; }
+.security-ok { background: var(--tint); color: var(--link); }
+.security-warn { background: var(--warn-bg); color: var(--warn); }
+.security-inline { grid-template-columns: minmax(110px, 1fr) auto auto; align-items: center; }
+.security-inline .auth-code { height: 38px; font-size: 15px; letter-spacing: .04em; }
+.security-inline .auth-error { grid-column: 1 / -1; }
+.security-inline .danger { min-height: 36px; }
+.totp-steps { margin: 12px 0; padding-left: 20px; display: grid; gap: 10px; font-size: 13px; color: var(--soft); }
+.totp-steps small { display: block; color: var(--muted); }
+.totp-qr { width: 168px; margin: 10px 0 6px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.totp-qr svg { display: block; width: 100%; height: auto; }
+.totp-secret { font-size: 12.5px; user-select: all; overflow-wrap: anywhere; }
+.recovery-codes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; margin: 12px 0; padding: 12px 12px 12px 34px; border-radius: 12px; background: var(--sunken); font-size: 12px; color: var(--muted); }
+.recovery-codes code { font-size: 15px; color: var(--ink); letter-spacing: .05em; }
+@media (max-width: 420px) {
+  .security-inline { grid-template-columns: 1fr 1fr; }
+  .security-inline .auth-code { grid-column: 1 / -1; }
+}
+
 @media (max-width: 640px) {
   /* Small windows rise from the bottom, within reach of the thumb. */
   .small-sheet { width: 100%; max-width: 100%; max-height: 88dvh; margin: auto 0 0; border-width: 1px 0 0; border-radius: 16px 16px 0 0; }

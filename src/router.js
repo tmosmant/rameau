@@ -13,6 +13,7 @@ const localPrefix = 'local-';
 const simple = {
   settings: 'reglages', trees: 'arbres', account: 'compte', shortcuts: 'raccourcis',
   share: 'partage', rename: 'renommer', act: 'acte', new: 'nouvelle-personne', print: 'impression',
+  signin: 'connexion', signup: 'inscription', security: 'securite',
 };
 const toolTabs = { dates: 'dates', kinship: 'parente', checks: 'verification', lists: 'listes', stats: 'statistiques', history: 'historique' };
 const listKinds = { names: 'noms', places: 'lieux', jobs: 'metiers' };
@@ -22,9 +23,9 @@ const roles = { parent: 'parent', sibling: 'fratrie', partner: 'partenaire', chi
 const sections = { identity: 'identite', life: 'evenements', facts: 'parcours', unions: 'unions', notes: 'notes', extras: 'autres' };
 const printKinds = { tree: 'arbre', ancestorTree: 'ancetres', fan: 'eventail', ancestors: 'liste-ancetres', descendants: 'liste-descendants', profile: 'fiche' };
 /** Screens that make sense whatever the tree: /reglages opens over the last tree used. */
-const anywhere = new Set(['settings', 'trees', 'account', 'shortcuts']);
+const anywhere = new Set(['settings', 'trees', 'account', 'shortcuts', 'signin', 'signup', 'security']);
 /** Forms: once left, going back does not return to them. */
-const passing = new Set(['new', 'relative', 'link', 'act', 'merge', 'rename', 'trees', 'account', 'edit', 'print', 'photo']);
+const passing = new Set(['new', 'relative', 'link', 'act', 'merge', 'rename', 'trees', 'account', 'edit', 'print', 'photo', 'signin', 'signup', 'security']);
 
 const keyOf = (words, word) => Object.keys(words).find(key => words[key] === word);
 const pointer = /^@([^@]+)@$/;
@@ -78,8 +79,8 @@ function windowAddress(base, item) {
 }
 
 export function formatRoute({ tree, view, windows = [], welcome }) {
-  if (welcome) return '/bienvenue';
-  const base = tree ? ['arbre', treePart(tree)] : [];
+  if (welcome && !windows.length) return '/bienvenue';
+  const base = tree && !welcome ? ['arbre', treePart(tree)] : [];
   return windows.length ? windowAddress(base, windows.at(-1)) : viewAddress(base, view);
 }
 
@@ -162,7 +163,10 @@ export function parseRoute({ pathname, search = '', hash = '' }) {
     return screen ? { tree, ...screen } : { ...nothing, tree, unknown: true };
   }
   const screen = parts.length === 1 && readScreen(parts, params, fragment);
-  return screen && anywhere.has(screen.windows[0]?.name) ? { tree: null, ...screen } : { ...nothing, unknown: true };
+  const name = screen?.windows?.[0]?.name;
+  if (!anywhere.has(name)) return { ...nothing, unknown: true };
+  // Without a tree, signing in happens over the home page.
+  return { tree: null, ...screen, ...name === 'signin' || name === 'signup' ? { welcome: true } : {} };
 }
 
 /** Rewrites addresses when a tree gets its own place, once saved for the first time. */

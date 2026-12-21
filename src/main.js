@@ -12,8 +12,10 @@ import { eventChildren, eventLabel, familyEventLabel, hasContent, visibleEvents 
 import { profileSections } from './profile-sections.js';
 import { familyOverview, linkPeople, planLink, unlinkPerson } from './kinship.js';
 import { deleteLocalTree, listLocalTrees, loadLocalTree, renameLocalTree, saveLocalTree } from './local-trees.js';
-import { ConflictError, addCloudRelative, createCloudTree, currentAccount, deleteCloudTree, downloadFile, extractAct, forgetAccount, grantPerson, isCloudId, listCloudChanges, listCloudTrees, listShares, loadCloudChange, loadCloudTree, removeFile, renameCloudTree, revokePerson, saveCloudTree, shareTree, signInUrl, signOutUrl, transcribeAct, unshareTree, uploadFile } from './cloud.js';
+import { ConflictError, addCloudRelative, createCloudTree, currentAccount, deleteCloudTree, downloadFile, extractAct, forgetAccount, grantPerson, isCloudId, listCloudChanges, listCloudTrees, listShares, loadCloudChange, loadCloudTree, removeFile, renameCloudTree, revokePerson, saveCloudTree, shareTree, signInUrl, transcribeAct, unshareTree, uploadFile } from './cloud.js';
 import { createActReader } from './act-view.js';
+import { createAuth } from './auth-view.js';
+import { emailCodeUrl, signOutAccount } from './account.js';
 import { addMedia, adoptFiles, fileExtension, maxFileBytes, mediaFolder, mediaItems, mediaTypes, storedNames } from './media.js';
 import { deleteFile, forgetTree, readFile, writeFile } from './media-store.js';
 import { homeMarkup } from './home.js';
@@ -28,7 +30,7 @@ import { addLocalChange, listLocalChanges, loadLocalChange } from './local-histo
 import { createMergeDialog } from './merge-view.js';
 import { createTools } from './tools-view.js';
 import { createNavigation } from './navigation.js';
-import { draftTree, exampleTree } from './router.js';
+import { draftTree, exampleTree, formatRoute } from './router.js';
 import { findRelationship } from './relationship.js';
 import { ancestorFan, ancestorTree, fanLimit } from './ancestor-chart.js';
 import { ancestorSlots, formatNumber, sosaNumbers } from './sosa.js';
@@ -38,7 +40,7 @@ import { bindTouchNavigation } from './touch-navigation.js';
 import { matchRanges, searchPeople, searchTerms } from './person-search.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
-const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down,merge,link,undo-2,redo-2,scan-text,arrow-right,keyboard}.svg', { eager: true, query: '?raw', import: 'default' });
+const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down,merge,link,undo-2,redo-2,scan-text,arrow-right,keyboard,key-round,fingerprint,shield-check,smartphone,eye-off,copy,lock-keyhole,mail-check,badge-check}.svg', { eager: true, query: '?raw', import: 'default' });
 const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '';
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -1499,6 +1501,8 @@ async function fillTreeMenu() {
     <p class="menu-label">Mes arbres en ligne${cloud.offline ? ' · copies hors ligne' : ''}</p>
     ${cloudError ? `<p class="menu-empty">${html(cloudError)}</p>` : cloudRows.join('') || '<p class="menu-empty">Aucun pour l’instant. Un arbre importé ou créé est enregistré dans ton compte.</p>'}
     ${sharedRows.length ? `<p class="menu-label">Partagés avec moi</p>${sharedRows.join('')}` : ''}
+    ${cloud.waiting ? `<p class="menu-label">Partagés avec moi</p><a role="menuitem" class="menu-link" href="${html(emailCodeUrl(backAddress()))}"><span class="menu-check">${icon('mail-check')}</span>
+      <span class="menu-text"><strong>${plural(cloud.waiting, 'arbre t’attend', 'arbres t’attendent')}</strong><small>Confirme ton adresse avec un code reçu par email pour ${cloud.waiting > 1 ? 'les' : 'l’'}ouvrir.</small></span></a>` : ''}
     ${activeTree && !activeTree.cloud && !account.offline ? `<button type="button" role="menuitem" data-upload><span class="menu-check">${icon('cloud')}</span>
       <span class="menu-text"><strong>Copier « ${html(activeTree.name)} » dans mon compte</strong><small>Pour le retrouver sur tous tes appareils et le partager.</small></span></button>` : ''}
     <hr>` : `
@@ -2393,6 +2397,7 @@ const { open: openAccountMenu, close: closeAccountMenu } = createMenu($('#accoun
   accountMenu.innerHTML = `${account ? `<p class="menu-account"><strong>${html(account.email)}</strong>
       ${account.offline ? 'Hors ligne : tes arbres en ligne sont en lecture seule.' : 'Tes arbres en ligne te suivent sur tous tes appareils.'}</p><hr>`
     : `<a role="menuitem" class="menu-link" href="/api/auth/login"><span class="menu-check">${icon('log-in')}</span><span class="menu-text"><strong>Se connecter</strong></span></a>`}
+    ${account && !account.offline ? entry('data-security', 'shield-check', 'Sécurité du compte') : ''}
     ${entry('data-settings', 'settings-2', 'Réglages')}
     ${entry('data-shortcuts', 'keyboard', 'Raccourcis clavier')}
     ${account ? entry('data-logout', 'log-out', 'Se déconnecter') : ''}`;
@@ -2403,12 +2408,14 @@ accountMenu.addEventListener('click', event => {
   closeAccountMenu(true);
   if (choice.hasAttribute('data-settings')) openSettings();
   if (choice.hasAttribute('data-shortcuts')) openPlain(shortcutsDialog);
+  if (choice.hasAttribute('data-security')) auth.openSecurity();
   if (choice.hasAttribute('data-logout')) signOut();
 });
 async function signOut() {
   if (activeTree?.cloud) rememberTree(null);
+  await signOutAccount();
   await forgetAccount();
-  location.assign(signOutUrl(`${location.origin}/bienvenue?deconnecte`));
+  location.assign('/bienvenue?deconnecte');
 }
 
 // Without an account or a tree on this device, Rameau starts by explaining the two ways to use it.
@@ -2495,6 +2502,8 @@ function currentView() {
   return { mode: 'branch', root: rootId === homeRoot ? null : rootId };
 }
 
+const auth = createAuth({ icon, html, back: backAddress, changed: () => navigation.sync() });
+
 // Every window and menu: how to tell where it is, to open it from an address (false when it cannot), and to close it.
 const screens = {
   tools: { element: $('#tools-dialog'), title: item => toolTitles[item.tab], route: () => tools.route(), open: item => tools.show(item), close: () => tools.close() },
@@ -2547,8 +2556,17 @@ const screens = {
   settings: { element: dialog, title: () => 'Réglages', route: () => ({ name: 'settings' }), open: () => openSettings(), close: () => dialog.close() },
   trees: { element: treeMenu, title: () => 'Mes arbres', route: () => ({ name: 'trees' }), open: () => openTreeMenu(), close: () => closeTreeMenu() },
   shortcuts: { element: shortcutsDialog, title: () => 'Raccourcis clavier', route: () => ({ name: 'shortcuts' }), open: () => openPlain(shortcutsDialog), close: () => shortcutsDialog.close() },
+  signin: {
+    element: auth.dialog, title: () => auth.signingUp() ? 'Créer un compte' : 'Se connecter', route: () => ({ name: auth.signingUp() ? 'signup' : 'signin' }),
+    open: () => account ? undefined : auth.open('signin'), close: () => auth.dialog.close(),
+  },
+  security: {
+    element: auth.security, title: () => 'Sécurité du compte', route: () => ({ name: 'security' }),
+    open: () => !account ? auth.open('signin') : !account.offline && void auth.openSecurity(), close: () => auth.security.close(),
+  },
   account: { element: accountMenu, title: () => 'Compte', route: () => ({ name: 'account' }), open: () => openAccountMenu(), close: () => closeAccountMenu() },
 };
+screens.signup = { ...screens.signin, open: () => account ? undefined : auth.open('signup') };
 // One form serves three screens.
 screens.new = { ...screens.edit, open: () => canEdit() && openEditor() };
 screens.relative = {
@@ -2583,10 +2601,31 @@ const openedWindows = () => {
   return opened.map(screen => screen.route());
 };
 
+// The only windows that open over the home page.
+const isDoor = ({ name }) => name === 'signin' || name === 'signup';
+
 function currentRoute() {
-  if (waitingRoute) return waitingRoute;
-  const route = { tree: currentTree(), session: treeSession, view: currentView(), focus: focused, windows: openedWindows() };
-  return document.body.classList.contains('welcoming') ? { ...route, windows: [], welcome: true } : route;
+  const windows = openedWindows();
+  const doors = windows.filter(isDoor);
+  if (waitingRoute) return doors.length ? { ...waitingRoute, windows: doors } : waitingRoute;
+  const route = { tree: currentTree(), session: treeSession, view: currentView(), focus: focused, windows };
+  return document.body.classList.contains('welcoming') ? { ...route, windows: doors, welcome: true } : route;
+}
+
+/** Where to come back after signing in: the screen under the windows of the account. */
+function backAddress() {
+  if (waitingRoute) return formatRoute(waitingRoute);
+  const route = currentRoute();
+  if (route.welcome) return '/';
+  return formatRoute({ ...route, windows: route.windows.filter(item => !isDoor(item) && !['security', 'account', 'trees'].includes(item.name)) });
+}
+
+function openDoors(windows) {
+  for (const item of windows) {
+    if (isDoor(item)) screens[item.name].open(item);
+    // The account has nothing to show before signing in.
+    else if (item.name === 'security') auth.open('signin');
+  }
 }
 
 /** Closes the windows from the top, down to the first ones when they are kept. */
@@ -2613,6 +2652,7 @@ const missing = {
   person: 'Cette personne n’est pas dans l’arbre ouvert.', photo: 'Cette photo n’est plus dans la fiche.',
   share: 'Seul un arbre enregistré dans ton compte peut être partagé, par son propriétaire.',
   rename: 'Cet arbre ne peut pas être renommé.', link: 'Ce lien ne peut pas être ajouté ici.', relative: 'Ce lien ne peut pas être ajouté ici.',
+  security: 'La sécurité du compte n’est pas disponible hors ligne.',
   merge: 'Ces deux fiches ne peuvent pas être fusionnées.', edit: 'Cette fiche ne peut pas être modifiée ici.', new: 'Cet arbre est en lecture seule.',
 };
 
@@ -2642,8 +2682,16 @@ async function showScreen({ view: next, windows, focus, unknown }) {
 const navigation = createNavigation({
   current: currentRoute,
   async show(route) {
-    if (waitingRoute && isCloudId(route.tree) && !account) return false;
-    if (route.welcome) return void showWelcome();
+    if (waitingRoute && isCloudId(route.tree) && !account) {
+      waitingRoute = { ...route, windows: route.windows.filter(item => !isDoor(item)) };
+      closeWindows();
+      openDoors(route.windows);
+      return false;
+    }
+    if (route.welcome) {
+      showWelcome();
+      return openDoors(route.windows);
+    }
     if (document.body.classList.contains('welcoming')) hideWelcome();
     const here = !route.tree || route.session === treeSession || (route.tree !== draftTree && route.tree === currentTree());
     if (!here) {
@@ -2668,14 +2716,15 @@ const navigation = createNavigation({
   },
   title(route) {
     const top = route.windows?.at(-1);
-    if (route.welcome || waitingRoute) return 'Rameau — Arbre généalogique';
     const screen = top && opened.at(-1);
+    if (!screen && (route.welcome || waitingRoute)) return 'Rameau — Arbre généalogique';
     return `${screen ? screen.title(top) : data.people.get(activePersonId())?.name ?? sourceName} · Rameau`;
   },
 });
 
 async function start() {
   const signedOut = new URLSearchParams(location.search).has('deconnecte');
+  const accountStep = auth.readReturn();
   const asked = navigation.initial();
   loadDemo();
   renderAccount();
@@ -2688,7 +2737,7 @@ async function start() {
   // Hide the example tree for the instant it takes to know whether to welcome the visitor.
   if (undecided && (!tree || isCloudId(tree))) document.body.classList.add('starting');
   // What is on this device opens at once; the rest once the account is known.
-  const local = !isCloudId(tree) && (tree || !undecided);
+  const local = !isCloudId(tree) && (tree || !undecided) && !asked.windows.some(item => isDoor(item) || item.name === 'security');
   if (local) await (asked.welcome ? tree && openSavedTree(tree) : navigation.start(route));
   const [user, hasLocalTree] = await Promise.all([currentAccount(), listLocalTrees().then(trees => trees.length > 0, () => false)]);
   account = user;
@@ -2705,6 +2754,7 @@ async function start() {
     await navigation.start(welcome ? { ...route, welcome: true } : route);
     if (signedOut && !account) showWelcome('Tu es déconnecté. Tes arbres en ligne t’attendent : reconnecte-toi quand tu veux.');
   }
+  accountStep?.();
 }
 start().finally(() => document.body.classList.remove('starting'));
 
@@ -2722,10 +2772,12 @@ new ResizeObserver(() => {
   draw();
 }).observe(viewport);
 
-// Come back to the same tree and profile after signing in.
+// Sign-in links open the sign-in window; it then comes back to the same tree and profile.
 document.addEventListener('click', event => {
   const link = event.target.closest('a[href^="/api/auth/login"]');
-  if (link) link.href = signInUrl();
+  if (!link) return;
+  event.preventDefault();
+  auth.open('signin');
 });
 
 // The links between screens open them without loading the page again.

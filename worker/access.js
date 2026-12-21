@@ -1,5 +1,5 @@
-// Identité vérifiée par Cloudflare Access.
-// Access place devant /api/* une page de connexion (code à usage unique reçu par email) puis
+// Adresse email prouvée par Cloudflare Access.
+// Access ne protège plus que /api/auth/email : il demande un code à usage unique reçu par email, puis
 // transmet un jeton signé (JWT) dans l'en-tête Cf-Access-Jwt-Assertion. Le Worker vérifie
 // la signature, l'audience et l'expiration avant de faire confiance à l'adresse email.
 
@@ -23,21 +23,13 @@ async function signingKeys(teamDomain) {
   return keys;
 }
 
-function cookieValue(request, name) {
-  for (const part of (request.headers.get('Cookie') ?? '').split(';')) {
-    const [key, ...rest] = part.trim().split('=');
-    if (key === name) return rest.join('=');
-  }
-  return null;
-}
-
 /** Adresse email vérifiée, ou null si la requête n'a pas de jeton Access valide. */
 export async function accessEmail(request, env) {
   const host = new URL(request.url).hostname;
   // Seulement pour `wrangler dev` sur ta machine, où Access n'est pas devant le Worker.
   if (env.DEV_ACCESS_EMAIL && (host === 'localhost' || host === '127.0.0.1')) return env.DEV_ACCESS_EMAIL.toLowerCase();
   if (!env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) return null;
-  const token = request.headers.get('Cf-Access-Jwt-Assertion') ?? cookieValue(request, 'CF_Authorization');
+  const token = request.headers.get('Cf-Access-Jwt-Assertion');
   const parts = token?.split('.');
   if (parts?.length !== 3) return null;
   try {

@@ -40,6 +40,7 @@ test('every screen has an address that leads back to it', () => {
     '/renommer?arbre=local-x': [{ name: 'rename', tree: 'x' }],
     '/partage': [{ name: 'share' }], '/acte': [{ name: 'act' }], '/reglages': [{ name: 'settings' }],
     '/raccourcis': [{ name: 'shortcuts' }], '/arbres': [{ name: 'trees' }], '/compte': [{ name: 'account' }],
+    '/connexion': [{ name: 'signin' }], '/inscription': [{ name: 'signup' }], '/securite': [{ name: 'security' }],
   };
   for (const [end, stack] of Object.entries(windows)) {
     const address = `/arbre/exemple${end}`;
@@ -88,4 +89,14 @@ test('history: filters and form sections replace the entry, forms do not come ba
   assert.equal(historyMove(dates('all'), at({ name: 'tools', tab: 'checks' }), []).type, 'push');
   assert.equal(historyMove(at({ name: 'new' }), at(person('@I9@')), ['/arbre/exemple']).type, 'replace');
   assert.equal(historyMove(at({ name: 'account' }), at({ name: 'settings' }), ['/arbre/exemple']).type, 'replace');
+});
+
+test('signing in opens over the home page, or over a tree', () => {
+  assert.deepEqual(read('/connexion'), { tree: null, view: null, windows: [{ name: 'signin' }], welcome: true });
+  const home = { tree: exampleTree, view: null, windows: [], welcome: true };
+  const door = { ...home, windows: [{ name: 'signin' }] };
+  assert.equal(formatRoute(door), '/connexion');
+  assert.deepEqual(historyMove(home, door, []), { type: 'push' });
+  assert.deepEqual(historyMove(door, home, ['/bienvenue']), { type: 'back', steps: 1 });
+  assert.deepEqual(historyMove(door, { ...home, windows: [{ name: 'signup' }] }, ['/bienvenue']), { type: 'replace' });
 });

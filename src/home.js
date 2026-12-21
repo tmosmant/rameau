@@ -56,7 +56,7 @@ export function homeMarkup(icon) {
         <div class="home-actions">
           <button id="welcome-continue" type="button" class="home-main" hidden>${icon('arrow-right')} <span></span></button>
           <button id="welcome-new" type="button" class="home-main">${icon('sprout')} Créer mon arbre</button>
-          <a id="welcome-sign-in" class="home-second" href="/api/auth/login">${icon('mail')} Se connecter</a>
+          <a id="welcome-sign-in" class="home-second" href="/api/auth/login">${icon('log-in')} Se connecter</a>
         </div>
         <p class="home-more"><button id="welcome-import" type="button">${icon('file-up')} Importer un fichier GEDCOM</button>
           <button id="welcome-guest" type="button">${icon('eye')} Visiter l’arbre d’exemple</button></p>
@@ -76,7 +76,7 @@ export function homeMarkup(icon) {
         <div><h3>${icon('hard-drive')} Sans compte</h3>
           <p>Tout reste dans ce navigateur, rien n’est envoyé. Pense à exporter ton arbre : si tu vides les données du navigateur, il est perdu.</p></div>
         <div><h3>${icon('cloud')} Avec un compte</h3>
-          <p>Tes arbres te suivent sur tous tes appareils, et tu les partages avec tes proches. Pas de mot de passe : un code arrive par email.</p></div>
+          <p>Tes arbres te suivent sur tous tes appareils, et tu les partages avec tes proches. Un email et un mot de passe suffisent, ou une passkey (Touch ID, Face ID).</p></div>
         <div><h3>${icon('file-up')} Dans les deux cas</h3>
           <p>Tu importes et tu exportes tes fichiers GEDCOM, le format que lisent tous les logiciels de généalogie.</p></div>
       </div>

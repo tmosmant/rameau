@@ -1,0 +1,55 @@
+// Petits outils HTTP partagés par l'API.
+
+export class HttpError extends Error {
+  constructor(status, message, extra = {}) {
+    super(message);
+    this.status = status;
+    this.extra = extra;
+  }
+}
+
+export const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
+  status,
+  headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers },
+});
+
+export function secure(response) {
+  const headers = new Headers(response.headers);
+  headers.set('Cache-Control', 'no-store');
+  headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('Referrer-Policy', 'no-referrer');
+  return new Response(response.body, { status: response.status, headers });
+}
+
+export function normalizeEmail(value) {
+  const email = String(value ?? '').trim().toLowerCase();
+  if (email.length > 254 || !/^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]+$/.test(email)) {
+    throw new HttpError(400, 'Cette adresse email n’est pas valide.');
+  }
+  return email;
+}
+
+export async function readJson(request) {
+  if (!request.headers.get('Content-Type')?.startsWith('application/json')) {
+    throw new HttpError(415, 'Requête attendue en JSON.');
+  }
+  try {
+    return await request.json();
+  } catch {
+    throw new HttpError(400, 'Requête illisible.');
+  }
+}
+
+export function cookieValue(request, name) {
+  for (const part of (request.headers.get('Cookie') ?? '').split(';')) {
+    const [key, ...rest] = part.trim().split('=');
+    if (key === name) return rest.join('=');
+  }
+  return null;
+}
+
+/** Same-origin path to go back to after a redirect, or "/". */
+export function safeReturn(value) {
+  const target = String(value ?? '/');
+  return target.startsWith('/') && !target.startsWith('//') && !target.startsWith('/\\') ? target : '/';
+}

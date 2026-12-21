@@ -34,7 +34,7 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 - **Raccourcis clavier** : flèches pour passer d’une personne à l’autre, une lettre par vue et par outil. La touche `?` affiche la liste.
 - **Mode sombre** : l’affichage suit le réglage clair ou sombre du système, et change avec lui.
 - **Réglages** (bouton rond en haut à droite) : choix des champs visibles sur les fiches repliées.
-- **Compte par email** : connexion sans mot de passe par [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/), avec un code reçu par email. Les arbres créés ou importés une fois connecté sont enregistrés en ligne.
+- **Compte** : email et mot de passe, passkeys (Touch ID, Face ID…), double authentification facultative par application (Ente Auth, Google Authenticator…) avec codes de secours. On reste connecté un mois. Mot de passe oublié : un code reçu par email ([Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/)), qui sert aussi à confirmer l’adresse avant de voir les arbres partagés. Les arbres créés ou importés une fois connecté sont enregistrés en ligne.
 - **Partage** : le propriétaire d’un arbre en ligne le partage en **lecture seule** avec des adresses email, et peut ouvrir **une fiche à l’écriture** pour une personne : elle pourra y ajouter des parents et des enfants, sans rien modifier d’autre.
 
 - **Photos et documents** : chaque fiche a sa galerie (photos, actes scannés, PDF). La première photo sert de portrait, dans la fiche et dans l’arbre. L’export `.zip` contient le GEDCOM et les fichiers.
@@ -65,8 +65,9 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 | `/outils/dates`, `/parente?qui=I1&pour=I8`, `/verification`, `/listes/noms`, `/statistiques`, `/historique` | Outils |
 | `/arbres`, `/partage`, `/renommer`, `/impression` | Menu des arbres, partage, nom de l’arbre, impression |
 | `/reglages`, `/raccourcis`, `/compte` | Réglages, raccourcis clavier, menu du compte |
+| `/connexion`, `/inscription`, `/securite` | Se connecter, créer un compte, sécurité du compte |
 
-`/arbres`, `/reglages`, `/raccourcis` et `/compte` marchent aussi sans `/arbre/…`, sur le dernier arbre ouvert. Les adresses ne contiennent que des numéros de fiche, jamais de nom : le nom ou le lieu d’une liste est après le `#`, que le navigateur n’envoie pas au serveur. Le format est décrit dans [`src/router.js`](src/router.js), et l’historique du navigateur est tenu par [`src/navigation.js`](src/navigation.js).
+`/arbres`, `/reglages`, `/raccourcis`, `/compte` et `/securite` marchent aussi sans `/arbre/…`, sur le dernier arbre ouvert ; `/connexion` et `/inscription`, sur la page d’accueil. Les adresses ne contiennent que des numéros de fiche, jamais de nom : le nom ou le lieu d’une liste est après le `#`, que le navigateur n’envoie pas au serveur. Le format est décrit dans [`src/router.js`](src/router.js), et l’historique du navigateur est tenu par [`src/navigation.js`](src/navigation.js).
 
 ## Données
 
@@ -109,7 +110,7 @@ Pour tester les comptes et le partage, lance le Worker et sa base locale :
 ```sh
 npm run build
 npx wrangler d1 migrations apply DB --local
-npx wrangler dev --var DEV_ACCESS_EMAIL:moi@example.org   # http://localhost:8787, connecté avec cette adresse
+npx wrangler dev --var DEV_ACCESS_EMAIL:moi@example.org   # http://localhost:8787 ; « code par email » prouve cette adresse
 ```
 
 L’API est dans [`worker/index.js`](worker/index.js) et le schéma de la base dans [`migrations/`](migrations/).
@@ -130,6 +131,6 @@ Rameau est hébergé sur [Cloudflare Workers](https://developers.cloudflare.com/
 - **Limites des arbres en ligne** : 20 arbres et 15 Mo compressés par compte, 10 Mo d’historique (les modifications les plus anciennes sont oubliées), et plus de nouvel arbre quand la base dépasse 400 Mo sur les 500 Mo gratuits.
 - **Photos** : le bucket R2 `rameau-medias` est lié au Worker sous le nom `MEDIA`. Sans cette liaison, l’ajout de photos est masqué pour les arbres en ligne et le reste fonctionne.
 - **Lecture des actes** : le Worker utilise Workers AI par la liaison `AI` ([`worker/acts.js`](worker/acts.js)). Un acte d’une page consomme environ 600 neurones, soit une quinzaine d’actes par jour dans les 10 000 neurones gratuits, partagés par tous les comptes. Sur l’offre Workers gratuite, la lecture s’arrête jusqu’au lendemain une fois ce quota atteint, sans frais. Le Worker limite aussi chaque compte à 40 appels par jour (deux par acte). La migration `0005` est nécessaire.
-- **Connexion** : l’application Cloudflare Access « Rameau » protège `rameau.mosmant.fr/api` (code à usage unique par email, ouvert à toute adresse ; offre Zero Trust gratuite jusqu’à 50 utilisateurs). Le Worker vérifie le jeton d’Access (`ACCESS_TEAM_DOMAIN` et `ACCESS_AUD` dans `wrangler.jsonc`). Le reste du site reste public, donc l’appli marche sans compte. Les aperçus de PR ne sont pas derrière Access : on n’y est jamais connecté.
+- **Connexion** : comptes gérés par le Worker (`worker/auth.js`, tables `sessions`, `passkeys`, `recovery_codes`…). Le navigateur étire le mot de passe (PBKDF2, 600 000 tours) avant de l’envoyer, le serveur le resale (10 000 tours) pour rester dans le temps de calcul de Workers Free. Session d’un mois dans un cookie `HttpOnly`, essais ratés freinés par adresse et par réseau. L’application Cloudflare Access « Rameau » ne protège que `rameau.mosmant.fr/api/auth/email`, avec une session immédiate : chaque passage demande un code. Le Worker vérifie son jeton (`ACCESS_TEAM_DOMAIN` et `ACCESS_AUD`). Sur les aperçus de PR, le code par email ne marche pas, le mot de passe si.
 
 Il n’y a pas de GitHub Actions ni de GitHub Pages : tout le déploiement passe par Cloudflare.

@@ -24,7 +24,6 @@ async function request(path, { method = 'GET', body, form, file, signal } = {}) 
   }
   let response;
   try {
-    // Without a valid sign-in, Access answers with a redirect to its login page.
     response = await fetch(path, { method, headers, body: payload, credentials: 'same-origin', redirect: 'manual', signal });
   } catch (cause) {
     if (cause.name === 'AbortError') throw cause;
@@ -95,18 +94,15 @@ export async function currentAccount() {
 // Copies are a convenience: failing to keep one must not disturb the online tree.
 const keepCopy = (tree, gedcom) => writeTreeCopy(tree, gedcom).catch(() => {});
 
-// Cloudflare Access shows its own sign-in page (code sent by email), then comes back here.
+// Sign-in links: Rameau opens its sign-in window on them (see auth-view.js).
 export function signInUrl(back = location.pathname + location.search + location.hash) {
   return `/api/auth/login?retour=${encodeURIComponent(back)}`;
 }
 
-// Access ends the session, then comes back to Rameau.
-export const signOutUrl = back => `/cdn-cgi/access/logout?returnTo=${encodeURIComponent(back)}`;
-
 export async function listCloudTrees() {
   try {
-    const { owned, shared } = await (await request('/api/trees')).json();
-    return { owned: owned.map(clientTree), shared: shared.map(clientTree) };
+    const { owned, shared, waiting = 0 } = await (await request('/api/trees')).json();
+    return { owned: owned.map(clientTree), shared: shared.map(clientTree), waiting };
   } catch (error) {
     if (!error.offline) throw error;
     const trees = (await listTreeCopies()).map(copy => copy.tree).sort((a, b) => b.updatedAt - a.updatedAt);
