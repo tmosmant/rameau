@@ -1,6 +1,6 @@
 import { canUndo, changeActions, withUndone } from './history.js';
 
-const symbols = { create: 'user-plus', edit: 'pencil', link: 'link', unlink: 'unlink', merge: 'merge', media: 'image', unmedia: 'trash-2', undo: 'undo-2', redo: 'redo-2' };
+const symbols = { create: 'user-plus', edit: 'pencil', link: 'link', unlink: 'unlink', merge: 'merge', media: 'image', unmedia: 'trash-2', act: 'scan-text', undo: 'undo-2', redo: 'redo-2' };
 const pageSize = 60;
 const maxLines = 14;
 

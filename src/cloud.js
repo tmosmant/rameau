@@ -11,7 +11,7 @@ const clientTree = tree => ({ ...tree, id: cloudPrefix + tree.id, cloud: true })
 
 export class ConflictError extends Error {}
 
-async function request(path, { method = 'GET', body, form, file } = {}) {
+async function request(path, { method = 'GET', body, form, file, signal } = {}) {
   const headers = {};
   let payload;
   if (form) payload = form;
@@ -25,8 +25,9 @@ async function request(path, { method = 'GET', body, form, file } = {}) {
   let response;
   try {
     // Without a valid sign-in, Access answers with a redirect to its login page.
-    response = await fetch(path, { method, headers, body: payload, credentials: 'same-origin', redirect: 'manual' });
-  } catch {
+    response = await fetch(path, { method, headers, body: payload, credentials: 'same-origin', redirect: 'manual', signal });
+  } catch (cause) {
+    if (cause.name === 'AbortError') throw cause;
     const error = new Error('Connexion au serveur impossible. Vérifie ta connexion internet.');
     error.offline = true;
     throw error;
@@ -71,7 +72,7 @@ export async function currentAccount() {
   // Offline, the last account stays open on the copies kept on this device.
   const offline = () => {
     const email = rememberedEmail();
-    return email ? { email, files: false, offline: true } : null;
+    return email ? { email, files: false, acts: false, offline: true } : null;
   };
   let response;
   try {
@@ -212,4 +213,37 @@ export async function grantPerson(id, email, person) {
 
 export async function revokePerson(id, email, person) {
   return (await request(`/api/trees/${serverId(id)}/grants`, { method: 'DELETE', body: { email, person } })).json();
+}
+
+/** Reads the images of an act (data URLs). onText receives the text as it comes; resolves to the whole text. */
+export async function transcribeAct({ images, names, hint }, onText, signal) {
+  const response = await request('/api/acts/text', { method: 'POST', body: { images, names, hint }, signal });
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let pending = '';
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    pending += value;
+    const lines = pending.split('\n');
+    pending = lines.pop();
+    for (const line of lines) {
+      if (!line.startsWith('data: {')) continue;
+      const event = JSON.parse(line.slice(6));
+      text += event.choices?.[0]?.delta?.content ?? '';
+    }
+    onText(text);
+    // On a page it cannot read, the model may repeat itself until its limit.
+    if (/(\S[^]{0,60}?)\1{12}$/.test(text.slice(-900))) {
+      reader.cancel().catch(() => {});
+      text = text.replace(/(\S[^]{0,60}?)\1{12,}$/, '$1');
+      break;
+    }
+  }
+  return text.trim();
+}
+
+/** People, dates and links found in the text of an act (see readAct in acts.js). */
+export async function extractAct(text, signal) {
+  return (await request('/api/acts/facts', { method: 'POST', body: { text }, signal })).json();
 }

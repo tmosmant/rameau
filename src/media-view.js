@@ -5,7 +5,7 @@ const longestSide = 2600;
 const portraitSide = 180;
 
 /** Makes a chosen file ready to keep: photos are turned upright, reduced and stripped of their GPS position. */
-async function prepareFile(file) {
+export async function prepareFile(file) {
   const bytes = new Uint8Array(await file.slice(0, 16).arrayBuffer());
   const title = file.name.replace(/\.[^.]+$/, '');
   if (fileExtension(bytes) === 'pdf') {
