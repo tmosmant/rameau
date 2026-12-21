@@ -733,7 +733,14 @@ function personMeta(person, { nickname, sex }) {
 }
 
 let showTimeline = false;
-let timelineRelatives = true;
+const timelineOptions = { relatives: true, context: true };
+try { Object.assign(timelineOptions, JSON.parse(localStorage.getItem('rameau-timeline'))); } catch { /* Browser storage is optional. */ }
+
+// Room for the strip: the window's content, less its padding and the strip's own margins.
+function timelineWidth() {
+  const style = getComputedStyle(profileBody);
+  return Math.max(200, profileBody.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 24);
+}
 
 function setTimeline(shown) {
   if (showTimeline === shown) return;
@@ -762,7 +769,7 @@ function syncProfile() {
   $('#profile-read').setAttribute('aria-pressed', String(!showTimeline));
   $('#profile-timeline').setAttribute('aria-pressed', String(showTimeline));
   setMarkup(profileBody, showTimeline
-    ? timelineMarkup(data, person, { icon, html, relatives: timelineRelatives, canEdit: canEdit() })
+    ? timelineMarkup(data, person, { icon, html, ...timelineOptions, width: timelineWidth(), canEdit: canEdit() })
     : profile(person, sections));
   media.hydrate(profileBody, $('#profile-avatar'));
   if (!profileDialog.open) profileDialog.showModal();
@@ -1135,12 +1142,12 @@ profileDialog.addEventListener('click', event => {
   }
   const unlink = event.target.closest('[data-unlink]');
   if (unlink) return detachMember(unlink);
-  const point = event.target.closest('[data-entry]');
+  const point = event.target.closest('[data-entries]');
   if (point) {
-    const moment = $(`#moment-${point.dataset.entry}`);
-    profileBody.querySelector('.moment.is-found')?.classList.remove('is-found');
-    moment.classList.add('is-found');
-    moment.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    for (const row of profileBody.querySelectorAll('.moment.is-found')) row.classList.remove('is-found');
+    const moments = point.dataset.entries.split(' ').map(index => $(`#moment-${index}`));
+    for (const row of moments) row.classList.add('is-found');
+    moments[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
     return;
   }
   if (event.target.closest('[data-media-add]')) return media.choose();
@@ -1157,11 +1164,20 @@ $('#close-profile').onclick = closeProfile;
 $('#profile-edit').onclick = () => openEditor(selected);
 $('#profile-read').onclick = () => setTimeline(false);
 $('#profile-timeline').onclick = () => setTimeline(true);
+let timelineRoom = 0;
+new ResizeObserver(() => {
+  // The strip gathers its points according to the room it has.
+  if (timelineRoom === profileBody.clientWidth) return;
+  timelineRoom = profileBody.clientWidth;
+  if (showTimeline && profileDialog.open && !editor.open) syncProfile();
+}).observe(profileBody);
 profileBody.addEventListener('change', event => {
-  if (event.target.id !== 'timeline-relatives') return;
-  timelineRelatives = event.target.checked;
+  const option = event.target.dataset.timelineOption;
+  if (!option) return;
+  timelineOptions[option] = event.target.checked;
+  try { localStorage.setItem('rameau-timeline', JSON.stringify(timelineOptions)); } catch { /* Browser storage is optional. */ }
   syncProfile();
-  $('#timeline-relatives').focus({ preventScroll: true });
+  profileBody.querySelector(`[data-timeline-option="${option}"]`)?.focus({ preventScroll: true });
 });
 $('#profile-kinship').onclick = () => {
   const id = selected;

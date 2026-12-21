@@ -29,7 +29,7 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
   - **Statistiques** : naissances par période, âge au mariage et au décès, ancêtres trouvés par génération, fiches à compléter.
 - **Vue des ancêtres** : en arbre ou en éventail, avec les numéros **Sosa**. La personne choisie comme nº 1 numérote tout l’arbre (le choix est retenu sur l’appareil).
 - **Impression et PDF** (`Ctrl+P`, ou `Cmd+P` sur Mac) : arbre à l’écran, arbre ou éventail des ancêtres, liste des ancêtres, liste des descendants, fiche. En A4 ou A3, sur une feuille ou sur plusieurs à assembler, avec aperçu. Le PDF est créé par la fenêtre d’impression du navigateur. Depuis le menu « Imprimer » du navigateur, Rameau imprime directement ce qui est à l’écran, sur une feuille pour un arbre.
-- **Frise chronologique** : dans une fiche, le bouton **Frise** montre la vie de la personne dans l’ordre, avec son âge et, au choix, les événements de ses proches.
+- **Frise chronologique** : dans une fiche, le bouton **Frise** montre la vie de la personne dans l’ordre, avec son âge et, au choix, les événements de ses proches et les repères de l’histoire de France, ou de la Savoie d’avant 1860 pour ceux qui y ont vécu.
 - **Une adresse par écran** : chaque vue, fiche, outil et fenêtre a son URL (voir [Adresses](#adresses)), avec les boutons Précédent et Suivant du navigateur.
 - **Raccourcis clavier** : flèches pour passer d’une personne à l’autre, une lettre par vue et par outil. La touche `?` affiche la liste.
 - **Mode sombre** : l’affichage suit le réglage clair ou sombre du système, et change avec lui.

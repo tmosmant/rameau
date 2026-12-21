@@ -19,6 +19,7 @@
   --warn: #6f5016; --warn-bg: #faf1da; --amber: #d29a35; --badge: #b95c35;
   --rose: #f4e7e1; --rose-ink: #85544a; --sand: #efece1; --sand-ink: #665a45;
   --descent: #658b75; --union: #ac8a5d; --far-card: #d1dccf; --strip: #cfdacb; --fact-bar: #c8a96c; --union-bar: #c98f8f;
+  --point-own: #3f7050; --point-union: #b5675a; --point-fact: #8a7a3a; --point-relative: #6f7c6b; --on-point: #fff; --context: #7b83a3; --period: #e3e5ee; --period-odd: #d5d8e6; --period-text: #4d5573;
   --shadow-s: 0 1px 3px #2631281a; --shadow-m: 0 12px 32px #2631281f, 0 2px 6px #2631280d; --shadow-l: 0 18px 70px #26312838; --veil: #27382f55;
 }
 @media screen and (prefers-color-scheme: dark) {
@@ -33,6 +34,7 @@
     --warn: #e8c883; --warn-bg: #352c1a; --amber: #d29a35; --badge: #c0673f;
     --rose: #3f2c28; --rose-ink: #ecbcae; --sand: #343127; --sand-ink: #d6cab0;
     --descent: #7ba88b; --union: #c39f6e; --far-card: #3a4a3f; --strip: #3a473e; --fact-bar: #b3935a; --union-bar: #b67b7b;
+    --point-own: #7fb892; --point-union: #d99a8d; --point-fact: #cbb35e; --point-relative: #94a18f; --on-point: #121713; --context: #929bc0; --period: #262b3a; --period-odd: #30374a; --period-text: #b6bedb;
     --shadow-s: 0 1px 3px #0006; --shadow-m: 0 12px 32px #0008, 0 2px 6px #0004; --shadow-l: 0 18px 70px #000a; --veil: #070a08a6;
   }
   /* The drawings of ancestors carry the colours of paper, and take these on a dark screen. */
