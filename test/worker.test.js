@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import worker, { gunzip, gzip } from '../worker/index.js';
+import { totpCode } from '../worker/auth.js';
 import { parseGedcom } from '../src/gedcom.js';
 import { createD1 } from './helpers/d1.js';
 
@@ -49,9 +50,10 @@ function setup(bindings = {}) {
     ACCESS_AUD: audience,
     ASSETS: { fetch: async () => new Response('page') },
   };
-  const call = async (path, { method = 'GET', body, cookie, headers = {}, raw, form } = {}) => {
+  const call = async (path, { method = 'GET', body, cookie, access, headers = {}, raw, form } = {}) => {
     const init = { method, headers: { Origin: origin, ...headers }, redirect: 'manual' };
-    if (cookie) init.headers['Cf-Access-Jwt-Assertion'] = cookie;
+    if (cookie) init.headers.Cookie = cookie;
+    if (access) init.headers['Cf-Access-Jwt-Assertion'] = access;
     if (body !== undefined) {
       init.body = JSON.stringify(body);
       init.headers['Content-Type'] = 'application/json';
@@ -63,36 +65,170 @@ function setup(bindings = {}) {
     }
     return worker.fetch(new Request(origin + path, init), env);
   };
-  const login = email => accessToken(email);
+  // Compte créé avec un mot de passe, adresse confirmée : renvoie le cookie de session.
+  const login = async (email, { verified = true } = {}) => {
+    const response = await call('/api/auth/signup', { method: 'POST', body: { email, password: passwordKey } });
+    assert.equal(response.status, 200, await response.clone().text());
+    if (verified) await env.DB.prepare('UPDATE users SET email_verified_at = 1 WHERE email = ?').bind(email.toLowerCase()).run();
+    return sessionOf(response);
+  };
   return { env, call, login };
 }
 
-test('the account comes from a valid Cloudflare Access token', async () => {
-  const { call, login } = setup();
-  const token = await login('Alice@Example.org');
-  assert.deepEqual(await (await call('/api/me', { cookie: token })).json(), { user: { email: 'alice@example.org', files: false, acts: false } });
+// Le navigateur envoie le mot de passe déjà étiré (PBKDF2) : 32 octets en hexadécimal.
+const passwordKey = 'a'.repeat(64);
+const otherKey = 'b'.repeat(64);
+const sessionOf = response => response.headers.getSetCookie().find(value => value.startsWith('rameau_session='))?.split(';')[0];
+const step = offset => Math.floor(Date.now() / 30000) + offset;
+
+test('accounts sign up, sign in with their password and sign out', async () => {
+  const { call } = setup();
+  const signup = await call('/api/auth/signup', { method: 'POST', body: { email: 'Alice@Example.org', password: passwordKey } });
+  assert.equal(signup.status, 200);
+  const cookie = sessionOf(signup);
+  assert.match(signup.headers.get('Set-Cookie'), /HttpOnly; Secure; SameSite=Lax/);
+  assert.deepEqual(await (await call('/api/me', { cookie })).json(), { user: { email: 'alice@example.org', verified: false, files: false, acts: false } });
   assert.deepEqual(await (await call('/api/me')).json(), { user: null });
   assert.equal((await call('/api/trees')).status, 401);
 
-  const back = await call('/api/auth/login?retour=%2F%23arbre%3Dx', { cookie: token });
-  assert.equal(back.status, 302);
-  assert.equal(back.headers.get('Location'), `${origin}/#arbre=x`);
-  const elsewhere = await call('/api/auth/login?retour=%2F%2Fevil.test', { cookie: token });
-  assert.equal(elsewhere.headers.get('Location'), `${origin}/`);
+  const again = await call('/api/auth/signup', { method: 'POST', body: { email: 'alice@example.org', password: otherKey } });
+  assert.equal(again.status, 409);
+  assert.equal((await again.json()).reason, 'exists');
+
+  assert.equal((await call('/api/auth/logout', { method: 'POST', cookie })).status, 200);
+  assert.deepEqual(await (await call('/api/me', { cookie })).json(), { user: null });
+
+  const wrong = await call('/api/auth/login', { method: 'POST', body: { email: 'alice@example.org', password: otherKey } });
+  assert.equal(wrong.status, 401);
+  assert.equal(sessionOf(wrong), undefined);
+  const right = await call('/api/auth/login', { method: 'POST', body: { email: ' ALICE@example.org ', password: passwordKey } });
+  assert.equal(right.status, 200);
+  assert.equal((await call('/api/trees', { cookie: sessionOf(right) })).status, 200);
+  assert.equal((await call('/api/auth/login', { method: 'POST', body: { email: 'alice@example.org', password: 'secret' } })).status, 400);
 });
 
-test('forged, expired or foreign tokens are refused', async () => {
+test('repeated wrong passwords are slowed down', async () => {
   const { call } = setup();
+  await call('/api/auth/signup', { method: 'POST', body: { email: 'a@example.org', password: passwordKey } });
+  for (let index = 0; index < 10; index += 1) {
+    assert.equal((await call('/api/auth/login', { method: 'POST', body: { email: 'a@example.org', password: otherKey } })).status, 401);
+  }
+  const blocked = await call('/api/auth/login', { method: 'POST', body: { email: 'a@example.org', password: passwordKey } });
+  assert.equal(blocked.status, 429);
+});
+
+test('a code received by email recovers an account, confirms the address and claims accounts made before passwords', async () => {
+  const { call, env } = setup();
+  await env.DB.prepare('INSERT INTO users (id, email, created_at, email_verified_at) VALUES (?, ?, 1, 1)').bind('ancien', 'ancien@example.org').run();
+  const claim = await call('/api/auth/signup', { method: 'POST', body: { email: 'ancien@example.org', password: passwordKey } });
+  assert.equal(claim.status, 409);
+  assert.equal((await claim.json()).reason, 'claim');
+  assert.equal((await (await call('/api/auth/login', { method: 'POST', body: { email: 'ancien@example.org', password: passwordKey } })).json()).reason, 'claim');
+
+  const proof = await call('/api/auth/email?retour=%2F%23arbre%3Dx', { access: await accessToken('Ancien@example.org') });
+  assert.equal(proof.status, 302);
+  assert.equal(proof.headers.get('Location'), `${origin}/?compte=mot-de-passe#arbre=x`);
+  const cookie = sessionOf(proof);
+  const security = await (await call('/api/account/security', { cookie })).json();
+  assert.equal(security.password, false);
+  assert.equal(security.resetAllowed, true);
+  assert.equal((await call('/api/account/password', { method: 'POST', cookie, body: { password: passwordKey } })).status, 200);
+  assert.equal((await call('/api/auth/login', { method: 'POST', body: { email: 'ancien@example.org', password: passwordKey } })).status, 200);
+  // Un mot de passe existe désormais : le changer demande l'ancien.
+  assert.equal((await call('/api/account/password', { method: 'POST', cookie, body: { password: otherKey } })).status, 400);
+
+  const elsewhere = await call('/api/auth/email?retour=%2F%2Fevil.test', { access: await accessToken('ancien@example.org') });
+  assert.equal(elsewhere.headers.get('Location'), `${origin}/?compte=nouveau-mot-de-passe`);
+  const forgotten = sessionOf(elsewhere);
+  assert.equal((await (await call('/api/account/security', { cookie: forgotten })).json()).resetAllowed, true);
+  assert.equal((await call('/api/account/password', { method: 'POST', cookie: forgotten, body: { password: otherKey } })).status, 200);
+  // Le mot de passe changé, les autres appareils sont déconnectés.
+  assert.deepEqual(await (await call('/api/me', { cookie })).json(), { user: null });
+  assert.equal((await call('/api/auth/login', { method: 'POST', body: { email: 'ancien@example.org', password: otherKey } })).status, 200);
+
   const other = await crypto.subtle.generateKey(
     { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign']);
-  const tokens = [
-    await accessToken('a@example.org', {}, other.privateKey),
-    await accessToken('a@example.org', { exp: Date.now() / 1000 - 10 }),
-    await accessToken('a@example.org', { aud: ['autre-appli'] }),
-    await accessToken('a@example.org', { iss: 'https://autre.cloudflareaccess.com' }),
+  for (const access of [
+    await accessToken('ancien@example.org', {}, other.privateKey),
+    await accessToken('ancien@example.org', { exp: Date.now() / 1000 - 10 }),
+    await accessToken('ancien@example.org', { aud: ['autre-appli'] }),
+    await accessToken('ancien@example.org', { iss: 'https://autre.cloudflareaccess.com' }),
     'pas.un.jeton',
-  ];
-  for (const token of tokens) assert.deepEqual(await (await call('/api/me', { cookie: token })).json(), { user: null });
+    undefined,
+  ]) {
+    assert.equal((await call('/api/auth/email', { access })).status, 401);
+  }
+});
+
+test('shared trees wait until the address is confirmed, and confirming it evicts whoever used it first', async () => {
+  const { call, login } = setup();
+  const owner = await login('owner@example.org');
+  const created = await (await call('/api/trees?name=Famille&people=3', { method: 'POST', cookie: owner, raw: await gzip(gedcom) })).json();
+  await call(`/api/trees/${created.id}/shares`, { method: 'POST', cookie: owner, body: { email: 'reader@example.org' } });
+
+  const squatter = await login('reader@example.org', { verified: false });
+  assert.deepEqual(await (await call('/api/trees', { cookie: squatter })).json(), { owned: [], shared: [], waiting: 1 });
+  assert.equal((await call(`/api/trees/${created.id}/gedcom`, { cookie: squatter })).status, 404);
+
+  // La vraie propriétaire de l'adresse prouve qu'elle la reçoit : le compte devient le sien.
+  const proof = await call('/api/auth/email', { access: await accessToken('reader@example.org') });
+  assert.equal(proof.headers.get('Location'), `${origin}/?compte=mot-de-passe`);
+  const reader = sessionOf(proof);
+  assert.deepEqual(await (await call('/api/me', { cookie: squatter })).json(), { user: null });
+  assert.equal((await call('/api/auth/login', { method: 'POST', body: { email: 'reader@example.org', password: passwordKey } })).status, 401);
+  assert.equal((await (await call('/api/trees', { cookie: reader })).json()).shared.length, 1);
+
+  // Signed in, the same proof only confirms the address.
+  const fresh = await login('new@example.org', { verified: false });
+  const confirm = await call('/api/auth/email', { cookie: fresh, access: await accessToken('new@example.org') });
+  assert.equal(confirm.headers.get('Location'), `${origin}/?compte=adresse-confirmee`);
+  assert.equal((await (await call('/api/me', { cookie: fresh })).json()).user.verified, true);
+  const mismatch = await call('/api/auth/email', { cookie: fresh, access: await accessToken('autre@example.org') });
+  assert.equal(mismatch.headers.get('Location'), `${origin}/?compte=autre-adresse`);
+});
+
+test('two-factor codes from an app and recovery codes guard the sign-in', async () => {
+  const { call, login } = setup();
+  const cookie = await login('a@example.org');
+  const { secret, uri } = await (await call('/api/account/totp/setup', { method: 'POST', cookie })).json();
+  assert.match(uri, /^otpauth:\/\/totp\/Rameau%3Aa%40example\.org\?secret=[A-Z2-7]{32}&issuer=Rameau/);
+  assert.equal((await call('/api/account/totp/enable', { method: 'POST', cookie, body: { code: '000000' } })).status, 400);
+  const enabled = await call('/api/account/totp/enable', { method: 'POST', cookie, body: { code: await totpCode(secret, step(0)) } });
+  const { codes } = await enabled.json();
+  assert.equal(codes.length, 10);
+  assert.match(codes[0], /^[a-z2-9]{4}-[a-z2-9]{4}$/);
+
+  const first = await (await call('/api/auth/login', { method: 'POST', body: { email: 'a@example.org', password: passwordKey } })).json();
+  assert.ok(first.mfa);
+  assert.equal(first.user, undefined);
+  // The code already used to switch it on does not work twice.
+  assert.equal((await call('/api/auth/code', { method: 'POST', body: { token: first.mfa, code: await totpCode(secret, step(0)) } })).status, 401);
+  const ok = await call('/api/auth/code', { method: 'POST', body: { token: first.mfa, code: await totpCode(secret, step(1)) } });
+  assert.equal(ok.status, 200);
+  assert.ok(sessionOf(ok));
+  assert.equal((await call('/api/auth/code', { method: 'POST', body: { token: first.mfa, code: codes[0] } })).status, 401);
+
+  const second = await (await call('/api/auth/login', { method: 'POST', body: { email: 'a@example.org', password: passwordKey } })).json();
+  assert.equal((await call('/api/auth/code', { method: 'POST', body: { token: second.mfa, code: codes[0].toUpperCase() } })).status, 200);
+  const third = await (await call('/api/auth/login', { method: 'POST', body: { email: 'a@example.org', password: passwordKey } })).json();
+  assert.equal((await call('/api/auth/code', { method: 'POST', body: { token: third.mfa, code: codes[0] } })).status, 401);
+  for (let index = 0; index < 4; index += 1) await call('/api/auth/code', { method: 'POST', body: { token: third.mfa, code: '123456' } });
+  assert.equal((await call('/api/auth/code', { method: 'POST', body: { token: third.mfa, code: codes[1] } })).status, 429);
+
+  // With the email code too, the second factor is still asked.
+  const proof = await call('/api/auth/email', { access: await accessToken('a@example.org') });
+  assert.equal(proof.headers.get('Location'), `${origin}/?compte=code`);
+  assert.equal(sessionOf(proof), undefined);
+  const pending = proof.headers.getSetCookie().find(value => value.startsWith('rameau_mfa=')).split(';')[0];
+  const viaEmail = await call('/api/auth/code', { method: 'POST', cookie: pending, body: { code: codes[2] } });
+  assert.equal(viaEmail.status, 200);
+  assert.equal((await (await call('/api/account/security', { cookie: sessionOf(viaEmail) })).json()).resetAllowed, true);
+
+  const security = await (await call('/api/account/security', { cookie })).json();
+  assert.equal(security.totp, true);
+  assert.equal(security.recoveryLeft, 8);
+  assert.equal((await call('/api/account/totp/disable', { method: 'POST', cookie, body: { code: codes[3] } })).status, 200);
+  assert.equal((await (await call('/api/auth/login', { method: 'POST', body: { email: 'a@example.org', password: passwordKey } })).json()).mfa, undefined);
 });
 
 test('writes from another site are refused', async () => {
