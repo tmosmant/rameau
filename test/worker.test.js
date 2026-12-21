@@ -278,3 +278,106 @@ test('without a bucket, photos are refused and the rest works', async () => {
   assert.equal(response.status, 503);
   assert.equal((await call(`/api/trees/${tree.id}`, { method: 'DELETE', cookie: owner })).status, 204);
 });
+
+const photoName = number => `11111111-1111-4111-8111-${String(number).padStart(12, '0')}.jpg`;
+const photo = Uint8Array.of(0xff, 0xd8, 0xff, 0xe0, 1, 2);
+
+test('every stored photo stays counted, even when deleted during its upload', async () => {
+  const MEDIA = createBucket();
+  const { env, call, login } = setup({ MEDIA });
+  const owner = await login('owner@example.org');
+  const tree = await (await call('/api/trees?name=X', { method: 'POST', cookie: owner, raw: await gzip(gedcom) })).json();
+  const path = `/api/trees/${tree.id}`;
+  const upload = number => call(`${path}/files/${photoName(number)}`, { method: 'PUT', cookie: owner, raw: photo });
+  const remove = to => call(to, { method: 'DELETE', cookie: owner });
+  const counted = () => env.DB.raw.prepare('SELECT count(*) AS total FROM tree_files').get().total;
+
+  // The upload is held inside R2 while the file, then the tree, are deleted.
+  const store = MEDIA.put;
+  let started, finish;
+  const inside = new Promise(resolve => { started = resolve; });
+  MEDIA.put = async (key, bytes) => {
+    started();
+    await new Promise(resolve => { finish = resolve; });
+    await store(key, bytes);
+  };
+  const pending = upload(1);
+  await inside;
+  assert.equal((await call(`${path}/files/${photoName(1)}`, { cookie: owner })).status, 404);
+  assert.equal((await remove(`${path}/files/${photoName(1)}`)).status, 423);
+  assert.equal((await remove(path)).status, 423);
+  finish();
+  assert.equal((await pending).status, 201);
+  assert.deepEqual([MEDIA.objects.size, counted()], [1, 1]);
+
+  // An upload cut short frees its place after a few minutes.
+  MEDIA.put = store;
+  env.DB.raw.exec("UPDATE tree_files SET type = ''");
+  assert.equal((await remove(`${path}/files/${photoName(1)}`)).status, 423);
+  env.DB.raw.exec('UPDATE tree_files SET created_at = created_at - 600000');
+  assert.equal((await remove(`${path}/files/${photoName(1)}`)).status, 204);
+  assert.deepEqual([MEDIA.objects.size, counted()], [0, 0]);
+
+  // A file that R2 fails to delete is still counted.
+  assert.equal((await upload(2)).status, 201);
+  const erase = MEDIA.delete;
+  const log = console.error;
+  console.error = () => {};
+  MEDIA.delete = async () => { throw new Error('R2'); };
+  assert.equal((await remove(path)).status, 500);
+  console.error = log;
+  MEDIA.delete = erase;
+  assert.equal(counted(), 1);
+  assert.equal((await remove(path)).status, 204);
+  assert.deepEqual([MEDIA.objects.size, counted()], [0, 0]);
+});
+
+test('simultaneous uploads do not go past the photo limits', async () => {
+  const MEDIA = createBucket();
+  const { env, call, login } = setup({ MEDIA });
+  const [owner, other] = await Promise.all([login('owner@example.org'), login('other@example.org')]);
+  const create = async cookie => (await (await call('/api/trees?name=X', { method: 'POST', cookie, raw: await gzip(gedcom) })).json()).id;
+  const [id, otherId] = [await create(owner), await create(other)];
+  const upload = (number, tree = id, cookie = owner) => call(`/api/trees/${tree}/files/${photoName(number)}`, { method: 'PUT', cookie, raw: photo });
+  const fill = env.DB.raw.prepare("INSERT INTO tree_files VALUES (?, 'plein', 'image/jpeg', ?, 0)");
+  fill.run(id, 1_000_000_000 - 3 * photo.length);
+  const statuses = (await Promise.all(Array.from({ length: 10 }, (_, number) => upload(number)))).map(response => response.status);
+  assert.equal(statuses.filter(status => status === 201).length, 3);
+  assert.equal(statuses.filter(status => status === 413).length, 7);
+  env.DB.raw.exec(`UPDATE tree_files SET size = 9000000000 WHERE name = 'plein'`);
+  assert.equal((await upload(1, otherId, other)).status, 507);
+});
+
+test('an account has a limited share of the database', async () => {
+  const { env, call, login } = setup();
+  const [owner, other] = await Promise.all([login('owner@example.org'), login('other@example.org')]);
+  const small = await gzip(gedcom);
+  const create = (cookie = owner, options = { raw: small }) => call('/api/trees?name=X', { method: 'POST', cookie, ...options });
+  const created = await Promise.all(Array.from({ length: 25 }, () => create()));
+  assert.equal(created.filter(response => response.status === 201).length, 20);
+  assert.equal(created.filter(response => response.status === 413).length, 5);
+  assert.equal((await create(other)).status, 201);
+
+  // Trees can only grow within the share; saving a smaller version always works.
+  const trees = (await (await call('/api/trees', { cookie: owner })).json()).owned;
+  const heavy = size => { const bytes = new Uint8Array(size); bytes.set(small); return bytes; };
+  for (const tree of trees.slice(0, 8)) env.DB.raw.prepare('UPDATE trees SET gedcom = ? WHERE id = ?').run(heavy(1_870_000), tree.id);
+  const save = (tree, revision, raw) => call(`/api/trees/${tree.id}/gedcom?revision=${revision}`, { method: 'PUT', cookie: owner, raw });
+  const refused = await save(trees[9], 1, heavy(100_000));
+  assert.equal(refused.status, 413);
+  assert.equal((await save(trees[9], 7, heavy(100_000))).status, 409);
+  assert.equal((await save(trees[0], 1, heavy(1_800_000))).status, 200);
+
+  // Past its share of history, the account forgets its oldest changes first, never the latest one.
+  const insert = env.DB.raw.prepare("INSERT INTO tree_changes VALUES (?, ?, 'a', 'edit', '', NULL, ?, ?)");
+  for (let revision = 100; revision < 106; revision++) insert.run(trees[1].id, revision, heavy(1_800_000), revision);
+  const form = await treeForm(gedcom, { action: 'edit', subject: 'Louise' }, []);
+  assert.equal((await call(`/api/trees/${trees[0].id}/gedcom?revision=2`, { method: 'PUT', cookie: owner, form })).status, 200);
+  assert.deepEqual(env.DB.raw.prepare('SELECT revision FROM tree_changes ORDER BY created_at').all().map(row => row.revision), [101, 102, 103, 104, 105, 3]);
+
+  // Once the database is nearly full, new trees are refused but existing ones can still be saved.
+  const prepare = env.DB.prepare;
+  env.DB.prepare = sql => sql === 'SELECT 1' ? { run: async () => ({ meta: { size_after: 400_000_001 } }) } : prepare(sql);
+  assert.equal((await create(other)).status, 507);
+  assert.equal((await save(trees[0], 3, small)).status, 200);
+});
