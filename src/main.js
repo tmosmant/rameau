@@ -142,7 +142,7 @@ document.querySelector('#app').innerHTML = `
     <div class="dialog-header"><h2 id="share-title">Partager</h2><button id="close-share" class="icon-button" type="button" aria-label="Fermer">${icon('x')}</button></div>
     <p id="share-tree-name"></p>
     <h3>${icon('eye')} Lecture seule</h3>
-    <p>Ces personnes voient l’arbre et peuvent l’exporter, sans le modifier. Elles se connectent avec l’adresse indiquée, qui doit être autorisée dans Cloudflare Access.</p>
+    <p>Ces personnes voient l’arbre et peuvent l’exporter, sans le modifier. Elles se connectent avec l’adresse indiquée.</p>
     <form id="share-form" class="share-form">
       <input name="email" type="email" autocomplete="off" placeholder="adresse@exemple.fr" aria-label="Adresse email à ajouter" required>
       <button class="import" type="submit">Partager</button>
