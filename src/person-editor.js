@@ -62,7 +62,7 @@ export function savePerson(project, id, fields, relationship) {
     if (!item) continue;
     if (date !== undefined) item.fields.DATE = String(date);
     if (place !== undefined) item.fields.PLAC = String(place);
-    if (item.index !== null && !item.fields.DATE.trim() && !item.fields.PLAC.trim() && item.extras.length === 0 &&
+    if (item.index !== null && !item.fields.DATE.trim() && !item.fields.PLAC.trim() && item.extras.length === 0 && item.sources.length === 0 &&
       Object.values(item.fields).every(value => !value)) form.items.splice(form.items.indexOf(item), 1);
   }
   if (fields.job !== undefined) {

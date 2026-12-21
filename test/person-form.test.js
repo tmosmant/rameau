@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseGedcom } from '../src/gedcom.js';
 import { exportGedcom } from '../src/person-editor.js';
-import { dateInputText, newItem, newNote, parseDateInput, readPersonForm, savePersonForm } from '../src/person-form.js';
+import { dateInputText, newItem, newNote, newSource, parseDateInput, readPersonForm, savePersonForm } from '../src/person-form.js';
 
 const centFamilles = parseGedcom([
   '0 HEAD', '1 SOUR CENT FAMILLES', '1 GEDC', '2 VERS 5.5.1', '1 PLAC', '2 FORM Département,Ville',
@@ -87,4 +87,41 @@ test('cards with nothing in them still record that the event happened, and error
   const record = project.people.get(id).node;
   assert.deepEqual(record.children.map(child => child.tag), ['NAME', 'DEAT', 'EVEN']);
   assert.equal(record.children[1].value, 'Y');
+});
+
+test('a source can be added to an event, as text in a file that writes them so', () => {
+  const project = parseGedcom([
+    '0 HEAD', '1 SOUR CENT FAMILLES', '1 GEDC', '2 VERS 5.5',
+    '0 @1@ INDI', '1 NAME Paul/Roy/', '1 BIRT', '2 DATE 1900', '2 SOUR Directe', '1 DEAT', '2 DATE 1970', '1 FAMS @3@',
+    '0 @2@ INDI', '1 NAME Anne/Blanc/', '1 FAMS @3@',
+    '0 @3@ FAM', '1 HUSB @1@', '1 WIFE @2@', '1 MARR', '2 DATE 1925', '1 MARR', '2 MARR', '3 SOUR État civil de Bozel', '0 TRLR',
+  ].join('\n'));
+  const { form, initial } = readPersonForm(project, '@1@');
+  const [birth, death] = form.items;
+  const religious = form.unions[0].items[1];
+  assert.deepEqual(birth.sources.map(source => source.text), ['Directe']);
+  assert.deepEqual(religious.sources.map(source => source.text), ['État civil de Bozel']);
+  assert.deepEqual([birth.extras, religious.extras], [[], []]);
+  assert.equal(exportGedcom(savePersonForm(project, form, initial).project), exportGedcom(project));
+  birth.sources[0].text = 'Livret de famille';
+  death.sources.push({ ...newSource(), text: ' Archives de Moûtiers ' }, newSource());
+  religious.sources.push({ ...newSource(), text: 'Faire-part' });
+  const text = exportGedcom(savePersonForm(project, form, initial).project);
+  assert.match(text, /1 BIRT\r\n2 DATE 1900\r\n2 SOUR Livret de famille\r\n1 DEAT\r\n2 DATE 1970\r\n2 SOUR Archives de Moûtiers\r\n1 FAMS/);
+  assert.match(text, /2 MARR\r\n3 SOUR État civil de Bozel\r\n3 SOUR Faire-part/);
+  birth.sources = [];
+  religious.sources = [];
+  assert.doesNotMatch(exportGedcom(savePersonForm(project, form, initial).project), /Livret|2 MARR|Faire-part/);
+});
+
+test('sources become shared records in files that use them', () => {
+  const { form, initial } = readPersonForm(centFamilles, '@I1@');
+  const birth = form.items.find(item => item.tag === 'BIRT');
+  birth.sources.push({ ...newSource(), text: 'État civil' }, { ...newSource(), text: 'Livret de famille' });
+  form.items.find(item => item.tag === 'DEAT').sources.push({ ...newSource(), text: 'Livret de famille' });
+  const saved = savePersonForm(centFamilles, form, initial).project;
+  const text = exportGedcom(saved);
+  assert.match(text, /2 SOUR @S1@\r\n2 SOUR @S2@/);
+  assert.equal(text.match(/1 TITL Livret de famille/g).length, 1);
+  assert.deepEqual(readPersonForm(saved, '@I1@').form.items.find(item => item.tag === 'BIRT').sources.map(source => source.text), ['État civil', 'Livret de famille']);
 });

@@ -1,4 +1,4 @@
-import { describeDateInput, fieldKinds, itemKinds, kindsFor, newItem, newNote, readPersonForm } from './person-form.js';
+import { describeDateInput, fieldKinds, itemKinds, kindsFor, newItem, newNote, newSource, readPersonForm } from './person-form.js';
 
 const sexes = [['F', 'Femme'], ['M', 'Homme'], ['X', 'Autre'], ['U', 'Inconnu']];
 const lifeOrder = ['BIRT', 'CHR', 'BAPM', 'CONF', 'FCOM', 'GRAD', 'ORDN', 'NATU', 'EMIG', 'IMMI', 'CENS', 'RETI', 'WILL', 'DEAT', 'BURI', 'CREM', 'PROB', 'EVEN'];
@@ -21,6 +21,7 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose }) {
   const extraLists = () => [state.form.extras, ...state.form.unions.map(union => union.extras), ...allItems().map(item => item.extras)];
   const flatten = extras => extras.flatMap(extra => [extra, ...flatten(extra.children)]);
   const findExtra = uid => flatten(extraLists().flat()).find(extra => extra.uid === uid);
+  const findSource = uid => allItems().flatMap(item => item.sources).find(source => source.uid === uid);
   const findNote = uid => state.form.notes.find(note => note.uid === uid);
   const dirty = () => JSON.stringify(state.form) !== state.snapshot;
   const fullName = () => [state.form.name.given, state.form.name.surname, state.form.name.suffix].map(part => part.trim()).filter(Boolean).join(' ');
@@ -94,6 +95,13 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose }) {
     </div>`;
   }
 
+  function sourceRow(source, index, sources) {
+    return `<div class="source-row">${textField({
+      label: sources.length > 1 ? `Source ${index + 1}` : 'Source', value: source.text, wide: true,
+      attrs: { id: `source-${source.uid}`, 'data-source': source.uid, 'data-suggest': 'source', placeholder: 'État civil de Bozel, livret de famille…' },
+    })}${removeButton('source', source.uid, 'cette source')}</div>`;
+  }
+
   function itemCard(item, family) {
     const kind = kindsFor(item.scope)[item.tag];
     const label = item.tag === 'EVEN' && item.fields.TYPE.trim() ? item.fields.TYPE.trim() : item.label;
@@ -106,8 +114,10 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose }) {
     return `<article class="editor-card${kind.group === 'facts' ? ' is-fact' : ''}" data-card="${html(item.uid)}"${family ? ` data-family="${html(family)}"` : ''}>
       <header class="card-head"><h4 id="title-${html(item.uid)}">${html(label)}</h4>${removeButton('item', item.uid, label.toLocaleLowerCase('fr'))}</header>
       <div class="card-fields">${value}${fields.map(tag => itemField(item, tag)).join('')}</div>
-      ${hidden.length ? `<div class="card-more"><span>Préciser</span>${hidden.map(tag =>
-        `<button type="button" class="chip" data-add-field="${tag}" data-uid="${html(item.uid)}">${icon('plus')}${html(fieldLabel(item, tag))}</button>`).join('')}</div>` : ''}
+      ${item.sources.map(sourceRow).join('')}
+      <div class="card-more"><span>Préciser</span>${hidden.map(tag =>
+        `<button type="button" class="chip" data-add-field="${tag}" data-uid="${html(item.uid)}">${icon('plus')}${html(fieldLabel(item, tag))}</button>`).join('')}
+        <button type="button" class="chip" data-add-source="${html(item.uid)}">${icon('plus')}${item.sources.length ? 'Autre source' : 'Source'}</button></div>
       ${item.extras.length ? `<div class="card-extras"><p>Autres données de cet événement</p>${item.extras.map(extraRow).join('')}</div>` : ''}
     </article>`;
   }
@@ -285,7 +295,7 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose }) {
       setBusy(false);
       const { uid, field } = error.field ?? {};
       const target = uid === 'name' ? body.querySelector(`[data-name="${field}"]`)
-        : uid ? body.querySelector(`[data-item="${uid}"][data-field="${field}"], [data-note="${uid}"]`) : null;
+        : uid ? body.querySelector(`[data-item="${uid}"][data-field="${field}"], [data-note="${uid}"], [data-source="${uid}"]`) : null;
       setError(error.message || 'Impossible d’enregistrer cette fiche.', target);
     } finally {
       if (state) setBusy(false);
@@ -301,6 +311,7 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose }) {
     if (target.dataset.name) state.form.name[target.dataset.name] = target.value;
     else if (target.hasAttribute('data-sex')) state.form.sex = target.value;
     else if (target.dataset.note) findNote(target.dataset.note).text = target.value;
+    else if (target.dataset.source) findSource(target.dataset.source).text = target.value;
     else if (target.dataset.extra) findExtra(target.dataset.extra).value = target.value;
     else if (target.dataset.item) {
       const item = findItem(target.dataset.item);
@@ -325,6 +336,7 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose }) {
       form.items = form.items.filter(item => item.uid !== uid);
       for (const union of form.unions) union.items = union.items.filter(item => item.uid !== uid);
     }
+    if (kind === 'source') for (const item of allItems()) item.sources = item.sources.filter(source => source.uid !== uid);
     if (kind === 'extra') {
       const prune = extras => extras.filter(extra => extra.uid !== uid).map(extra => ({ ...extra, children: prune(extra.children) }));
       form.extras = prune(form.extras);
@@ -374,6 +386,11 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose }) {
       const item = findItem(dataset.uid);
       item.shown.push(dataset.addField);
       return render(`[data-item="${dataset.uid}"][data-field="${dataset.addField}"]`);
+    }
+    if (dataset.addSource) {
+      const source = newSource();
+      findItem(dataset.addSource).sources.push(source);
+      return render(`[data-source="${source.uid}"]`);
     }
     if (dataset.openName) {
       state.opened.add(dataset.openName);
