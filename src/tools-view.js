@@ -1,19 +1,21 @@
 import { monthNames } from './dates.js';
+import { createHistoryTab } from './history-view.js';
 import { familyOverview } from './kinship.js';
 import { keyDates, weddingName } from './key-dates.js';
 import { createLists } from './lists-view.js';
+import { mergeError } from './merge.js';
 import { searchPeople } from './person-search.js';
 import { findRelationship } from './relationship.js';
 import { checkTree } from './tree-checks.js';
 
-const tabs = { dates: ['Dates à fêter', 'cake'], kinship: ['Lien de parenté', 'waypoints'], checks: ['Vérification', 'list-checks'], lists: ['Listes', 'list'], stats: ['Statistiques', 'chart-no-axes-column'] };
+const tabs = { dates: ['Dates à fêter', 'cake'], kinship: ['Lien de parenté', 'waypoints'], checks: ['Vérification', 'list-checks'], lists: ['Listes', 'list'], stats: ['Statistiques', 'chart-no-axes-column'], history: ['Historique', 'history'] };
 const pageSize = 60;
 const shortMonths = ['janv.', 'févr.', 'mars', 'avril', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 
 /**
- * The tools window: coming anniversaries, relationship between two people, checks of the tree, lists and figures.
+ * The tools window: coming anniversaries, relationship between two people, checks of the tree, lists, figures and history.
  * host: { icon, html, getProject, lifespan, avatarTone, canEdit, openPerson, editPerson, showPath, loadIgnored, saveIgnored,
- *   sosaRoot, treeName, printDocument }
+ *   sosaRoot, treeName, printDocument, mergePeople(ids), account, loadHistory, loadChange, undoChange }
  */
 export function createTools(dialog, host) {
   const { icon, html } = host;
@@ -24,6 +26,7 @@ export function createTools(dialog, host) {
   let shown = pageSize;
   let pair = { a: null, b: null };
   let cached = { project: null };
+  let notice = '';
   const lists = createLists(body, host, () => render());
 
   const project = () => host.getProject();
@@ -40,6 +43,8 @@ export function createTools(dialog, host) {
   const avatar = id => `<span class="avatar ${host.avatarTone(person(id))}" aria-hidden="true">${html(person(id).initials)}</span>`;
   const empty = (symbol, title, text) => `<div class="tool-empty">${icon(symbol)}<strong>${title}</strong><p>${text}</p></div>`;
   const more = total => total > shown ? `<button type="button" class="add-button" data-more>Afficher la suite (${total - shown})</button>` : '';
+
+  const history = createHistoryTab(host, { empty, refresh: () => { if (tab === 'history') refresh(); } });
 
   // --- Coming dates -------------------------------------------------------
 
@@ -174,7 +179,8 @@ export function createTools(dialog, host) {
     };
     return `<li class="check-card"><div class="twins">${people.map(side).join('')}</div>
       <div class="check-foot"><p>${html(`${reasons.join(', ')}.`.replace(/^./, char => char.toUpperCase()))}</p>
-      <button type="button" class="section-edit" data-ignore="${html(key)}">Deux personnes différentes</button></div></li>`;
+      <button type="button" class="section-edit is-quiet" data-ignore="${html(key)}">Deux personnes différentes</button>
+      ${host.canEdit() && !mergeError(project(), ...people) ? `<button type="button" class="secondary" data-merge="${html(key)}">${icon('merge')} Fusionner…</button>` : ''}</div></li>`;
   }
 
   function issueCard({ key, level, title, detail, people, section }) {
@@ -190,8 +196,9 @@ export function createTools(dialog, host) {
     const { duplicates, issues, ignored } = pending();
     const section = (title, text, items, render) => items.length ? `<h3 class="tool-heading">${title} (${items.length})</h3><p class="tool-note">${text}</p>
       <ul class="check-list">${items.slice(0, shown).map(render).join('')}</ul>${more(items.length)}` : '';
-    return `${duplicates.length + issues.length ? '' : empty('circle-check', 'Rien à signaler', 'Aucun doublon ni date impossible dans cet arbre.')}
-      ${section('Doublons possibles', 'La même personne semble avoir deux fiches. Ouvre-les pour comparer.', duplicates, duplicateCard)}
+    return `${notice ? `<p class="tool-notice" role="status">${html(notice)} <button type="button" class="link-button" data-tab="history">Voir l’historique pour annuler</button></p>` : ''}
+      ${duplicates.length + issues.length ? '' : empty('circle-check', 'Rien à signaler', 'Aucun doublon ni date impossible dans cet arbre.')}
+      ${section('Doublons possibles', 'La même personne semble avoir deux fiches. Compare-les, puis fusionne-les si c’est bien elle.', duplicates, duplicateCard)}
       ${section('Incohérences', 'Dates ou liens impossibles, ou très improbables. Les dates approximatives sont prises avec leur marge.', issues, issueCard)}
       ${ignored ? `<p class="tool-note">${ignored > 1 ? `${ignored} signalements ignorés` : '1 signalement ignoré'}. <button type="button" class="link-button" data-restore>Réafficher</button></p>` : ''}`;
   }
@@ -201,24 +208,30 @@ export function createTools(dialog, host) {
   function renderTabs() {
     const { duplicates, issues } = pending();
     const count = { checks: duplicates.length + issues.length };
-    nav.innerHTML = Object.entries(tabs).map(([id, [label, symbol]]) =>
+    // Only the people who can change the whole tree see its history.
+    nav.innerHTML = Object.entries(tabs).filter(([id]) => id !== 'history' || host.canEdit()).map(([id, [label, symbol]]) =>
       `<button type="button" data-tab="${id}" aria-current="${id === tab}">${icon(symbol)} ${label}${count[id] ? ` <small>${count[id]}</small>` : ''}</button>`).join('');
   }
   function render() {
     for (const side of ['a', 'b']) if (!person(pair[side])) pair[side] = null;
     renderTabs();
-    body.innerHTML = tab === 'dates' ? datesMarkup() : tab === 'kinship' ? kinshipMarkup() : tab === 'lists' ? lists.listsMarkup() : tab === 'stats' ? lists.statsMarkup() : checksMarkup();
+    body.innerHTML = tab === 'dates' ? datesMarkup() : tab === 'kinship' ? kinshipMarkup() : tab === 'lists' ? lists.listsMarkup() : tab === 'stats' ? lists.statsMarkup() : tab === 'history' ? history.markup() : checksMarkup();
   }
   function refresh() {
     if (!dialog.open) return;
     const { scrollTop } = body;
+    const { change, undo } = body.contains(document.activeElement) ? document.activeElement.dataset : {};
     render();
     body.scrollTop = scrollTop;
+    // Keep the keyboard where it was in the history, whose rows are redrawn as they load.
+    if (change ?? undo) body.querySelector(`[data-change="${change ?? undo}"]`)?.focus({ preventScroll: true });
   }
   function open(next = tab, people = null) {
+    if (next !== tab) notice = '';
     if (!dialog.open || next !== tab) lists.reset();
     tab = next;
     shown = pageSize;
+    if (tab === 'history') history.load();
     if (people) pair = { a: null, b: null, ...people };
     render();
     if (!dialog.open) dialog.showModal();
@@ -236,8 +249,11 @@ export function createTools(dialog, host) {
     const target = event.target.closest('button, [data-pick]');
     if (!target) return;
     const { open: id, pick: choice, ignore, fix, section } = target.dataset;
+    if (tab === 'history' && history.click(target)) return;
     if (choice) pick(target.closest('.kin-picker').querySelector('input').dataset.side, choice);
     else if (id) host.openPerson(id);
+    else if (target.dataset.tab && body.contains(target)) open(target.dataset.tab);
+    else if (target.dataset.merge) host.mergePeople(checks().duplicates.find(item => item.key === target.dataset.merge).people);
     else if (fix) host.editPerson(fix, section);
     else if (ignore) {
       host.saveIgnored([...new Set([...host.loadIgnored(), ignore])]);
@@ -295,7 +311,13 @@ export function createTools(dialog, host) {
   });
 
   return {
-    open, refresh,
+    open,
+    /** Redraws the window after the tree changed underneath it; the message is shown in the checks. */
+    refresh(message = notice) {
+      notice = message;
+      if (dialog.open && tab === 'history') history.reload();
+      refresh();
+    },
     close() { if (dialog.open) dialog.close(); },
     /** Names celebrated today, for the button that opens the window. */
     today: () => dates().filter(item => item.living && item.next.inDays === 0).map(item => item.people.map(id => person(id).name).join(' et ')),

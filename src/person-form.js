@@ -1,3 +1,4 @@
+import { eventChildren } from './events.js';
 import { buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel } from './gedcom.js';
 import { linkPeople } from './kinship.js';
 
@@ -247,6 +248,18 @@ function readFieldValue(item, tag, context) {
   return child.value;
 }
 
+const sourceTitle = record => record?.tag === 'SOUR' ? first(record, 'TITL')?.value.trim() || '' : '';
+
+/**
+ * The sources a card shows as plain text: a description written on the event, or a link to a
+ * source record. A citation with details of its own (page, quote…) stays with the other data.
+ */
+function plainSources(item, records) {
+  return eventChildren(item).filter(child => child.tag === 'SOUR' && !child.children.length && child.value.trim() && !/[\r\n]/.test(child.value))
+    .map(citation => ({ citation, text: pointer.test(citation.value) ? sourceTitle(records.get(citation.value)) : citation.value.trim() }))
+    .filter(source => source.text);
+}
+
 /** Children that a card shows as fields; everything else is listed under it. */
 function fieldChildren(item, kind) {
   const handled = new Set();
@@ -280,7 +293,7 @@ function summarize(children, project, parentTag, depth = 0) {
   }).join(' · ');
 }
 
-function readExtra(child, index, project, parentTag, depth = 0) {
+function readExtra(child, index, project, parentTag, depth = 0, hidden = new Set()) {
   const { label, linked } = describeNode(child, project, parentTag);
   const editable = !pointer.test(child.value);
   const nested = depth < 3;
@@ -289,7 +302,8 @@ function readExtra(child, index, project, parentTag, depth = 0) {
     value: editable ? child.value : '',
     linked, editable,
     multiline: child.value.includes('\n') || child.value.length > 90 || child.tag === 'NOTE',
-    children: nested ? child.children.map((grandchild, position) => readExtra(grandchild, position, project, child.tag, depth + 1)) : [],
+    children: nested ? child.children.map((grandchild, position) => hidden.has(grandchild) ? null
+      : readExtra(grandchild, position, project, child.tag, depth + 1, hidden)).filter(Boolean) : [],
     details: nested ? '' : summarize(child.children, project, child.tag),
   };
 }
@@ -301,6 +315,12 @@ function readItem(child, index, scope, project, family) {
   const kind = kindsFor(scope)[child.tag];
   const context = { placesReversed: project.placesReversed };
   const handled = fieldChildren(child, kind);
+  const sources = plainSources(child, project.records);
+  for (const { citation } of sources) handled.add(citation);
+  // An event nested in itself (Cent Familles) only to hold sources has nothing more to show.
+  for (const inner of child.children) {
+    if (inner.tag === child.tag && inner.children.length && inner.children.every(grandchild => handled.has(grandchild))) handled.add(inner);
+  }
   const residenceInValue = child.tag === 'RESI' && child.value.trim() && !first(child, 'PLAC');
   const fields = {};
   for (const tag of ['TYPE', ...kind.fields, ...kind.more]) fields[tag] = tag === 'TYPE' && !kind.typed ? '' : readFieldValue(child, tag, context);
@@ -312,7 +332,8 @@ function readItem(child, index, scope, project, family) {
     value: kind.valueLabel ? child.value : '',
     residenceInValue: Boolean(residenceInValue),
     fields, shown,
-    extras: child.children.map((grandchild, position) => handled.has(grandchild) ? null : readExtra(grandchild, position, project, child.tag))
+    sources: sources.map(({ text }, position) => ({ uid: nextUid(), index: position, text })),
+    extras: child.children.map((grandchild, position) => handled.has(grandchild) ? null : readExtra(grandchild, position, project, child.tag, 0, handled))
       .filter(Boolean),
   };
 }
@@ -374,9 +395,11 @@ export function newItem(tag, scope = 'person') {
   return {
     uid: nextUid(), index: null, tag, scope, label: kind.label, value: '', residenceInValue: false,
     fields: Object.fromEntries(['TYPE', ...kind.fields, ...kind.more].map(field => [field, ''])),
-    shown: [...(kind.typed ? ['TYPE'] : []), ...kind.fields], extras: [],
+    shown: [...(kind.typed ? ['TYPE'] : []), ...kind.fields], sources: [], extras: [],
   };
 }
+
+export const newSource = () => ({ uid: nextUid(), index: null, text: '' });
 
 export const newNote = () => ({ uid: nextUid(), index: null, text: '', details: '' });
 
@@ -451,13 +474,50 @@ function writeExtras(children, extras, initialExtras, removed) {
 }
 
 function itemIsEmpty(item) {
-  return !item.value.trim() && Object.values(item.fields).every(value => !String(value).trim());
+  return !item.value.trim() && Object.values(item.fields).every(value => !String(value).trim()) &&
+    item.sources.every(source => !source.text.trim());
+}
+
+/** What to write after SOUR: a link to a source record where the file uses them, plain text otherwise. */
+function citationValue(text, context, uid) {
+  if (pointer.test(text)) throw fieldError('Ajoute du texte à la source pour la distinguer d’une référence GEDCOM.', uid, 'SOUR');
+  const { records, roots } = context;
+  const sources = roots.filter(record => record.id && record.tag === 'SOUR');
+  const known = sources.find(record => sourceTitle(record) === text);
+  if (known) return known.id;
+  if (!sources.length && !context.gedcom7) return text;
+  const record = node('SOUR', '', [node('TITL', text)], nextId(records, 'S'));
+  records.set(record.id, record);
+  appendRecord(roots, record);
+  return record.id;
+}
+
+function writeSources(target, item, original, context) {
+  const existing = plainSources(target, context.records);
+  const inner = target.children.find(child => child.tag === target.tag && !child.value.trim());
+  for (const { index } of original?.sources ?? []) {
+    const { citation, text } = existing[index];
+    const next = item.sources.find(source => source.index === index);
+    const value = next?.text.trim() ?? '';
+    if (value === text) continue;
+    if (value) citation.value = citationValue(value, context, next.uid);
+    else for (const holder of [target, inner]) if (holder) holder.children = holder.children.filter(child => child !== citation);
+  }
+  for (const source of item.sources) {
+    const text = source.text.trim();
+    // Cent Familles keeps the sources of a marriage in a nested event: add new ones beside them.
+    if (source.index === null && text) (inner ?? target).children.push(node('SOUR', citationValue(text, context, source.uid)));
+  }
+  if (inner && original?.sources.length && !inner.children.length) target.children = target.children.filter(child => child !== inner);
 }
 
 function writeItem(target, item, original, context) {
   const kind = kindsFor(item.scope)[item.tag];
+  // Cent Familles writes empty placeholders ("1 DIV"): saving must not turn them into facts.
+  const placeholder = original && !target.value && !target.children.length;
   const removed = new Set();
   writeExtras([...target.children], item.extras, original?.extras ?? [], removed);
+  writeSources(target, item, original, context);
   if (kind.typed && !item.fields.TYPE.trim()) throw fieldError('Donne un nom à cet événement.', item.uid, 'TYPE');
   if (kind.valueLabel && item.value !== (original?.value ?? '')) target.value = item.value.trim();
   for (const tag of ['TYPE', ...kind.fields, ...kind.more]) {
@@ -471,7 +531,7 @@ function writeItem(target, item, original, context) {
   }
   target.children = target.children.filter(child => !removed.has(child));
   // A card that stays in the form means the event happened, even with no date or place.
-  if (!kind.valueLabel && item.tag !== 'RESI' && !target.value && !target.children.length) target.value = 'Y';
+  if (!placeholder && !kind.valueLabel && item.tag !== 'RESI' && !target.value && !target.children.length) target.value = 'Y';
 }
 
 function insertNew(record, nodes, scope) {
@@ -571,7 +631,12 @@ export function savePersonForm(project, form, initial, relationship) {
   const existing = form.id ? records.get(form.id) : null;
   if (form.id && !existing) throw new Error('Cette fiche n’existe plus.');
   const person = existing ?? node('INDI', '', [], nextId(records, 'I'));
-  const context = { placesReversed: project.placesReversed, centFamilles: /^CENT FAMILLES\b/i.test(project.software) };
+  const version = first(first(roots.find(item => item.tag === 'HEAD'), 'GEDC'), 'VERS')?.value ?? '';
+  const context = {
+    placesReversed: project.placesReversed, centFamilles: /^CENT FAMILLES\b/i.test(project.software),
+    // GEDCOM 7 only allows links to source records.
+    gedcom7: version.trim().startsWith('7'), roots, records,
+  };
   writeName(person, form.name, initial.name);
   if (form.sex !== initial.sex) updateValue(person, first(person, 'SEX'), 'SEX', form.sex);
   writeRecord(person, form, initial, 'person', context);

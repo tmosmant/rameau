@@ -1,0 +1,129 @@
+import { canUndo, changeActions, withUndone } from './history.js';
+
+const symbols = { create: 'user-plus', edit: 'pencil', link: 'link', unlink: 'unlink', merge: 'merge', media: 'image', unmedia: 'trash-2', undo: 'undo-2', redo: 'redo-2' };
+const pageSize = 60;
+const maxLines = 14;
+
+/**
+ * The "Historique" tab of the tools: what changed in the tree, by whom, with a way back.
+ * host: { icon, html, account, loadHistory, loadChange(revision), undoChange(entry) }; refresh redraws the tab.
+ */
+export function createHistoryTab(host, { empty, refresh }) {
+  const { icon, html } = host;
+  let state = { status: 'idle', entries: [] };
+  let shown = pageSize;
+  let request = 0;
+
+  async function load() {
+    const current = ++request;
+    state = { status: 'loading', entries: state.entries, open: null, details: new Map(), message: state.message };
+    try {
+      const entries = withUndone(await host.loadHistory());
+      if (current !== request) return;
+      state = { ...state, status: 'ready', entries };
+    } catch (error) {
+      if (current !== request) return;
+      state = { ...state, status: 'error', entries: [], message: { text: error.message, error: true } };
+    }
+    refresh();
+  }
+
+  function detailsMarkup(revision) {
+    const details = state.details.get(revision);
+    if (!details) return '<p class="tool-note">Lecture…</p>';
+    if (details.error) return `<p class="tool-note">${html(details.error)}</p>`;
+    if (!details.length) return '<p class="tool-note">Seul l’ordre des informations a changé.</p>';
+    return details.map(({ title, status, lines }) => `<div class="change-record">
+        <h4>${html(title)}${status === 'changed' ? '' : `<small>${status === 'added' ? 'ajoutée' : 'supprimée'}</small>`}</h4>
+        <ul>${lines.slice(0, maxLines).map(({ label, before, after }) => `<li><span>${html(label)}</span>
+          <span>${before ? `<del>${html(before)}</del>` : ''}${before && after ? ' ' : ''}${after ? `<ins>${html(after)}</ins>` : ''}</span></li>`).join('')}
+        ${lines.length > maxLines ? `<li><span></span><span>et ${lines.length - maxLines} autres informations</span></li>` : ''}</ul></div>`).join('');
+  }
+
+  function entryRow(entry) {
+    const { revision, action, subject, at, author, undone } = entry;
+    const open = state.open === revision;
+    const time = new Date(at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    const who = author ? author === host.account() ? 'toi' : author : '';
+    return `<li class="change${undone ? ' is-undone' : ''}">
+      <div class="change-row">
+        <button type="button" class="change-toggle" data-change="${revision}" aria-expanded="${open}">
+          <span class="date-kind is-${html(action)}">${icon(symbols[action] ?? 'pencil')}</span>
+          <span class="date-text"><strong>${html(subject || 'Arbre')}</strong><small>${html([changeActions[action], time, who && `par ${who}`].filter(Boolean).join(' · '))}</small></span>
+          ${icon('chevron-down')}
+        </button>
+        ${undone ? '<span class="change-state">Annulée</span>'
+          : !canUndo(action) ? '<span class="change-state">Définitif</span>' : `<button type="button" class="section-edit" data-undo="${revision}"${state.busy ? ' disabled' : ''}
+            aria-label="${html(`Annuler : ${changeActions[action]}, ${subject}`)}">${icon('undo-2')} ${action === 'undo' ? 'Rétablir' : 'Annuler'}</button>`}
+      </div>
+      ${open ? `<div class="change-details">${detailsMarkup(revision)}</div>` : ''}</li>`;
+  }
+
+  async function toggle(revision) {
+    state.open = state.open === revision ? null : revision;
+    refresh();
+    if (state.open === null || state.details.has(revision)) return;
+    const { details } = state;
+    try {
+      details.set(revision, await host.loadChange(revision));
+    } catch (error) {
+      details.set(revision, { error: error.message || 'Impossible de lire cette modification.' });
+    }
+    if (state.details === details) refresh();
+  }
+
+  async function undo(revision) {
+    const entry = state.entries.find(item => item.revision === revision);
+    if (!entry || state.busy) return;
+    state.busy = true;
+    state.message = null;
+    refresh();
+    try {
+      await host.undoChange(entry);
+      state.message = { text: entry.action === 'undo' ? 'La modification est rétablie.' : 'La modification est annulée.' };
+    } catch (error) {
+      state.message = { text: error.message || 'Impossible d’annuler cette modification.', error: true };
+    }
+    state.busy = false;
+    await load();
+  }
+
+  return {
+    load() {
+      state.message = null;
+      shown = pageSize;
+      return load();
+    },
+    reload: load,
+    markup() {
+      const { entries, status, message } = state;
+      const notice = message ? `<p class="tool-notice${message.error ? ' is-error' : ''}" role="status">${html(message.text)}</p>` : '';
+      if (!entries.length) {
+        return notice + (status === 'ready' ? empty('history', 'Aucune modification pour l’instant', 'Chaque fiche ajoutée, modifiée ou fusionnée apparaîtra ici, et tu pourras l’annuler.')
+          : status === 'error' ? '' : '<p class="tool-note">Lecture de l’historique…</p>');
+      }
+      let current = '';
+      const rows = entries.slice(0, shown).map(entry => {
+        const date = new Date(entry.at);
+        const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(entry.at).setHours(0, 0, 0, 0)) / 864e5);
+        const title = days === 0 ? 'Aujourd’hui' : days === 1 ? 'Hier' : date.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+        const heading = title === current ? '' : `${current ? '</ul>' : ''}<h3 class="tool-heading">${title}</h3><ul class="date-list">`;
+        current = title;
+        return heading + entryRow(entry);
+      }).join('');
+      return `${notice}${rows}</ul>
+        ${entries.length > shown ? `<button type="button" class="add-button" data-older>Afficher la suite (${entries.length - shown})</button>` : ''}
+        <p class="tool-note">Les 200 dernières modifications sont gardées. Une annulation peut elle-même être rétablie.</p>`;
+    },
+    /** Handles a click on one of the tab's buttons; returns false for any other. */
+    click(target) {
+      if (target.dataset.change) toggle(Number(target.dataset.change));
+      else if (target.dataset.undo) undo(Number(target.dataset.undo));
+      else if (target.matches('[data-older]')) {
+        shown += pageSize;
+        refresh();
+      } else return false;
+      return true;
+    },
+  };
+}

@@ -1,3 +1,5 @@
+import { deleteLocalHistory } from './local-history.js';
+
 let connection;
 
 function openStorage() {
@@ -87,11 +89,12 @@ export async function renameLocalTree(id, name) {
 
 export async function deleteLocalTree(id) {
   const db = await openStorage();
-  return new Promise((resolve, reject) => {
+  await new Promise((resolve, reject) => {
     const transaction = db.transaction(['trees', 'records'], 'readwrite');
     transaction.objectStore('trees').delete(id);
     transaction.objectStore('records').delete(id);
     transaction.oncomplete = () => resolve();
     transaction.onabort = () => reject(new Error('Impossible de supprimer cet arbre de cet appareil.'));
   });
+  await deleteLocalHistory(id).catch(() => { /* The tree itself is gone. */ });
 }

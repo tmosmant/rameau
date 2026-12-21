@@ -49,13 +49,14 @@ function setup(bindings = {}) {
     ACCESS_AUD: audience,
     ASSETS: { fetch: async () => new Response('page') },
   };
-  const call = async (path, { method = 'GET', body, cookie, headers = {}, raw } = {}) => {
+  const call = async (path, { method = 'GET', body, cookie, headers = {}, raw, form } = {}) => {
     const init = { method, headers: { Origin: origin, ...headers }, redirect: 'manual' };
     if (cookie) init.headers['Cf-Access-Jwt-Assertion'] = cookie;
     if (body !== undefined) {
       init.body = JSON.stringify(body);
       init.headers['Content-Type'] = 'application/json';
     }
+    if (form) init.body = form;
     if (raw) {
       init.body = raw;
       init.headers['Content-Type'] ??= 'application/gzip';
@@ -179,6 +180,56 @@ test('non-gzip bodies are refused', async () => {
   const owner = await login('owner@example.org');
   const response = await call('/api/trees?name=X', { method: 'POST', cookie: owner, raw: new TextEncoder().encode(gedcom) });
   assert.equal(response.status, 400);
+});
+
+async function treeForm(text, entry, records) {
+  const form = new FormData();
+  form.set('gedcom', new Blob([await gzip(text)]));
+  if (entry) {
+    form.set('entry', JSON.stringify(entry));
+    form.set('change', new Blob([await gzip(JSON.stringify(records))]));
+  }
+  return form;
+}
+
+test('the owner alone sees who changed what in an online tree', async () => {
+  const { env, call, login } = setup();
+  const owner = await login('owner@example.org');
+  const reader = await login('reader@example.org');
+  const tree = await (await call('/api/trees?name=Martin&people=3', { method: 'POST', cookie: owner, form: await treeForm(gedcom) })).json();
+  const path = `/api/trees/${tree.id}`;
+  const list = async cookie => (await (await call(`${path}/changes`, { cookie })).json()).changes;
+  assert.deepEqual(await list(owner), []);
+  await call(`${path}/grants`, { method: 'POST', cookie: owner, body: { email: 'reader@example.org', person: '@I3@' } });
+  const added = await call(`${path}/relatives`, { method: 'POST', cookie: reader, body: { anchorId: '@I3@', role: 'child', fields: { given: 'Hugo' } } });
+  assert.equal(added.status, 201);
+
+  const records = [{ id: '@I1@', index: 1, before: null, after: null }];
+  const put = async (revision, entry) => call(`${path}/gedcom?revision=${revision}&people=4`, { method: 'PUT', cookie: owner, form: await treeForm(gedcom, entry, records) });
+  assert.equal((await put(1, { action: 'edit', subject: 'Louise' })).status, 409);
+  assert.equal((await put(2, { action: 'pirate', subject: 'Louise' })).status, 400);
+  assert.equal((await put(2, { action: 'undo', subject: 'Louise', undoes: 2 })).status, 200);
+  const changes = await list(owner);
+  assert.deepEqual(changes.map(({ at, ...change }) => change), [
+    { revision: 3, author: 'owner@example.org', action: 'undo', subject: 'Louise', undoes: 2 },
+    { revision: 2, author: 'reader@example.org', action: 'create', subject: 'Hugo', undoes: null },
+  ]);
+  const change = await call(`${path}/changes/2`, { cookie: owner });
+  assert.deepEqual(JSON.parse(await gunzip(new Uint8Array(await change.arrayBuffer()))).map(record => [record.id, Boolean(record.before)]),
+    [['@I3@', true], ['@I4@', false], ['@F2@', false]]);
+  assert.equal((await call(`${path}/changes`, { cookie: reader })).status, 404);
+  assert.equal((await call(`${path}/changes/2`, { cookie: reader })).status, 404);
+  assert.equal((await call(`${path}/changes/9`, { cookie: owner })).status, 404);
+
+  // Old changes are forgotten, and deleting the tree erases its history.
+  const insert = env.DB.raw.prepare("INSERT INTO tree_changes SELECT tree_id, ?, author, action, subject, undoes, change, created_at FROM tree_changes WHERE revision = 2");
+  for (let revision = 4; revision < 210; revision++) insert.run(revision);
+  env.DB.raw.exec('UPDATE trees SET revision = 209');
+  assert.equal((await put(209, { action: 'edit', subject: 'Louise' })).status, 200);
+  const kept = await list(owner);
+  assert.deepEqual([kept.length, kept[0].revision, kept.at(-1).revision], [200, 210, 11]);
+  await call(path, { method: 'DELETE', cookie: owner });
+  assert.equal(env.DB.raw.prepare('SELECT count(*) AS total FROM tree_changes').get().total, 0);
 });
 
 test('photos follow the rights of their tree and disappear with it', async () => {

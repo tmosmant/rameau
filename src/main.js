@@ -10,12 +10,15 @@ import { eventChildren, eventLabel, familyEventLabel, hasContent, visibleEvents 
 import { profileSections } from './profile-sections.js';
 import { familyOverview, linkPeople, planLink, unlinkPerson } from './kinship.js';
 import { deleteLocalTree, listLocalTrees, loadLocalTree, renameLocalTree, saveLocalTree } from './local-trees.js';
-import { ConflictError, addCloudRelative, createCloudTree, currentAccount, deleteCloudTree, downloadFile, forgetAccount, grantPerson, isCloudId, listCloudTrees, listShares, loadCloudTree, removeFile, renameCloudTree, revokePerson, saveCloudTree, shareTree, signInUrl, signOutUrl, unshareTree, uploadFile } from './cloud.js';
+import { ConflictError, addCloudRelative, createCloudTree, currentAccount, deleteCloudTree, downloadFile, forgetAccount, grantPerson, isCloudId, listCloudChanges, listCloudTrees, listShares, loadCloudChange, loadCloudTree, removeFile, renameCloudTree, revokePerson, saveCloudTree, shareTree, signInUrl, signOutUrl, unshareTree, uploadFile } from './cloud.js';
 import { adoptFiles, fileExtension, maxFileBytes, mediaFolder, mediaItems, mediaTypes, storedNames } from './media.js';
 import { deleteFile, forgetTree, readFile, writeFile } from './media-store.js';
 import { createMedia } from './media-view.js';
 import { appInstalled, installHint, onInstallChange, promptInstall, startServiceWorker } from './install.js';
 import { isZip, readZip, writeZip } from './zip.js';
+import { describeChange, diffRecords, revertChange } from './history.js';
+import { addLocalChange, listLocalChanges, loadLocalChange } from './local-history.js';
+import { createMergeDialog } from './merge-view.js';
 import { createTools } from './tools-view.js';
 import { ancestorFan, ancestorTree, fanLimit } from './ancestor-chart.js';
 import { ancestorSlots, formatNumber, sosaNumbers } from './sosa.js';
@@ -25,7 +28,7 @@ import { bindTouchNavigation } from './touch-navigation.js';
 import { matchRanges, searchPeople, searchTerms } from './person-search.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
-const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down}.svg', { eager: true, query: '?raw', import: 'default' });
+const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down,merge,link,undo-2,redo-2}.svg', { eager: true, query: '?raw', import: 'default' });
 const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '';
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -125,6 +128,23 @@ document.querySelector('#app').innerHTML = `
     </header>
     <nav class="editor-tabs" aria-label="Outils"></nav>
     <div class="editor-body tool-body"></div>
+  </dialog>
+  <dialog id="merge-dialog" class="person-sheet" aria-labelledby="merge-title">
+    <header class="editor-head">
+      <div class="editor-heading"><h2 id="merge-title">Fusionner deux fiches</h2></div>
+      <button class="icon-button" type="button" data-close aria-label="Fermer">${icon('x')}</button>
+    </header>
+    <div class="editor-body tool-body merge-body"></div>
+    <footer class="editor-foot">
+      <p id="merge-error" role="alert"></p>
+      <div class="editor-foot-row">
+        <p id="merge-status"></p>
+        <div class="editor-buttons">
+          <button class="secondary" type="button" data-close>Annuler</button>
+          <button id="merge-confirm" class="import" type="button">Fusionner</button>
+        </div>
+      </div>
+    </footer>
   </dialog>
   <dialog id="person-profile" class="person-sheet" aria-labelledby="profile-title">
     <header class="editor-head">
@@ -1693,7 +1713,10 @@ async function savePersonFromEditor(form, initial) {
   savingPerson = true;
   try {
     if (shared) saved = { id: await addSharedRelative(link, sharedFields(form)) };
-    else await storeProject(saved.project, newTree ? saved.project.people.get(saved.id).name : sourceName);
+    else {
+      const { name } = saved.project.people.get(saved.id);
+      await storeProject(saved.project, newTree ? name : sourceName, { action: id ? 'edit' : 'create', subject: name, base });
+    }
   } finally {
     savingPerson = false;
   }
@@ -1719,22 +1742,26 @@ function sharedFields(form) {
   };
 }
 
-async function storeProject(project, name) {
+// change: { action, subject, undoes, base } describes what is being saved, for the history of the tree.
+async function storeProject(project, name, { base = data, ...entry } = {}) {
+  const records = entry.action ? diffRecords(base.roots, project.roots) : [];
+  const change = records.length ? { ...entry, records } : null;
   const ignored = activeTree ? null : loadIgnored();
   const firstSosa = activeTree ? null : sosaRoot();
   if (activeTree?.cloud) {
     if (!canEdit()) throw new Error('Cet arbre est partagé en lecture seule.');
     try {
-      activeTree = await saveCloudTree(activeTree, project);
+      activeTree = await saveCloudTree(activeTree, project, change);
     } catch (error) {
       if (error instanceof ConflictError) offerReload(error.message);
       throw error;
     }
   } else if (!activeTree && account) {
-    activeTree = await createCloudTree(name, project);
+    activeTree = await createCloudTree(name, project, change);
   } else {
     const tree = activeTree ?? { id: newTreeKey(), revision: 0, name };
     activeTree = await saveLocalTree(tree, project);
+    if (change) await addLocalChange(activeTree.id, activeTree.revision, change).catch(() => { /* The tree is saved all the same. */ });
     // Ask the browser not to evict saved trees when storage runs low.
     navigator.storage?.persist?.().catch(() => {});
   }
@@ -1804,7 +1831,7 @@ async function saveMedia({ files, change }) {
       added.push(name);
     }
     const { project, orphans } = change(data);
-    await storeProject(project, sourceName);
+    await storeProject(project, sourceName, { action: orphans.length ? 'unmedia' : 'media', subject: data.people.get(selected)?.name ?? '' });
     // The tree no longer mentions them: failing to erase them only leaves unused files behind.
     for (const name of orphans) dropFile(id, name).catch(() => {});
   } catch (error) {
@@ -1950,7 +1977,7 @@ async function applyLink(personId) {
   try {
     const project = linkPeople(data, request);
     savingPerson = true;
-    await storeProject(project, sourceName);
+    await storeProject(project, sourceName, { action: 'link', subject: `${data.people.get(request.anchorId).name} et ${data.people.get(personId).name}` });
     linkDialog.close();
     if (mode === 'branch') visible.add(personId);
     rebuild();
@@ -2014,7 +2041,7 @@ async function detachMember(button) {
   try {
     const project = unlinkPerson(data, familyId, member);
     savingPerson = true;
-    await storeProject(project, sourceName);
+    await storeProject(project, sourceName, { action: 'unlink', subject: data.people.get(member).name });
     rebuild();
     openPerson(data.people.has(anchorId) ? anchorId : member, true, false);
   } catch (error) {
@@ -2045,6 +2072,78 @@ function saveIgnored(keys) {
   } catch { /* Kept until the page closes. */ }
 }
 
+// Redraws the tree after a change that may have removed the people on screen.
+function showChangedTree(fallback = null) {
+  const alive = id => data.people.has(id) ? id : null;
+  const next = alive(fallback) ?? data.people.keys().next().value;
+  [selected, focused, rootId] = [alive(selected), alive(focused), alive(rootId) ?? next];
+  visible = new Set([...visible].filter(alive));
+  if (!visible.has(rootId)) visible = initialBranch(data, rootId);
+  rebuild();
+  // People on screen before may have lost the links that placed them there.
+  if (focused && !layout.positions.has(focused)) selected = focused = null;
+  draw();
+  syncProfile();
+  writePersonRoute(selected ?? focused, Boolean(selected));
+}
+
+const mergeDialog = createMergeDialog($('#merge-dialog'), {
+  icon, html, avatarTone, getProject: () => data, lifespan: fields.dates[1],
+  onMerge: async ({ project, id }, dropId) => {
+    if (savingPerson) return;
+    const { name } = project.people.get(id);
+    const numberOne = sosaRoot() === dropId;
+    savingPerson = true;
+    try {
+      await storeProject(project, sourceName, { action: 'merge', subject: name });
+    } finally {
+      savingPerson = false;
+    }
+    if (visible.has(dropId)) visible.add(id);
+    if (numberOne) saveSosaRoot(id);
+    showChangedTree(id);
+    tools.refresh(`Les deux fiches de ${name} n’en font plus qu’une.`);
+    if (activeTree.cloud) moveGrants(activeTree.id, dropId, id);
+  },
+});
+
+// Someone allowed to complete the merged record keeps that right on the one that remains.
+async function moveGrants(tree, from, to) {
+  try {
+    const { grants } = await listShares(tree);
+    for (const { email, person } of grants) {
+      if (person !== from) continue;
+      await grantPerson(tree, email, to);
+      await revokePerson(tree, email, from);
+    }
+  } catch { /* The owner can still give access again from the sharing window. */ }
+}
+
+async function undoChange({ revision, action, subject }) {
+  if (savingPerson || !activeTree || !canEdit()) return;
+  savingPerson = true;
+  try {
+    const tree = activeTree;
+    const records = await loadChange(revision);
+    if (tree.cloud) {
+      // Someone else may have completed the tree since it was opened: undo on its latest version.
+      const latest = await loadCloudTree(tree.id);
+      activeTree = latest.tree;
+      if (latest.tree.revision !== tree.revision) {
+        invalidateEditorSuggestions();
+        data = latest.project;
+        showChangedTree();
+      }
+    }
+    await storeProject(revertChange(data, records), sourceName, { action: action === 'undo' ? 'redo' : 'undo', subject, undoes: revision });
+    showChangedTree(records.find(record => record.before && data.people.has(record.id))?.id);
+  } finally {
+    savingPerson = false;
+  }
+}
+
+const loadChange = revision => activeTree.cloud ? loadCloudChange(activeTree.id, revision) : loadLocalChange(activeTree.id, revision);
+
 const printing = createPrinting($('#print-dialog'), {
   icon, html, getProject: () => data, activePerson: activePersonId, sosa: treeNumbers,
   treeName: () => sourceName.replace(/\.ged(?:com)?$/i, ''),
@@ -2064,6 +2163,11 @@ document.addEventListener('keydown', event => {
 const tools = createTools($('#tools-dialog'), {
   icon, html, avatarTone, canEdit, loadIgnored, saveIgnored,
   getProject: () => data, lifespan: fields.dates[1], activePerson: activePersonId,
+  mergePeople: people => mergeDialog.open(people),
+  account: () => account?.email,
+  loadHistory: async () => !activeTree ? [] : activeTree.cloud ? listCloudChanges(activeTree.id) : listLocalChanges(activeTree.id),
+  loadChange: async revision => describeChange(data, await loadChange(revision)),
+  undoChange,
   openPerson: findPerson, sosaRoot,
   treeName: () => sourceName.replace(/\.ged(?:com)?$/i, ''), printDocument: printing.print,
   editPerson: (id, section) => {
@@ -2223,6 +2327,7 @@ window.addEventListener('popstate', () => {
   if (dialog.open) dialog.close();
   if (linkDialog.open) linkDialog.close();
   if (shareDialog.open) shareDialog.close();
+  mergeDialog.close();
   tools.close();
   printing.close();
   showResults(false);

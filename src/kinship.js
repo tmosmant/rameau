@@ -25,7 +25,7 @@ export function familyOverview(project, personId) {
   };
 }
 
-function lineage(project, id, direction) {
+export function lineage(project, id, direction) {
   const found = new Set();
   const pending = [id];
   while (pending.length) {
@@ -170,7 +170,7 @@ function removeReferences(record, tags, id) {
   record.children = record.children.filter(item => !(tags.includes(item.tag) && item.value === id));
 }
 
-function editableCopy(project) {
+export function editableCopy(project) {
   const roots = structuredClone(project.roots);
   const records = new Map(roots.filter(item => item.id).map(item => [item.id, item]));
   const addFamily = () => {

@@ -3,6 +3,7 @@
 // Les ressources statiques (dist/) sont servies par Cloudflare ; seul /api/* passe par ce Worker.
 import { parseGedcom } from '../src/gedcom.js';
 import { exportGedcom, savePerson } from '../src/person-editor.js';
+import { changeActions, diffRecords, historyLimit } from '../src/history.js';
 import { planLink } from '../src/kinship.js';
 import { fileExtension, maxFileBytes, mediaNamePattern, mediaTypes } from '../src/media.js';
 import { accessEmail } from './access.js';
@@ -111,8 +112,36 @@ async function listTrees(env, user) {
   return json({ owned: owned.results, shared: shared.results });
 }
 
-async function readGedcomBody(request) {
-  const bytes = new Uint8Array(await request.arrayBuffer());
+// L'arbre arrive avec la modification qui y a mené (formulaire), ou seul (page ouverte avant l'historique).
+async function readTreeBody(request) {
+  if (!request.headers.get('Content-Type')?.startsWith('multipart/form-data')) {
+    return { gedcom: checkGzip(new Uint8Array(await request.arrayBuffer())), entry: null };
+  }
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    throw new HttpError(400, 'Requête illisible.');
+  }
+  const file = async name => {
+    const part = form.get(name);
+    if (!part || typeof part === 'string') throw new HttpError(400, 'Contenu d’arbre invalide.');
+    return checkGzip(new Uint8Array(await part.arrayBuffer()));
+  };
+  const gedcom = await file('gedcom');
+  if (!form.has('entry')) return { gedcom, entry: null };
+  let entry;
+  try {
+    entry = JSON.parse(form.get('entry'));
+  } catch {
+    throw new HttpError(400, 'Requête illisible.');
+  }
+  if (!Object.hasOwn(changeActions, entry?.action ?? '')) throw new HttpError(400, 'Modification inconnue.');
+  const undoes = Number.isSafeInteger(entry.undoes) && entry.undoes > 0 ? entry.undoes : null;
+  return { gedcom, entry: { action: entry.action, subject: String(entry.subject ?? '').slice(0, 300), undoes, change: await file('change') } };
+}
+
+function checkGzip(bytes) {
   if (bytes.length > maxStoredBytes) {
     throw new HttpError(413, 'Cet arbre est trop volumineux pour être enregistré en ligne.');
   }
@@ -132,11 +161,15 @@ const peopleCount = value => Math.max(0, Math.min(10_000_000, Number.parseInt(va
 async function createTree(request, env, user) {
   const url = new URL(request.url);
   const name = treeName(url.searchParams.get('name'));
-  const gedcom = await readGedcomBody(request);
+  const { gedcom, entry } = await readTreeBody(request);
   const id = crypto.randomUUID();
   const now = Date.now();
-  await env.DB.prepare('INSERT INTO trees (id, owner_id, name, people, revision, gedcom, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?, ?)')
-    .bind(id, user.id, name, peopleCount(url.searchParams.get('people')), gedcom, now, now).run();
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO trees (id, owner_id, name, people, revision, gedcom, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?, ?)')
+      .bind(id, user.id, name, peopleCount(url.searchParams.get('people')), gedcom, now, now),
+    ...entry ? [env.DB.prepare(`INSERT INTO tree_changes (tree_id, revision, author, action, subject, undoes, change, created_at)
+      VALUES (?, 1, ?, ?, ?, ?, ?, ?)`).bind(id, user.email, entry.action, entry.subject, entry.undoes, entry.change, now)] : [],
+  ]);
   return json(await requireTree(env, user, id), 201);
 }
 
@@ -148,14 +181,46 @@ async function readTreeGedcom(env, user, id) {
   });
 }
 
+// Remplace le contenu d'un arbre si personne ne l'a changé entre-temps, et note la modification dans
+// l'historique. Tout passe dans une seule transaction : l'historique est écrit avant l'arbre, tant que
+// la révision attendue est encore celle de l'arbre. Renvoie false si elle ne l'est plus.
+async function writeTree(env, user, id, revision, gedcom, people, entry) {
+  const now = Date.now();
+  const results = await env.DB.batch([
+    ...entry ? [
+      env.DB.prepare(`INSERT INTO tree_changes (tree_id, revision, author, action, subject, undoes, change, created_at)
+        SELECT id, revision + 1, ?, ?, ?, ?, ?, ? FROM trees WHERE id = ? AND revision = ?`)
+        .bind(user.email, entry.action, entry.subject, entry.undoes, entry.change, now, id, revision),
+      env.DB.prepare(`DELETE FROM tree_changes WHERE tree_id = ?1 AND revision NOT IN
+        (SELECT revision FROM tree_changes WHERE tree_id = ?1 ORDER BY revision DESC LIMIT ?2)`).bind(id, historyLimit),
+    ] : [],
+    env.DB.prepare('UPDATE trees SET gedcom = ?, people = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ?')
+      .bind(gedcom, people, now, id, revision),
+  ]);
+  return Boolean(results.at(-1).meta.changes);
+}
+
+// L'historique contient des valeurs effacées et les adresses des participants : seul le propriétaire le voit.
+async function listChanges(env, user, id) {
+  await requireTree(env, user, id, true);
+  const { results } = await env.DB.prepare(`SELECT revision, author, action, subject, undoes, created_at AS at
+    FROM tree_changes WHERE tree_id = ? ORDER BY revision DESC`).bind(id).all();
+  return json({ changes: results });
+}
+
+async function readChange(env, user, id, revision) {
+  await requireTree(env, user, id, true);
+  const row = await env.DB.prepare('SELECT change FROM tree_changes WHERE tree_id = ? AND revision = ?').bind(id, Number(revision)).first();
+  if (!row) throw new HttpError(404, 'Cette modification n’est plus dans l’historique.');
+  return new Response(new Uint8Array(row.change), { headers: { 'Content-Type': 'application/gzip' } });
+}
+
 async function replaceTreeGedcom(request, env, user, id) {
   await requireTree(env, user, id, true);
   const url = new URL(request.url);
   const revision = Number.parseInt(url.searchParams.get('revision'), 10);
-  const gedcom = await readGedcomBody(request);
-  const result = await env.DB.prepare('UPDATE trees SET gedcom = ?, people = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ?')
-    .bind(gedcom, peopleCount(url.searchParams.get('people')), Date.now(), id, revision).run();
-  if (!result.meta.changes) {
+  const { gedcom, entry } = await readTreeBody(request);
+  if (!await writeTree(env, user, id, revision, gedcom, peopleCount(url.searchParams.get('people')), entry)) {
     throw new HttpError(409, 'Cet arbre a été modifié entre-temps (par toi sur un autre appareil ou par une personne avec qui tu le partages). Recharge-le avant de continuer.');
   }
   return json(await requireTree(env, user, id));
@@ -174,6 +239,7 @@ async function deleteTree(env, user, id) {
   await env.DB.batch([
     env.DB.prepare('DELETE FROM tree_shares WHERE tree_id = ?').bind(id),
     env.DB.prepare('DELETE FROM node_grants WHERE tree_id = ?').bind(id),
+    env.DB.prepare('DELETE FROM tree_changes WHERE tree_id = ?').bind(id),
     env.DB.prepare('DELETE FROM trees WHERE id = ?').bind(id),
   ]);
   return new Response(null, { status: 204 });
@@ -347,9 +413,11 @@ async function addRelative(request, env, user, id) {
     }
     const gedcom = await gzip(exportGedcom(saved.project));
     if (gedcom.length > maxStoredBytes) throw new HttpError(413, 'Cet arbre est trop volumineux pour être enregistré en ligne.');
-    const result = await env.DB.prepare('UPDATE trees SET gedcom = ?, people = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ?')
-      .bind(gedcom, saved.project.people.size, Date.now(), id, revision).run();
-    if (result.meta.changes) return json({ person: saved.id, tree: await requireTree(env, user, id) }, 201);
+    const entry = {
+      action: 'create', subject: saved.project.people.get(saved.id).name.slice(0, 300), undoes: null,
+      change: await gzip(JSON.stringify(diffRecords(project.roots, saved.project.roots))),
+    };
+    if (await writeTree(env, user, id, revision, gedcom, saved.project.people.size, entry)) return json({ person: saved.id, tree: await requireTree(env, user, id) }, 201);
   }
   throw new HttpError(409, 'L’arbre est en cours de modification. Réessaie dans un instant.');
 }
@@ -411,6 +479,10 @@ async function route(request, env) {
     if (section === '/grants' && !extra) {
       if (method === 'POST') return addGrant(request, env, user, id);
       if (method === 'DELETE') return removeGrant(request, env, user, id);
+    }
+    if (section === '/changes' && method === 'GET') {
+      if (!extra) return listChanges(env, user, id);
+      if (/^\d{1,12}$/.test(extra)) return readChange(env, user, id, extra);
     }
     if (section === '/files' && extra) {
       if (method === 'GET') return readFile(env, user, id, extra);

@@ -1,9 +1,10 @@
+import { eventChildren } from './events.js';
 import { formatGedcomDate } from './gedcom.js';
 
 export const suggestionPools = {
   given: 'given', surname: 'surname', suffix: 'suffix', job: 'job',
   birthDate: 'date', deathDate: 'date', birthPlace: 'place', deathPlace: 'place', residence: 'place',
-  date: 'date', place: 'place', person: 'person',
+  date: 'date', place: 'place', person: 'person', source: 'source',
 };
 
 function normalize(text) {
@@ -60,7 +61,10 @@ export async function buildSuggestionIndex(project, signal) {
     const key = normalize(label);
     const entries = pools.get(pool);
     if (!entries.has(key)) entries.set(key, { value, label });
+    if (pool === 'source') sourceUses.set(key, (sourceUses.get(key) ?? 0) + 1);
   }
+  const sourceUses = new Map();
+  const sourceText = value => /^@[^@]+@$/.test(value) ? project.records.get(value)?.children.find(item => item.tag === 'TITL')?.value : value;
 
   let scanned = 0;
   let sliceStarted = performance.now();
@@ -83,6 +87,7 @@ export async function buildSuggestionIndex(project, signal) {
           if (item.tag === 'PLAC') add('place', item.value);
           if (item.tag === 'DATE') add('date', item.value);
         }
+        for (const item of eventChildren(field)) if (item.tag === 'SOUR') add('source', sourceText(item.value));
       }
       if (++scanned % 128 === 0 && performance.now() - sliceStarted > 7) {
         await yieldFrame();
@@ -93,6 +98,8 @@ export async function buildSuggestionIndex(project, signal) {
   }
 
   const index = new Map();
+  // The same few sources come back all the time: they are offered before anything is typed.
+  index.set('frequent-sources', [...pools.get('source')].sort(([a], [b]) => sourceUses.get(b) - sourceUses.get(a)).slice(0, 6).map(([, entry]) => entry));
   for (const [pool, entries] of pools) {
     const sorted = [];
     let indexed = 0;
@@ -125,6 +132,7 @@ export function searchSuggestions(index, field, input, limit = 6) {
   const entries = index?.get(suggestionPools[field] ?? field);
   if (!entries?.length) return [];
   const query = normalize(input);
+  if (!query && field === 'source') return index.get('frequent-sources').slice(0, limit);
   let lower = 0;
   let upper = entries.length;
   while (lower < upper) {
@@ -211,18 +219,20 @@ export function attachEditorSuggestions(dialog, querySuggestions) {
 
   // Fields are drawn and redrawn by the editor: listen on the dialog for any field with a pool.
   const suggested = target => target instanceof HTMLInputElement && target.dataset.suggest ? target : null;
+  const offersEmpty = field => field.dataset.suggest === 'source' && !field.value.trim();
   dialog.addEventListener('focusin', event => {
     const field = suggested(event.target);
+    if (field && offersEmpty(field)) render(field, true);
     if (!field || field.hasAttribute('role')) return;
     field.autocomplete = 'off';
     field.setAttribute('role', 'combobox');
     field.setAttribute('aria-autocomplete', 'list');
-    field.setAttribute('aria-expanded', 'false');
+    field.setAttribute('aria-expanded', String(input === field));
     field.setAttribute('aria-controls', list.id);
   });
   dialog.addEventListener('input', event => {
     const field = suggested(event.target);
-    if (field && !event.isComposing) render(field);
+    if (field && !event.isComposing) render(field, offersEmpty(field));
   });
   dialog.addEventListener('compositionend', event => { const field = suggested(event.target); if (field) render(field); });
   dialog.addEventListener('focusout', event => { if (input && event.target === input) hide(); });
@@ -264,7 +274,7 @@ export function attachEditorSuggestions(dialog, querySuggestions) {
   return {
     refresh() {
       const field = document.activeElement;
-      if (dialog.open && dialog.contains(field) && field.dataset?.suggest && field.value.trim()) render(field);
+      if (dialog.open && dialog.contains(field) && field.dataset?.suggest && (field.value.trim() || offersEmpty(field))) render(field, true);
     },
   };
 }
