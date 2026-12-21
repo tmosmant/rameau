@@ -502,7 +502,7 @@ function rebuild() {
   viewport.classList.toggle('is-chart', mode === 'ancestors');
   if (mode === 'ancestors') return rebuildAncestors();
   $('.chart').replaceChildren();
-  cardHeight = 80 + Math.max(0, preferences.length - 1) * 17;
+  cardHeight = 80 + Math.max(0, preferences.length - 1) * 19;
   layout = layoutTree(mode === 'branch' ? visibleBranch(data, visible) : data, cardHeight);
   renderActivePerson();
   mountedCards.clear();
