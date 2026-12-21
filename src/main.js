@@ -6,7 +6,7 @@ import { branchNeighbors, initialBranch, visibleBranch } from './branch.js';
 import { associationRole, buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel, isDisproven, nameKey, namedRoles, parseGedcom, readGedcom } from './gedcom.js';
 import { importReport } from './import-report.js';
 import { hasConfidential, shareableCopy } from './share-export.js';
-import { cardDetailZoom, cardWidth, layoutTree, paintTree } from './tree.js';
+import { cardDetailZoom, cardWidth, layoutTree, lineColors, paintTree } from './tree.js';
 import { emptyTree, exportGedcom, readPersonFields } from './person-editor.js';
 import { dateInputText, savePersonForm } from './person-form.js';
 import { createPersonEditor } from './person-editor-view.js';
@@ -123,7 +123,7 @@ document.querySelector('#app').innerHTML = `
           <button id="sosa-root" type="button"></button>
         </div>
         <div class="fullscreen-search" hidden></div>
-        <div class="legend"><span><i></i> Filiation</span><span><i></i> Couple / coparents</span></div>
+        <div class="legend"><span><i></i><i></i><i></i> Une couleur par famille</span></div>
         <p class="tree-hint">${icon('mouse-pointer-2')} <span class="touchpad-hint">Deux doigts pour déplacer l’arbre, pincez pour zoomer.</span><span class="touch-hint">Glissez pour déplacer l’arbre, pincez pour zoomer.</span></p>
         <div class="zoom" role="group" aria-label="Contrôles de l’arbre">
           <button type="button" id="out" title="Dézoomer" aria-label="Dézoomer">${icon('minus')}</button>
@@ -782,17 +782,15 @@ function profile(person, sections) {
       <div class="profile-card">${content}</div>
     </section>`;
   const list = (nodes, render) => `<ol class="life-events">${nodes.map(node => render(node)).join('')}</ol>`;
-  return `<div class="profile-column">
-      ${events.length ? section('Événements', 'calendar', list(events, node => lifeEvent(node)), 'life')
+  return `      ${events.length ? section('Événements', 'calendar', list(events, node => lifeEvent(node)), 'life')
         : section('Événements', 'calendar', '<p class="profile-empty">Aucune date connue pour l’instant.</p>', 'life', 'Ajouter')}
+      ${section('Famille', 'users', familyDetails, unions.length ? 'unions' : '', 'Modifier les mariages')}
       ${media.markup(person.id)}
       ${sections.facts.length ? section('Profession et parcours', 'briefcase', list(sections.facts, fact), 'facts') : ''}
       ${sections.notes.length ? section('Notes', 'sticky-note', `<dl class="profile-notes">${details(sections.notes)}</dl>`, 'notes') : ''}
       ${sources.length ? section('Sources et documents', 'file-text', `<dl>${details(sources)}</dl>`, 'extras') : ''}
       ${other.length ? section('Autres informations', 'database', `<dl>${details(other)}</dl>`, 'extras') : ''}
-      ${sections.technical.length ? `<details class="profile-technical"><summary>Données techniques du fichier (${sections.technical.length})</summary><dl>${details(sections.technical)}</dl></details>` : ''}
-    </div>
-    <div class="profile-column">${section('Famille', 'users', familyDetails, unions.length ? 'unions' : '', 'Modifier les mariages')}</div>`;
+      ${sections.technical.length ? `<details class="profile-technical"><summary>Données techniques du fichier (${sections.technical.length})</summary><dl>${details(sections.technical)}</dl></details>` : ''}`;
 }
 
 function personMeta(person, { nickname, sex }) {
@@ -938,6 +936,14 @@ function extendBranch(id, direction) {
   (card?.querySelector(`[data-extend="${direction}"]`) ?? card?.querySelector('.card-toggle'))?.focus({ preventScroll: true });
 }
 
+/** The record covers the right of the tree: its person moves to the part still in sight, when there is one. */
+function keepBesideRecord({ x, width = cardWidth }) {
+  const room = viewport.clientWidth - 640;
+  if (room < 320) return;
+  const left = view.x + x * view.zoom;
+  if (left < 16 || left + width * view.zoom > room - 16) view.x = (room - width * view.zoom) / 2 - x * view.zoom;
+}
+
 function openPerson(id, expanded, center) {
   const previous = new Set([selected, focused, id]);
   selected = expanded ? id : null;
@@ -951,6 +957,7 @@ function openPerson(id, expanded, center) {
     view.x = (viewport.clientWidth - (position.width ?? cardWidth)) / 2 - position.x;
     view.y = viewport.clientHeight * 0.48 - position.y;
   }
+  if (expanded && position) keepBesideRecord(position);
   draw();
   syncProfile();
   if (!expanded) mountedCards.get(id)?.querySelector('.card-toggle')?.focus({ preventScroll: true });
@@ -980,7 +987,8 @@ let paintColors = null;
 function treeColors() {
   if (!paintColors) {
     const style = getComputedStyle(document.documentElement);
-    paintColors = Object.fromEntries(['descent', 'union', 'far-card'].map(name => [name, style.getPropertyValue(`--${name}`).trim()]));
+    paintColors = Object.fromEntries(['far-card', 'page'].map(name => [name, style.getPropertyValue(`--${name}`).trim()]));
+    paintColors.lines = lineColors.map((_, line) => style.getPropertyValue(`--line-${line}`).trim());
   }
   return paintColors;
 }

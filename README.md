@@ -101,7 +101,7 @@ Un service worker (`build/sw.js`, complété au build) garde l’application sur
 
 ## Développement
 
-Le projet utilise JavaScript sans framework, Vite et Canvas. Les icônes viennent de [Lucide](https://lucide.dev/), les polices sont DM Sans et Fraunces (licence OFL), servies par le site. Toutes les couleurs, claires et sombres, sont dans [`src/theme.css`](src/theme.css). Node.js 24 est recommandé.
+Le projet utilise JavaScript sans framework, Vite et Canvas. Les icônes viennent de [Lucide](https://lucide.dev/), les polices sont Atkinson Hyperlegible Next et Bricolage Grotesque (licence OFL), servies par le site. Toutes les couleurs, claires et sombres, sont dans [`src/theme.css`](src/theme.css). Node.js 24 est recommandé.
 
 ```sh
 npm ci

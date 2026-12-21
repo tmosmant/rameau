@@ -1,8 +1,8 @@
 export const cardWidth = 196;
 const columnGap = 30;
 const laneGap = 14;
-const unionColor = '#ac8a5d';
-const descentColor = '#658b75';
+/** The lines of the families on paper. The screen has its own, with the same numbers (--line-0… in theme.css). */
+export const lineColors = ['#2f55e0', '#d8452b', '#0b8a6f', '#b27300', '#8a3fd1', '#cb2c80'];
 
 function connectedComponents(people) {
   const visited = new Set();
@@ -108,6 +108,23 @@ function port(ports, position, bottom) {
   return point;
 }
 
+/** One line for each family: never the same as a family that shares someone with it, nor as the one before. */
+function familyLines(families) {
+  const lines = new Map();
+  const linesOf = new Map();
+  let previous = -1;
+  for (const family of families) {
+    const members = [...family.parents, ...family.children];
+    const taken = new Set(members.flatMap(id => linesOf.get(id) ?? []));
+    const choices = lineColors.map((_, step) => (previous + 1 + step) % lineColors.length);
+    const line = choices.find(choice => choice !== previous && !taken.has(choice)) ?? choices[0];
+    lines.set(family.id, line);
+    for (const id of members) linesOf.set(id, [...linesOf.get(id) ?? [], line]);
+    previous = line;
+  }
+  return lines;
+}
+
 function layoutComponent(component, people, cardHeight) {
   const positions = new Map();
   const rows = orderGenerations(component);
@@ -145,7 +162,9 @@ function layoutComponent(component, people, cardHeight) {
   let railX = contentWidth;
   const segments = [];
   const nodes = [];
-  const gapBus = (rank, stage, sources, x, color, familyId, withNode = false) => {
+  const lines = familyLines(component.families);
+  const gapBus = (rank, stage, sources, x, familyId, withNode = false) => {
+    const line = lines.get(familyId);
     const hub = { x, y: 0 };
     const taps = sources.map(source => ({ x: source.x, y: 0 }));
     let left = x;
@@ -154,9 +173,9 @@ function layoutComponent(component, people, cardHeight) {
       left = Math.min(left, tap.x);
       right = Math.max(right, tap.x);
     }
-    gaps[rank + 1][stage].push({ hub, taps, left, right, color, familyId });
-    sources.forEach((source, i) => segments.push({ a: source, b: taps[i], color, familyId }));
-    if (withNode) nodes.push({ point: hub, color, familyId });
+    gaps[rank + 1][stage].push({ hub, taps, left, right, line, familyId });
+    sources.forEach((source, i) => segments.push({ a: source, b: taps[i], line, familyId }));
+    if (withNode) nodes.push({ point: hub, line, familyId });
     return hub;
   };
   const groupByRank = ports => {
@@ -183,28 +202,28 @@ function layoutComponent(component, people, cardHeight) {
       if (remote.length) {
         railX += laneGap;
         const rail = { x: railX, y: 0 };
-        source = gapBus(rank, 0, [...commonParents, rail], x, unionColor, familyId, true);
+        source = gapBus(rank, 0, [...commonParents, rail], x, familyId, true);
         rail.anchor = source;
         for (const [parentRank, members] of remote) {
-          const endpoint = gapBus(parentRank, 0, members, railX, unionColor, familyId);
-          segments.push({ a: endpoint, b: rail, color: unionColor, familyId });
+          const endpoint = gapBus(parentRank, 0, members, railX, familyId);
+          segments.push({ a: endpoint, b: rail, line: lines.get(familyId), familyId });
         }
       } else {
-        source = gapBus(rank, 0, commonParents, x, unionColor, familyId, true);
+        source = gapBus(rank, 0, commonParents, x, familyId, true);
       }
     }
     let longRoute;
     for (const [childRank, members] of groupByRank(children)) {
       if (childRank === rank + 1) {
-        const hub = gapBus(rank, 1, members, source.x, descentColor, familyId);
-        segments.push({ a: source, b: hub, color: descentColor, familyId });
+        const hub = gapBus(rank, 1, members, source.x, familyId);
+        segments.push({ a: source, b: hub, line: lines.get(familyId), familyId });
       } else {
         if (!longRoute) {
           railX += laneGap;
-          longRoute = gapBus(rank, 1, [source], railX, descentColor, familyId);
+          longRoute = gapBus(rank, 1, [source], railX, familyId);
         }
-        const hub = gapBus(childRank - 1, 1, members, longRoute.x, descentColor, familyId);
-        segments.push({ a: longRoute, b: hub, color: descentColor, familyId });
+        const hub = gapBus(childRank - 1, 1, members, longRoute.x, familyId);
+        segments.push({ a: longRoute, b: hub, line: lines.get(familyId), familyId });
       }
     }
   }
@@ -219,14 +238,14 @@ function layoutComponent(component, people, cardHeight) {
       const lanes = [];
       stage.sort((a, b) => a.left - b.left);
       for (const bus of stage) {
-        const { hub, taps, left, right, color, familyId } = bus;
+        const { hub, taps, left, right, line, familyId } = bus;
         let lane = lanes.findIndex(end => end + 10 < left);
         if (lane < 0) lane = lanes.length;
         lanes[lane] = right;
         hub.y = y + lane * laneGap;
         for (const tap of taps) tap.y = hub.y;
         if (left !== right) {
-          segments.push({ a: { x: left, y: hub.y }, b: { x: right, y: hub.y }, color, familyId });
+          segments.push({ a: { x: left, y: hub.y }, b: { x: right, y: hub.y }, line, familyId });
         }
       }
       y += lanes.length * laneGap;
@@ -286,7 +305,7 @@ export function layoutTree({ people }, cardHeight) {
 
 export const cardDetailZoom = 0.22;
 
-/** colors: { descent, union, 'far-card' }, those of the screen; the layout carries the ones of paper. */
+/** colors: { lines, 'far-card', page }, those of the screen. */
 export function paintTree(canvas, layout, view, activeFamilyIds, cardHeight, colors) {
   const ctx = canvas.getContext('2d');
   const ratio = window.devicePixelRatio || 1;
@@ -313,17 +332,18 @@ export function paintTree(canvas, layout, view, activeFamilyIds, cardHeight, col
       if (x >= left && x <= right && y >= top && y <= bottom) nodes.push(node);
     }
   }
-  const stroke = (a, b, color, width) => {
+  const stroke = (a, b, color, width, cap = 'round') => {
     ctx.beginPath();
     ctx.strokeStyle = color;
     ctx.lineWidth = width;
+    ctx.lineCap = cap;
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
     ctx.stroke();
   };
-  const weight = familyId => activeFamilyIds.has(familyId) ? 2.8 : 1.5;
-  const colorFor = ({ color: paper, familyId }) => {
-    const color = paper === unionColor ? colors.union : colors.descent;
+  const weight = familyId => activeFamilyIds.has(familyId) ? 5.5 : 3.5;
+  const colorFor = ({ line, familyId }) => {
+    const color = colors.lines[line];
     return activeFamilyIds.size && !activeFamilyIds.has(familyId) ? color + '64' : color;
   };
   const vertical = segments.filter(segment => segment.a.y !== segment.b.y);
@@ -331,13 +351,13 @@ export function paintTree(canvas, layout, view, activeFamilyIds, cardHeight, col
   for (const segment of vertical) stroke(segment.a, segment.b, colorFor(segment), weight(segment.familyId));
   // Leave a gap under crossings so they read as independent lines.
   ctx.globalCompositeOperation = 'destination-out';
-  for (const { a, b } of horizontal) stroke(a, b, '#000', 7);
+  for (const { a, b } of horizontal) stroke(a, b, '#000', 11, 'butt');
   ctx.globalCompositeOperation = 'source-over';
   for (const segment of horizontal) stroke(segment.a, segment.b, colorFor(segment), weight(segment.familyId));
   for (const segment of vertical) {
     const { a, b, familyId } = segment;
     const color = colorFor(segment);
-    const length = Math.min(4, Math.abs(b.y - a.y) / 2);
+    const length = Math.min(8, Math.abs(b.y - a.y) / 2);
     const delta = Math.sign(b.y - a.y) * length;
     stroke(a, { x: a.x, y: a.y + delta }, color, weight(familyId));
     stroke(b, { x: b.x, y: b.y - delta }, color, weight(familyId));
@@ -350,10 +370,14 @@ export function paintTree(canvas, layout, view, activeFamilyIds, cardHeight, col
       }
     }
   }
-  for (const { point, color, familyId } of nodes) {
-    ctx.fillStyle = colorFor({ color, familyId });
+  // A couple is a station on the line.
+  for (const { point, line, familyId } of nodes) {
+    ctx.fillStyle = colors.page;
+    ctx.strokeStyle = colors.lines[line];
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(point.x, point.y, activeFamilyIds.has(familyId) ? 4.5 : 3.2, 0, Math.PI * 2);
+    ctx.arc(point.x, point.y, activeFamilyIds.has(familyId) ? 7 : 5.5, 0, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
   }
 }

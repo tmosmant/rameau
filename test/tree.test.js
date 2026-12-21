@@ -69,3 +69,18 @@ test('a descendant stays below both parents when the same branch is reached via 
   assert.ok(positions.get('@G@').y > positions.get('@E@').y);
   assert.ok(positions.get('@G@').y > positions.get('@D@').y);
 });
+
+test('a family never has the colour of a family that shares someone with it', () => {
+  const data = parseGedcom([
+    ...['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map(id => person(id)),
+    family('F1', 'A', 'B', ['C', 'D']), family('F2', 'C', 'E', ['F']), family('F3', 'D', 'G', []), family('F4', 'F', 'H', []),
+  ].join('\n'));
+  const lines = new Map(layoutTree(data, height).components[0].segments.map(({ familyId, line }) => [familyId, line]));
+  assert.equal(lines.size, 4);
+  for (const one of data.families.values()) {
+    const members = new Set([...one.parents, ...one.children]);
+    for (const other of data.families.values()) {
+      if (one !== other && [...other.parents, ...other.children].some(id => members.has(id))) assert.notEqual(lines.get(one.id), lines.get(other.id));
+    }
+  }
+});

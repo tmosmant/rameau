@@ -1,85 +1,108 @@
 // The home page, at /bienvenue: what Rameau is, and the ways in.
+// Its picture is the example tree drawn as a map of lines: one line for each life, from left to right along the years.
 
-// Three generations of the example tree, then those still to be found.
-const people = [
-  ['I8', 'Élise Moreau', '1990', 'rose', 320, 432, 196],
-  ['I5', 'Philippe', '1958', 'sage', 176, 304, 164],
-  ['I6', 'Catherine', '1961', 'rose', 464, 304, 164],
-  ['I1', 'André', '1928 – 2005', 'sage', 84, 176, 140],
-  ['I2', 'Lucie', '1931 – 2014', 'rose', 241, 176, 140],
-  ['I3', 'Henri', '1930 – 2009', 'sage', 399, 176, 140],
-  ['I4', 'Jeanne', '1934 – 2018', 'rose', 556, 176, 140],
+const at = year => Math.round(70 + (year - 1925) * 12.1);
+const edge = 1400;
+const bend = (x1, y1, x2, y2) => `C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}`;
+
+// id, name, tone, birth, death, then the heights of the line: where it starts, where it runs, and where it goes once married.
+const lives = [
+  { id: 'I1', name: 'André Moreau', tone: 'a', birth: 1928, death: 2005, y: 60 },
+  { id: 'I2', name: 'Lucie Bernard', tone: 'b', birth: 1931, death: 2014, y: 122, wedding: 1954, after: 74 },
+  { id: 'I3', name: 'Henri Laurent', tone: 'c', birth: 1930, death: 2009, y: 252, wedding: 1957, after: 300 },
+  { id: 'I4', name: 'Jeanne Petit', tone: 'd', birth: 1934, death: 2018, y: 314 },
+  { id: 'I5', name: 'Philippe Moreau', tone: 'a', birth: 1958, from: 74, y: 150, wedding: 1984, after: 180 },
+  { id: 'I6', name: 'Catherine Laurent', tone: 'c', birth: 1961, from: 300, y: 224, wedding: 1984, after: 194 },
+  { id: 'I7', name: 'Mathieu Moreau', tone: 'e', birth: 1986, from: 180, y: 120 },
+  { id: 'I9', name: 'Thomas Moreau', tone: 'e', birth: 1994, from: 194, y: 234 },
+  { id: 'I8', name: 'Élise Moreau', tone: 'f', birth: 1990, from: 194, y: 268 },
 ];
-const parents = [[0, 1, 2], [1, 3, 4], [2, 5, 6]];
-const cardHeight = 58;
+const weddings = [
+  { year: 1954, top: 60, bottom: 74, label: 42 },
+  { year: 1957, top: 300, bottom: 314, label: 343 },
+  { year: 1984, top: 180, bottom: 194, label: 215, after: true },
+];
 
-function heroTree() {
-  const curve = (x1, y1, x2, y2) => `M${x1} ${y1}C${x1} ${(y1 + y2) / 2} ${x2} ${(y1 + y2) / 2} ${x2} ${y2}`;
-  const generation = index => index === 0 ? 0 : index < 3 ? 1 : 2;
-  const links = parents.flatMap(([child, ...both]) => both.map(parent => {
-    const [, , , , x1, y1] = people[child], [, , , , x2, y2] = people[parent];
-    return `<path class="home-link g${generation(child)}" pathLength="1" d="${curve(x1, y1 - cardHeight / 2, x2, y2 + cardHeight / 2)}"/>`;
-  }));
-  const unknown = people.slice(3).flatMap(([, , , , x, y]) => [x - 36, x + 36].map(at => `<g class="home-unknown">
-    <path d="${curve(x, y - cardHeight / 2, at, 78)}"/><circle cx="${at}" cy="58" r="19"/><text x="${at}" y="64">?</text></g>`));
-  const cards = people.map(([id, name, years, tone, x, y, width], index) => `<a class="home-person is-${tone} g${generation(index)}" href="/arbre/exemple/personne/${id}" aria-label="Ouvrir la fiche de ${name}, dans l’arbre d’exemple">
-    <g><rect x="${x - width / 2}" y="${y - cardHeight / 2}" width="${width}" height="${cardHeight}" rx="14"/>
-    <circle cx="${x - width / 2 + 28}" cy="${y}" r="17"/><text class="home-initial" x="${x - width / 2 + 28}" y="${y + 5.5}">${name[0]}</text>
-    <text class="home-name" x="${x - width / 2 + 54}" y="${y - 2}">${name}</text><text class="home-years" x="${x - width / 2 + 54}" y="${y + 15}">${years}</text></g></a>`);
-  return `<svg class="home-tree" viewBox="0 0 640 476" role="group" aria-label="Un arbre d’exemple">${unknown.join('')}${links.join('')}${cards.join('')}</svg>`;
+function lifeMap() {
+  const years = Array.from({ length: 10 }, (_, index) => 1930 + index * 10).map(year =>
+    `<g class="map-year"><path d="M${at(year)} 24V352"/><text x="${at(year)}" y="374">${year}</text></g>`).join('');
+  const lines = lives.map(({ id, name, tone, birth, death, from, y, wedding, after }) => {
+    const start = at(birth), end = death ? at(death) : edge;
+    const settled = from === undefined ? start : start + 62;
+    const path = [`M${start} ${from ?? y}`, from === undefined ? '' : bend(start, from, settled, y),
+      wedding ? `H${at(wedding) - 60}${bend(at(wedding) - 60, y, at(wedding) - 8, after)}` : '', `H${end}`].join('');
+    const finalY = after ?? y;
+    return `<a class="map-life is-${tone} g${birth < 1950 ? 0 : birth < 1980 ? 1 : 2}" href="/arbre/exemple/personne/${id}" aria-label="Ouvrir la fiche de ${name}, dans l’arbre d’exemple">
+      <path class="map-line" pathLength="1" d="${path}"/>
+      ${death ? `<path class="map-end" d="M${end} ${finalY - 9}V${finalY + 9}"/>` : ''}
+      <circle cx="${start}" cy="${from ?? y}" r="7"/>
+      <text x="${from === undefined ? start - 6 : settled + 8}" y="${y - 13}"><tspan>${name}</tspan> ${death ? `${birth} – ${death}` : birth}</text></a>`;
+  }).join('');
+  const stations = weddings.map(({ year, top, bottom, label, after }) => `<g class="map-wedding"><rect x="${at(year) - 9}" y="${top - 9}" width="18" height="${bottom - top + 18}" rx="9"/>
+    <text x="${at(year) + (after ? -12 : 9)}" y="${label}"${after ? ' class="is-after"' : ''}>Mariage, ${year}</text></g>`).join('');
+  return `<div class="home-map" tabindex="0" role="group" aria-label="Trois générations de l’arbre d’exemple, de 1928 à aujourd’hui">
+    <svg viewBox="0 0 1366 384">${years}${lines}${stations}</svg></div>`;
 }
 
 function fanPicture() {
-  const point = (radius, angle) => [60 + radius * Math.sin(angle), 62 - radius * Math.cos(angle)].map(value => value.toFixed(1));
-  const rings = [[16, 31, 2], [32, 46, 4], [47, 60, 8]];
+  const point = (radius, angle) => [150 + radius * Math.sin(angle), 152 - radius * Math.cos(angle)].map(value => value.toFixed(1));
+  const rings = [[42, 74, 2], [76, 108, 4], [110, 146, 8]];
   const tones = ['a', 'b', 'c', 'd'];
-  return `<svg viewBox="0 0 120 68" aria-hidden="true">${rings.map(([inner, outer, count]) => Array.from({ length: count }, (_, index) => {
-    const from = -Math.PI / 2 + index * Math.PI / count + 0.02, to = from + Math.PI / count - 0.04;
-    return `<path class="t-${count === 2 ? 'p' : tones[Math.floor(index * 4 / count)]}" d="M${point(outer, from)}A${outer} ${outer} 0 0 1 ${point(outer, to)}L${point(inner, to)}A${inner} ${inner} 0 0 0 ${point(inner, from)}Z"/>`;
-  }).join('')).join('')}<circle class="t-r" cx="60" cy="62" r="14"/></svg>`;
+  return `<svg viewBox="0 0 300 156" aria-hidden="true">${rings.map(([inner, outer, count]) => Array.from({ length: count }, (_, index) => {
+    const from = -Math.PI / 2 + index * Math.PI / count + 0.012, to = from + Math.PI / count - 0.024;
+    return `<path class="${count === 2 ? 'is-parent' : `is-${tones[Math.floor(index * 4 / count)]}`}" d="M${point(outer, from)}A${outer} ${outer} 0 0 1 ${point(outer, to)}L${point(inner, to)}A${inner} ${inner} 0 0 0 ${point(inner, from)}Z"/>`;
+  }).join('')).join('')}<circle class="is-root" cx="150" cy="152" r="39"/></svg>`;
 }
-const kinPicture = `<svg viewBox="0 0 120 68" aria-hidden="true"><path class="t-l" d="M60 14V24M60 24H28V38M60 24H92V38M92 50V58"/>
-  <rect class="t-r" x="42" y="4" width="36" height="13" rx="4"/><rect class="t-a" x="10" y="38" width="36" height="13" rx="4"/><rect class="t-p" x="74" y="38" width="36" height="13" rx="4"/><rect class="t-d" x="74" y="55" width="36" height="13" rx="4"/></svg>`;
-const linePicture = `<svg viewBox="0 0 120 68" aria-hidden="true"><path class="t-l" d="M6 34H114"/>${[[12, 'r'], [40, 'c'], [58, 'd'], [84, 'a'], [106, 'r']].map(([x, tone], index) =>
-  `<circle class="t-${tone}" cx="${x}" cy="34" r="6"/><rect class="t-p" x="${x - 9}" y="${index % 2 ? 48 : 13}" width="18" height="6" rx="3"/>`).join('')}</svg>`;
-const dayPicture = `<svg viewBox="0 0 120 68" aria-hidden="true"><rect class="t-p" x="34" y="6" width="52" height="56" rx="8"/><path class="t-r" d="M34 14a8 8 0 0 1 8-8h36a8 8 0 0 1 8 8v6H34Z"/><text x="60" y="49">12</text></svg>`;
+
+const kinPicture = `<div class="home-kin"><p>Lucie Bernard est la <strong>grand-mère</strong> d’Élise Moreau.</p>
+  <ol><li>Lucie</li><li>Philippe</li><li>Élise</li></ol></div>`;
+const list = rows => `<dl class="home-list">${rows.map(([when, what, tone]) => `<div class="is-${tone}"><dt>${when}</dt><dd>${what}</dd></div>`).join('')}</dl>`;
+const lifePicture = list([['1928', 'Naissance à Tours', 'a'], ['1954', 'Mariage avec Lucie', 'b'], ['1958', 'Naissance de Philippe', 'c'], ['2005', 'Décès, à 77 ans', 'a']]);
+const dayPicture = list([['19 janv.', 'Anniversaire de Philippe', 'a'], ['6 juin', 'Anniversaire de Catherine', 'c'], ['23 juin', 'Noces de Philippe et Catherine', 'b']]);
 
 export function homeMarkup(icon) {
-  const feature = (href, picture, title, text) => `<a class="home-feature" href="${href}">${picture}<h3>${title}</h3><p>${text}</p></a>`;
+  const stop = (href, picture, title, text, link) => `<section class="home-stop">
+      <div class="home-stop-words"><h2>${title}</h2><p>${text}</p><a href="${href}">${link} ${icon('arrow-right')}</a></div>
+      <div class="home-picture">${picture}</div>
+    </section>`;
   return `<section id="welcome" class="home" aria-labelledby="welcome-title" hidden>
-    <div class="home-hero"><div class="home-inner">
+    <div class="home-hero">
+      <header class="home-top">
+        <div class="brand"><div class="brand-icon">${icon('sprout')}</div><span>Rameau<span class="brand-dot">.</span></span></div>
+        <a id="welcome-sign-in" class="home-second" href="/api/auth/login">${icon('log-in')} Se connecter</a>
+      </header>
       <div class="home-words">
-        <div class="brand home-brand"><div class="brand-icon">${icon('sprout')}</div><span>Rameau<span class="brand-dot">.</span></span></div>
         <h1 id="welcome-title">D’où viens-tu&nbsp;?</h1>
-        <p class="home-lead">Remonte les générations, relie les cousins, garde les photos et les histoires. Toute ta famille, sur un seul arbre.</p>
-        <p id="welcome-notice" class="home-notice" role="status" hidden></p>
-        <div class="home-actions">
-          <button id="welcome-continue" type="button" class="home-main" hidden>${icon('arrow-right')} <span></span></button>
-          <button id="welcome-new" type="button" class="home-main">${icon('sprout')} Créer mon arbre</button>
-          <a id="welcome-sign-in" class="home-second" href="/api/auth/login">${icon('log-in')} Se connecter</a>
+        <div>
+          <p class="home-lead">Chaque vie est une ligne. Rameau les relie : parents, cousins, photos et histoires, toute ta famille sur un seul arbre.</p>
+          <p id="welcome-notice" class="home-notice" role="status" hidden></p>
+          <div class="home-actions">
+            <button id="welcome-continue" type="button" class="home-main" hidden>${icon('arrow-right')} <span></span></button>
+            <button id="welcome-new" type="button" class="home-main">${icon('sprout')} Créer mon arbre</button>
+            <button id="welcome-import" class="home-second" type="button">${icon('file-up')} Importer un GEDCOM</button>
+            <button id="welcome-guest" class="home-plain" type="button">Voir un exemple</button>
+          </div>
         </div>
-        <p class="home-more"><button id="welcome-import" type="button">${icon('file-up')} Importer un fichier GEDCOM</button>
-          <button id="welcome-guest" type="button">${icon('eye')} Visiter l’arbre d’exemple</button></p>
       </div>
-      ${heroTree()}
-    </div></div>
-    <div class="home-below">
-      <h2>Fais parler ton arbre</h2>
-      <div class="home-features">
-        ${feature('/arbre/exemple/ancetres/I8?forme=eventail', fanPicture(), 'L’éventail', 'Tous tes ancêtres d’un seul coup d’œil, à imprimer en grand.')}
-        ${feature('/arbre/exemple/outils/parente?qui=I1&pour=I8', kinPicture, 'Qui est qui ?', 'Choisis deux personnes, Rameau trouve leur lien de parenté.')}
-        ${feature('/arbre/exemple/personne/I1/frise', linePicture, 'Une vie en frise', 'Naissance, mariage, enfants : chaque vie se lit dans l’ordre.')}
-        ${feature('/arbre/exemple/outils/dates', dayPicture, 'Les dates à fêter', 'Les anniversaires et les noces de l’année à venir.')}
-      </div>
+      ${lifeMap()}
+    </div>
+    <div class="home-stops">
+      ${stop('/arbre/exemple/ancetres/I8?forme=eventail', fanPicture(), 'Tous tes ancêtres d’un coup d’œil', 'L’éventail donne une couleur à chaque grand-parent. Les cases vides montrent où chercher, et il s’imprime en grand.', 'Voir l’éventail')}
+      ${stop('/arbre/exemple/outils/parente?qui=I2&pour=I8', kinPicture, 'Qui est qui, au juste ?', 'Choisis deux personnes : Rameau trouve leur lien de parenté et montre le chemin de l’une à l’autre.', 'Chercher un lien')}
+      ${stop('/arbre/exemple/personne/I1/frise', lifePicture, 'Une vie, dans l’ordre', 'Naissance, mariage, enfants : la frise d’André se lit d’un trait, avec l’histoire de France en regard.', 'Lire la frise d’André')}
+      ${stop('/arbre/exemple/outils/dates', dayPicture, 'Les dates à fêter', 'Les anniversaires et les noces de l’année à venir, pour ne plus en manquer un.', 'Voir les dates')}
+    </div>
+    <div class="home-own">
       <h2>Tes arbres t’appartiennent</h2>
-      <div class="home-compare">
-        <div><h3>${icon('hard-drive')} Sans compte</h3>
-          <p>Tout reste dans ce navigateur, rien n’est envoyé. Pense à exporter ton arbre : si tu vides les données du navigateur, il est perdu.</p></div>
-        <div><h3>${icon('cloud')} Avec un compte</h3>
-          <p>Tes arbres te suivent sur tous tes appareils, et tu les partages avec tes proches. Un email et un mot de passe suffisent, ou une passkey (Touch ID, Face ID).</p></div>
-        <div><h3>${icon('file-up')} Dans les deux cas</h3>
-          <p>Tu importes et tu exportes tes fichiers GEDCOM, le format que lisent tous les logiciels de généalogie.</p></div>
+      <div>
+        <h3>Sans compte</h3>
+        <p>Tout reste dans ce navigateur, rien n’est envoyé. Pense à exporter ton arbre : si tu vides les données du navigateur, il est perdu.</p>
       </div>
+      <div>
+        <h3>Avec un compte</h3>
+        <p>Tes arbres te suivent sur tous tes appareils, et tu les partages avec tes proches. Un email et un mot de passe suffisent, ou une passkey (Touch ID, Face ID).</p>
+      </div>
+      <p class="home-format">Dans les deux cas, tu importes et tu exportes tes fichiers GEDCOM, le format que lisent tous les logiciels de généalogie.</p>
     </div>
   </section>`;
 }
