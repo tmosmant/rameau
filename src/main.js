@@ -6,6 +6,7 @@ import { cardDetailZoom, cardWidth, layoutTree, paintTree } from './tree.js';
 import { emptyTree, exportGedcom, readPersonFields } from './person-editor.js';
 import { dateInputText, savePersonForm } from './person-form.js';
 import { createPersonEditor } from './person-editor-view.js';
+import { profileSections } from './profile-sections.js';
 import { familyOverview, linkPeople, planLink, unlinkPerson } from './kinship.js';
 import { deleteLocalTree, listLocalTrees, loadLocalTree, saveLocalTree } from './local-trees.js';
 import { ConflictError, addCloudRelative, createCloudTree, currentAccount, deleteCloudTree, grantPerson, isCloudId, listCloudTrees, listShares, loadCloudTree, revokePerson, saveCloudTree, shareTree, signInUrl, signOutUrl, unshareTree } from './cloud.js';
@@ -13,14 +14,14 @@ import { bindTouchNavigation } from './touch-navigation.js';
 import { matchRanges, searchPeople, searchTerms } from './person-search.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
-const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,scan,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up}.svg', { eager: true, query: '?raw', import: 'default' });
+const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up}.svg', { eager: true, query: '?raw', import: 'default' });
 const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '';
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const normalize = text => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('fr');
 const plural = (count, singular, multiple = singular + 's') => `${count} ${count === 1 ? singular : multiple}`;
 const fields = {
-  dates: ['Années de vie', p => p.birth && p.death ? `${p.birth} – ${p.death}` : p.birth ? `Né(e) en ${p.birth}` : p.death ? `Décès en ${p.death}` : ''],
+  dates: ['Années de vie', p => p.birth && p.death ? `${p.birth} – ${p.death}` : p.birth ? `${({ M: 'Né', F: 'Née' })[p.sex] ?? 'Né(e)'} en ${p.birth}` : p.death ? `Décès en ${p.death}` : ''],
   place: ['Lieu de naissance', p => p.place],
   job: ['Profession', p => p.job],
   residence: ['Résidence', p => p.residence],
@@ -41,51 +42,45 @@ try {
 document.querySelector('#app').innerHTML = `
   <header class="topbar">
     <div class="brand"><div class="brand-icon">${icon('sprout')}</div><span>Rameau<span class="brand-dot">.</span></span></div>
+    <div class="tree-switcher">
+      <button id="tree-button" class="tree-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="tree-menu" title="Changer d’arbre, importer ou exporter">
+        ${icon('file-text')}<span class="tree-button-text"><span id="filename"></span><small id="tree-status"></small></span>${icon('chevron-down')}
+      </button>
+      <div id="tree-menu" role="menu" aria-label="Arbres et fichiers" hidden></div>
+    </div>
     <div class="search-wrap"><label class="search">${icon('search')}<input id="search" type="search" aria-label="Rechercher par nom ou prénom" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="results" placeholder="Rechercher un nom, un prénom…" autocomplete="off"><kbd>/</kbd></label><div id="results" hidden></div></div>
-    <nav class="topbar-actions" aria-label="Fichier et réglages">
-      <button id="import" class="import" aria-label="Importer un fichier">${icon('upload')} <span>Importer<span class="wide-action-label"> un fichier</span></span></button>
-      <button id="export" class="secondary" aria-label="Exporter le GED">${icon('download')} <span>Exporter<span class="wide-action-label"> le GED</span></span></button>
+    <nav class="topbar-actions" aria-label="Partage, réglages et compte">
       <input id="file" type="file" accept=".ged,.gedcom,text/plain" hidden>
-      <button class="settings secondary" id="settings" aria-label="Réglages">${icon('settings-2')} <span>Réglages</span></button>
+      <button id="share" class="secondary" type="button" hidden aria-label="Partager l’arbre">${icon('share-2')} <span>Partager</span></button>
+      <button class="settings secondary" id="settings" aria-label="Réglages" title="Réglages">${icon('settings-2')}</button>
       <a id="sign-in" class="secondary" href="/api/auth/login" aria-label="Se connecter">${icon('log-in')} <span>Se connecter</span></a>
       <button id="account" class="secondary" type="button" hidden>${icon('circle-user-round')} <span id="account-email"></span></button>
     </nav>
   </header>
     <main>
       <div class="tree-header">
-        <div class="tree-heading">
-          <div class="source-row">
-            <div class="tree-switcher">
-              <button id="tree-button" class="tree-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="tree-menu" title="Changer d’arbre">${icon('file-text')}<span id="filename"></span>${icon('chevron-down')}</button>
-              <div id="tree-menu" role="menu" aria-label="Arbres" hidden></div>
-            </div>
-            <span id="tree-status" role="status"></span>
-          </div>
-          <div class="active-person">
-            <h1 id="active-name"></h1>
-            <button id="edit-active" class="icon-button" type="button" title="Modifier la fiche">${icon('pencil')}</button>
-          </div>
+        <div class="active-person">
+          <h1><button id="open-active" type="button" title="Ouvrir la fiche"><span id="active-name"></span></button></h1>
+          <button id="edit-active" class="icon-button" type="button" title="Modifier la fiche">${icon('pencil')}</button>
           <p id="active-details"></p>
-          <p id="file-status" role="status"></p>
         </div>
-        <div class="tree-controls">
+        <div class="tree-actions">
           <p id="summary"></p>
-          <div class="tree-actions">
-            <div class="view-switch" role="group" aria-label="Vue de l’arbre">
-              <button id="branch-view" type="button" aria-pressed="true">Vue centrée</button>
-              <button id="full-view" type="button" aria-pressed="false">Arbre complet</button>
-            </div>
-            <button id="share" class="secondary" type="button" hidden aria-label="Partager l’arbre">${icon('share-2')} <span>Partager</span></button>
-            <button id="fit" class="secondary" title="Recentrer l’arbre" aria-label="Recentrer l’arbre">${icon('scan')} <span>Recentrer</span></button>
-            <button id="new-person" class="import" aria-label="Ajouter une personne">${icon('user-plus')} <span>Ajouter<span class="wide-action-label"> une personne</span></span></button>
+          <div class="view-switch" role="group" aria-label="Vue de l’arbre">
+            <button id="branch-view" type="button" aria-pressed="true">Vue centrée</button>
+            <button id="full-view" type="button" aria-pressed="false">Arbre complet</button>
           </div>
+          <button id="fit" class="secondary" title="Recentrer l’arbre" aria-label="Recentrer l’arbre">${icon('locate-fixed')} <span>Recentrer</span></button>
+          <button id="new-person" class="import" aria-label="Ajouter une personne">${icon('user-plus')} <span>Ajouter<span class="wide-action-label"> une personne</span></span></button>
         </div>
       </div>
+      <p id="file-status" role="status"></p>
       <div class="viewport" id="viewport" aria-label="Arbre généalogique interactif">
         <canvas aria-hidden="true"></canvas>
         <div class="cards"></div>
         <div class="fullscreen-search" hidden></div>
         <div class="legend"><span><i></i> Filiation</span><span><i></i> Couple / coparents</span></div>
+        <p class="tree-hint">${icon('mouse-pointer-2')} <span class="touchpad-hint">Deux doigts pour déplacer l’arbre, pincez pour zoomer.</span><span class="touch-hint">Glissez pour déplacer l’arbre, pincez pour zoomer.</span></p>
         <div class="zoom" role="group" aria-label="Contrôles de l’arbre">
           <button type="button" id="out" title="Dézoomer" aria-label="Dézoomer">${icon('minus')}</button>
           <button type="button" id="percentage" title="Recentrer l’arbre"></button>
@@ -93,16 +88,36 @@ document.querySelector('#app').innerHTML = `
           <button type="button" id="fullscreen" title="Plein écran" aria-label="Plein écran">${icon('maximize')}</button>
         </div>
       </div>
-      <footer>${icon('mouse-pointer-2')} <span class="touchpad-hint">Pavé tactile · Deux doigts pour déplacer l’arbre, pincez pour zoomer.</span><span class="touch-hint">Glissez pour déplacer l’arbre. Pincez à deux doigts pour zoomer.</span></footer>
     </main>
-  <dialog id="person-editor" aria-labelledby="editor-title">
+  <dialog id="person-profile" class="person-sheet" aria-labelledby="profile-title">
+    <header class="editor-head">
+      <span id="profile-avatar" class="avatar neutral" aria-hidden="true"></span>
+      <div class="editor-heading">
+        <h2 id="profile-title"></h2>
+        <p id="profile-meta" class="sheet-meta"></p>
+      </div>
+      <button id="profile-center" class="secondary" type="button" aria-label="Centrer l’arbre sur cette personne" title="Centrer l’arbre sur cette personne">${icon('network')} <span>Centrer l’arbre</span></button>
+      <div class="mode-switch" role="group" aria-label="Mode de la fiche">
+        <button type="button" aria-pressed="true">${icon('eye')} <span>Consulter</span></button>
+        <button id="profile-edit" type="button" aria-pressed="false">${icon('pencil')} <span>Modifier</span></button>
+      </div>
+      <button id="close-profile" class="icon-button" type="button" aria-label="Fermer">${icon('x')}</button>
+    </header>
+    <p id="profile-status" role="alert"></p>
+    <div class="editor-body profile-body" tabindex="0" aria-label="Contenu de la fiche"></div>
+  </dialog>
+  <dialog id="person-editor" class="person-sheet" aria-labelledby="editor-title">
     <form id="person-form" novalidate>
       <header class="editor-head">
         <span id="editor-avatar" class="avatar neutral" aria-hidden="true"></span>
         <div class="editor-heading">
           <p id="editor-eyebrow"></p>
           <h2 id="editor-title"></h2>
-          <p id="editor-context" hidden></p>
+          <p id="editor-context" class="sheet-meta" hidden></p>
+        </div>
+        <div id="editor-mode" class="mode-switch" role="group" aria-label="Mode de la fiche">
+          <button id="view-person" type="button" aria-pressed="false">${icon('eye')} <span>Consulter</span></button>
+          <button type="button" aria-pressed="true">${icon('pencil')} <span>Modifier</span></button>
         </div>
         <button id="close-editor" class="icon-button" type="button" aria-label="Fermer">${icon('x')}</button>
       </header>
@@ -266,6 +281,8 @@ const searchNeighbor = searchWrap.nextElementSibling;
 const fullscreenSearch = $('.fullscreen-search');
 const dialog = $('#settings-dialog');
 const editor = $('#person-editor');
+const profileDialog = $('#person-profile');
+const profileBody = $('.profile-body');
 const treeButton = $('#tree-button');
 const treeMenu = $('#tree-menu');
 let editing = null;
@@ -290,7 +307,8 @@ function treeStatus() {
 }
 
 function renderPermissions() {
-  $('#tree-status').textContent = treeStatus();
+  $('#tree-status').textContent = $('#tree-status').title = treeStatus();
+  $('#profile-edit').parentElement.hidden = !canEdit();
   $('#new-person').hidden = !canEdit();
   $('#share').hidden = !(activeTree?.cloud && activeTree.role === 'owner');
 }
@@ -345,7 +363,7 @@ function showPersonRoute(route) {
   } else if (!person) {
     setMode('branch');
   }
-  if (!person) return;
+  if (!person) return syncProfile();
   if (!layout.positions.has(person)) setBranchRoot(person);
   openPerson(person, route.expanded !== false, true, false);
 }
@@ -374,6 +392,7 @@ function setData(next, filename, isDemo, tree = null, route = null) {
   } else {
     writePersonRoute(null, false);
   }
+  syncProfile();
 }
 
 function setBranchRoot(id) {
@@ -403,19 +422,19 @@ function rebuild() {
 }
 
 function activePersonId() {
-  return data.people.has(selected) ? selected : data.people.has(rootId) ? rootId : null;
+  return [selected, focused, rootId].find(id => data.people.has(id)) ?? null;
 }
 
 function renderActivePerson() {
   const person = data.people.get(activePersonId());
   $('#active-name').textContent = person?.name ?? sourceName;
+  $('#open-active').disabled = !person;
   $('#edit-active').hidden = !person || !canEdit();
   if (person) $('#edit-active').setAttribute('aria-label', `Modifier la fiche de ${person.name}`);
   $('#active-details').textContent = person ? [fields.dates[1](person), person.job, person.place].filter(Boolean).join(' · ') : '';
   document.title = person ? `${person.name} · Rameau` : 'Rameau — Arbre généalogique';
 }
 
-const vitalEvents = ['BIRT', 'CHR', 'BAPM', 'DEAT', 'BURI'];
 const familyEvents = new Set(['MARR', 'DIV', 'DIVF', 'ENGA', 'MARB', 'MARC', 'MARL', 'MARS', 'ANUL', 'EVEN', 'CENS', 'RESI']);
 const familyReferences = new Set(['FAMC', 'FAMS']);
 const familyMemberTags = new Set(['HUSB', 'WIFE', 'PART', 'CHIL']);
@@ -473,7 +492,8 @@ function namedPerson(name, event) {
   return candidate;
 }
 
-function profile(person, branchControls) {
+// The content of a profile, in the same sections as the editor.
+function profile(person, sections) {
   function personLink(relative, role = '') {
     return `<button type="button" class="person-link" data-jump="${html(relative.id)}">
       ${role ? `<span class="relative-role">${html(role)}</span>` : ''}
@@ -510,7 +530,7 @@ function profile(person, branchControls) {
         children = children.filter(child => !(child.tag === 'TYPE' ? child.value.trim() === 'INDI' : ['RELA', 'ROLE'].includes(child.tag) && !child.children.length));
       }
       text = readableValue(text);
-      const inline = compactFields.has(node.tag) && text && !children.some(hasContent) && !relative;
+      const inline = (compactFields.has(node.tag) || namedRoles.has(node.tag)) && text && !children.some(hasContent) && !relative;
       const shownChildren = children.filter(hasContent);
       return `<div class="datum${inline ? ' datum-inline' : ''}"><dt>${html(label)}</dt>
         ${relative && !familyReference ? `<dd>${personLink(relative)}</dd>` : text ? `<dd class="datum-value">${html(text)}</dd>` : ''}
@@ -535,18 +555,29 @@ function profile(person, branchControls) {
     </li>`;
   }
 
-  const events = visibleEvents(vitalEvents.flatMap(tag => person.node.children.filter(node => node.tag === tag)));
-  const primaryName = person.node.children.find(node => node.tag === 'NAME');
-  const information = person.node.children.filter(node => {
-    if (vitalEvents.includes(node.tag) || !hasContent(node)) return false;
-    if (node === primaryName && person.name.length <= 65 && nameText(node.value) === person.name &&
-      !node.children.some(child => hasContent(child) && (!['GIVN', 'SURN'].includes(child.tag) ||
-        !person.name.includes(nameText(child.value))))) return false;
-    if (!familyReferences.has(node.tag)) return true;
+  // A profession, a title, a home: the value comes first, with its date and place if any.
+  function fact(node) {
+    const date = node.children.find(child => child.tag === 'DATE' && child.value.trim() && !child.children.length);
+    const place = node.children.find(child => child.tag === 'PLAC' && child.value.trim() && !child.children.length);
+    const placeText = place && formatPlace(place.value, data.placesReversed);
+    const value = readableValue(node.value) || placeText || '';
+    const extra = node.children.filter(child => child !== date && child !== place);
+    return `<li class="life-event">
+      <div class="life-heading"><span class="fact-label">${html(gedcomFieldLabel(node))}</span>${date ? `<span>${html(formatGedcomDate(date.value.trim()))}</span>` : ''}</div>
+      ${value ? `<div class="fact-value datum-value">${html(value)}</div>` : ''}
+      ${placeText && placeText !== value ? `<div class="life-place">${html(placeText)}</div>` : ''}
+      ${extra.some(hasContent) ? `<dl>${details(extra, node)}</dl>` : ''}
+    </li>`;
+  }
+
+  const events = visibleEvents(sections.events);
+  // A link to a family that is missing from the file still says something about the person.
+  const brokenLinks = person.node.children.filter(node => {
+    if (!familyReferences.has(node.tag) || !hasContent(node)) return false;
     const family = data.families.get(node.value);
     return !family?.[node.tag === 'FAMC' ? 'children' : 'parents'].has(person.id);
   });
-  const timeline = events.map(node => lifeEvent(node)).join('');
+  const other = [...sections.other, ...brokenLinks];
   // In a family of origin, the couple's own events (marriage, witnesses…) belong on the parents' profiles:
   // only what the file says about this person's filiation is shown here.
   const familyExtra = (family, couple) => {
@@ -589,32 +620,68 @@ function profile(person, branchControls) {
   const familyActions = unions.length ? slot('partner', null, 'Nouvelle union') :
     slot('partner', null, 'Ajouter un partenaire') + slot('child', null, 'Ajouter un enfant');
   const familyDetails = `${originGroups}${unionGroups}${familyActions ? `<div class="family-group family-actions">${familyActions}</div>` : ''}`;
-  const centerAction = mode === 'full' || rootId !== person.id
-    ? `<button type="button" class="branch-center secondary" data-center="${html(person.id)}">${icon('network')} Voir autour de cette personne</button>` : '';
-  return `<div class="profile-content" tabindex="0" aria-label="Informations sur ${html(person.name)}">
-      ${timeline ? `<section class="profile-section"><h3>Événements</h3><ol class="life-events">${timeline}</ol></section>` : ''}
-      <section class="profile-section"><h3>Famille</h3>${familyDetails}</section>
-      ${information.length ? `<section class="profile-section"><h3>Autres informations</h3><dl>${details(information)}</dl></section>` : ''}
+  const section = (title, iconName, content, target, action = 'Modifier') => `<section class="profile-section">
+      <div class="section-title">${icon(iconName)}<h3>${title}</h3>${target && canEdit()
+        ? `<button type="button" class="section-edit" data-edit-section="${target}" aria-label="${html(`${action} : ${title}`)}">${icon(action === 'Ajouter' ? 'plus' : 'pencil')} ${action}</button>` : ''}</div>
+      <div class="profile-card">${content}</div>
+    </section>`;
+  const list = (nodes, render) => `<ol class="life-events">${nodes.map(node => render(node)).join('')}</ol>`;
+  return `<div class="profile-column">
+      ${events.length ? section('Événements', 'calendar', list(events, node => lifeEvent(node)), 'life')
+        : section('Événements', 'calendar', '<p class="profile-empty">Aucune date connue pour l’instant.</p>', 'life', 'Ajouter')}
+      ${sections.facts.length ? section('Profession et parcours', 'briefcase', list(sections.facts, fact), 'facts') : ''}
+      ${sections.notes.length ? section('Notes', 'sticky-note', `<dl class="profile-notes">${details(sections.notes)}</dl>`, 'notes') : ''}
+      ${sections.sources.length ? section('Sources et documents', 'file-text', `<dl>${details(sections.sources)}</dl>`, 'extras') : ''}
+      ${other.length ? section('Autres informations', 'database', `<dl>${details(other)}</dl>`, 'extras') : ''}
+      ${sections.technical.length ? `<details class="profile-technical"><summary>Données techniques du fichier (${sections.technical.length})</summary><dl>${details(sections.technical)}</dl></details>` : ''}
     </div>
-    <div class="profile-actions">
-      ${canEdit() ? `<button type="button" class="branch-center secondary" data-edit="${html(person.id)}">${icon('pencil')} Modifier la fiche</button>` : ''}
-      ${branchControls}${centerAction}
-    </div>`;
+    <div class="profile-column">${section('Famille', 'users', familyDetails, unions.length ? 'unions' : '', 'Modifier les mariages')}</div>`;
 }
 
+function personMeta(person, { nickname, sex }) {
+  return [nickname && `« ${nickname} »`, sex, fields.dates[1](person)].filter(Boolean).join(' · ');
+}
+
+// Shows, refreshes or closes the profile window so that it matches the selected person.
+function syncProfile() {
+  const person = data.people.get(selected);
+  if (!person || document.body.classList.contains('welcoming')) {
+    if (profileDialog.open) profileDialog.close();
+    return;
+  }
+  const sections = profileSections(person);
+  const samePerson = profileDialog.open && profileDialog.dataset.person === person.id;
+  const scroll = samePerson ? profileBody.scrollTop : 0;
+  profileDialog.dataset.person = person.id;
+  $('#profile-title').textContent = person.name;
+  $('#profile-meta').textContent = personMeta(person, sections);
+  $('#profile-avatar').textContent = person.initials;
+  $('#profile-avatar').className = `avatar ${avatarTone(person)}`;
+  $('#profile-status').textContent = '';
+  profileBody.innerHTML = profile(person, sections);
+  if (!profileDialog.open) profileDialog.showModal();
+  profileBody.scrollTop = scroll;
+  if (!editor.open) profileBody.focus({ preventScroll: true });
+}
+
+function closeProfile() {
+  if (selected) openPerson(selected, false, false);
+}
+
+const avatarTone = person => person.sex === 'F' ? 'rose' : person.sex === 'M' ? 'sage' : 'neutral';
+
 function cardMarkup(person) {
-  const expanded = selected === person.id;
-  const meta = expanded ? [] : preferences.map(field => fields[field][1](person)).filter(Boolean);
+  const meta = preferences.map(field => fields[field][1](person)).filter(Boolean);
   const controls = mode === 'branch' ? Object.entries(branchDirections).map(([direction, [label, action]]) => {
     const hidden = [...branchNeighbors(data, person.id, direction)].filter(id => !visible.has(id)).length;
     return hidden ? `<button type="button" class="branch-expand ${direction}" data-extend="${direction}"
       aria-label="${html(`${action} ${person.name}`)}" title="${html(`${action} ${person.name}`)}">${icon('plus')} ${label} <span>${hidden}</span></button>` : '';
   }).join('') : '';
-  return `<button class="card-toggle" type="button" aria-expanded="${expanded}" aria-label="${html(person.name)}"${expanded ? ' title="Replier la fiche"' : ''}>
-      <span class="avatar ${person.sex === 'F' ? 'rose' : person.sex === 'M' ? 'sage' : 'neutral'}">${html(person.initials)}</span>
+  return `<button class="card-toggle" type="button" aria-haspopup="dialog" aria-label="${html(`Ouvrir la fiche de ${person.name}`)}">
+      <span class="avatar ${avatarTone(person)}">${html(person.initials)}</span>
       <span class="card-text"><strong>${html(person.name)}</strong>${meta.map(text => `<small>${html(text)}</small>`).join('')}</span>
-      <span class="chevron">${icon(expanded ? 'x' : 'chevron-down')}</span>
-    </button>${expanded ? profile(person, controls) : controls}`;
+      <span class="chevron">${icon('chevron-right')}</span>
+    </button>${controls}`;
 }
 
 function renderVisibleCards() {
@@ -647,7 +714,6 @@ function renderVisibleCards() {
 function updateCard(id) {
   const card = mountedCards.get(id);
   if (!card) return;
-  card.classList.toggle('expanded', id === selected);
   card.classList.toggle('focused', id === focused);
   card.classList.toggle('branch-root', mode === 'branch' && id === rootId);
   card.innerHTML = cardMarkup(data.people.get(id));
@@ -686,30 +752,6 @@ function extendBranch(id, direction) {
   (card?.querySelector(`[data-extend="${direction}"]`) ?? card?.querySelector('.card-toggle'))?.focus({ preventScroll: true });
 }
 
-const profileWidth = 398;
-const profileInset = 14;
-const profileBottomSpace = 62;
-
-function profileTopInset() {
-  return fullscreenSearch.hidden ? profileInset : fullscreenSearch.offsetTop + fullscreenSearch.offsetHeight + 10;
-}
-
-function keepProfileInView() {
-  const card = mountedCards.get(selected);
-  if (!card) return;
-  const bounds = viewport.getBoundingClientRect();
-  const sheet = card.getBoundingClientRect();
-  const left = sheet.left - bounds.left - viewport.clientLeft;
-  const top = sheet.top - bounds.top - viewport.clientTop;
-  const dx = Math.max(profileInset - left, Math.min(0, viewport.clientWidth - profileInset - left - sheet.width));
-  const dy = Math.max(profileTopInset() - top, Math.min(0, viewport.clientHeight - profileBottomSpace - top - sheet.height));
-  if (dx || dy) {
-    view.x += dx;
-    view.y += dy;
-    draw();
-  }
-}
-
 function openPerson(id, expanded, center, remember = true) {
   const previous = new Set([selected, focused, id]);
   selected = expanded ? id : null;
@@ -718,25 +760,19 @@ function openPerson(id, expanded, center, remember = true) {
   renderActivePerson();
 
   const position = layout.positions.get(id);
-  const refocus = center || (expanded && view.zoom < 0.8);
-  if (refocus) {
+  if (center) {
     view.zoom = 1;
-    const width = expanded ? Math.min(profileWidth, viewport.clientWidth - 2 * profileInset) : cardWidth;
-    view.x = (viewport.clientWidth - width) / 2 - position.x;
-    view.y = viewport.clientHeight * (expanded ? 0.16 : 0.48) - position.y;
+    view.x = (viewport.clientWidth - cardWidth) / 2 - position.x;
+    view.y = viewport.clientHeight * 0.48 - position.y;
   }
   draw();
-  if (expanded) keepProfileInView();
-  mountedCards.get(id)?.querySelector('.card-toggle')?.focus({ preventScroll: true });
+  syncProfile();
+  if (!expanded) mountedCards.get(id)?.querySelector('.card-toggle')?.focus({ preventScroll: true });
   if (remember) writePersonRoute(id, expanded, expanded);
 }
 
 function draw() {
   cards.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
-  if (selected) {
-    cards.style.setProperty('--profile-width', `${Math.min(profileWidth, (viewport.clientWidth - 2 * profileInset) / view.zoom)}px`);
-    cards.style.setProperty('--profile-height', `${Math.min(520, (viewport.clientHeight - profileBottomSpace - profileTopInset()) / view.zoom)}px`);
-  }
   const familyIds = new Set([...(data.people.get(selected)?.families || [])].map(family => family.id));
   paintTree(canvas, layout, view, familyIds, cardHeight);
   renderVisibleCards();
@@ -781,7 +817,7 @@ $('#fit').onclick = fit;
 $('#percentage').onclick = fit;
 
 const fullscreenButton = $('#fullscreen');
-const outsideTree = document.querySelectorAll('.topbar, .tree-header, main > footer');
+const outsideTree = document.querySelectorAll('.topbar, .tree-header');
 let fullscreenFallback = false;
 let switchingFullscreen = false;
 
@@ -906,37 +942,43 @@ for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   });
 }
 cards.addEventListener('click', event => {
-  const edit = event.target.closest('[data-edit]');
-  if (edit) return openEditor(edit.dataset.edit);
+  const extend = event.target.closest('[data-extend]');
+  if (extend) return extendBranch(extend.closest('[data-person]').dataset.person, extend.dataset.extend);
+  const toggle = event.target.closest('.card-toggle');
+  if (toggle) openPerson(toggle.closest('[data-person]').dataset.person, true, false);
+});
+
+profileDialog.addEventListener('click', event => {
+  if (event.target === profileDialog) return closeProfile();
+  const section = event.target.closest('[data-edit-section]');
+  if (section) return openEditor(selected, null, {}, section.dataset.editSection);
   const link = event.target.closest('[data-link]');
   if (link) {
-    const anchorId = link.closest('[data-person]').dataset.person;
+    const anchorId = selected;
     if (canEdit()) return openLinkDialog(anchorId, link.dataset.link, link.dataset.family);
     // On a shared profile, only new people can be added: linking existing ones would change other profiles.
     const request = { anchorId, role: link.dataset.link, familyId: link.dataset.family };
     const { error } = planLink(data, request);
-    if (error) return void ($('#file-status').textContent = error);
+    if (error) return void ($('#profile-status').textContent = error);
     return openEditor(null, request, relativePrefill(request));
   }
   const unlink = event.target.closest('[data-unlink]');
   if (unlink) return detachMember(unlink);
-  const extend = event.target.closest('[data-extend]');
-  if (extend) return extendBranch(extend.closest('[data-person]').dataset.person, extend.dataset.extend);
-  const center = event.target.closest('[data-center]');
-  if (center) {
-    setBranchRoot(center.dataset.center);
-    writePersonRoute(rootId, false, true);
-    return mountedCards.get(rootId)?.querySelector('.card-toggle')?.focus({ preventScroll: true });
-  }
   const jump = event.target.closest('[data-jump]');
-  if (jump) return findPerson(jump.dataset.jump);
-  const toggle = event.target.closest('.card-toggle');
-  if (toggle) {
-    const id = toggle.closest('[data-person]').dataset.person;
-    openPerson(id, selected !== id, false);
-  }
+  if (jump) findPerson(jump.dataset.jump);
 });
-
+profileDialog.addEventListener('cancel', event => {
+  event.preventDefault();
+  if (!savingPerson) closeProfile();
+});
+$('#close-profile').onclick = closeProfile;
+$('#profile-edit').onclick = () => openEditor(selected);
+$('#profile-center').onclick = () => {
+  setBranchRoot(selected);
+  syncProfile();
+  writePersonRoute(rootId, false, true);
+  mountedCards.get(rootId)?.querySelector('.card-toggle')?.focus({ preventScroll: true });
+};
 
 function setActiveResult(index) {
   const options = [...results.querySelectorAll('[role="option"]')];
@@ -969,9 +1011,8 @@ function renderSearch() {
   if (!searchTerms(query).length) return showResults(false);
   const rows = matches.map((person, index) => {
     const meta = [fields.dates[1](person), person.place].filter(Boolean).join(' · ');
-    const tone = person.sex === 'F' ? 'rose' : person.sex === 'M' ? 'sage' : 'neutral';
     return `<li id="result-${index}" role="option" aria-selected="false" data-result="${html(person.id)}">
-      <span class="avatar ${tone}" aria-hidden="true">${html(person.initials)}</span>
+      <span class="avatar ${avatarTone(person)}" aria-hidden="true">${html(person.initials)}</span>
       <span class="result-text"><span class="result-name">${highlighted(person.name, query)}</span>${meta ? `<span class="result-meta">${html(meta)}</span>` : ''}</span>
     </li>`;
   }).join('');
@@ -1022,22 +1063,20 @@ document.addEventListener('click', event => {
   if (!path.includes(searchWrap) && !path.includes(fullscreenButton)) showResults(false);
 });
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && fullscreenFallback && !dialog.open && !editor.open) {
+  if (event.key === 'Escape' && fullscreenFallback && !document.querySelector('dialog[open]')) {
     event.preventDefault();
     fullscreenFallback = false;
     updateFullscreen();
     fullscreenButton.focus({ preventScroll: true });
     return;
   }
-  if (event.key === '/' && !dialog.open && !editor.open && !event.target.matches('input, textarea, [contenteditable]')) {
+  if (event.key === '/' && !document.querySelector('dialog[open]') && !event.target.matches('input, textarea, [contenteditable]')) {
     event.preventDefault();
     search.focus();
   }
-  if (event.key === 'Escape' && event.target.closest('.person-card') && selected) openPerson(selected, false, false);
 });
 
 const fileInput = $('#file');
-$('#import').onclick = () => fileInput.click();
 fileInput.addEventListener('change', async () => {
   const [file] = fileInput.files;
   fileInput.value = '';
@@ -1159,6 +1198,7 @@ async function openTreeMenu() {
     <hr>` : ''}
     ${item({ attrs: 'data-demo', checked: demoActive, title: 'Arbre d’exemple', detail: 'Famille Moreau', symbol: icon('sprout') })}
     <button type="button" role="menuitem" data-import><span class="menu-check">${icon('upload')}</span><span class="menu-text"><strong>Importer un fichier GEDCOM…</strong></span></button>
+    <button type="button" role="menuitem" data-export><span class="menu-check">${icon('download')}</span><span class="menu-text"><strong>Exporter cet arbre en GEDCOM</strong></span></button>
     ${ownsActive ? `<hr><button type="button" role="menuitem" class="menu-danger" data-forget>
       <span class="menu-check">${icon('trash-2')}</span>
       <span class="menu-text"><strong>Supprimer « ${html(activeTree.name)} » ${where}</strong><small>${activeTree.cloud ? 'Les personnes avec qui tu le partages n’y auront plus accès. ' : ''}Exporte d’abord le GED si tu veux en garder une copie.</small></span>
@@ -1193,6 +1233,7 @@ treeMenu.addEventListener('click', event => {
     rememberTree(null);
   }
   if (choice.hasAttribute('data-import')) fileInput.click();
+  if (choice.hasAttribute('data-export')) exportTree();
   if (choice.hasAttribute('data-upload')) uploadActiveTree();
 });
 treeMenu.addEventListener('keydown', event => {
@@ -1257,7 +1298,7 @@ const editorSuggestions = attachEditorSuggestions(editor, (pool, input) =>
     pool === 'date' ? { value: dateInputText(value), label }
       : pool === 'place' ? { value: formatPlace(value, data.placesReversed), label: formatPlace(value, data.placesReversed) }
         : { value, label }));
-const personEditor = createPersonEditor(editor, { icon, html, onSave: savePersonFromEditor });
+const personEditor = createPersonEditor(editor, { icon, html, onSave: savePersonFromEditor, onClose: leaveEditor });
 
 function invalidateEditorSuggestions() {
   suggestionBuild?.abort();
@@ -1281,15 +1322,26 @@ function prepareEditorSuggestions(project) {
   }, 0);
 }
 
-function openEditor(id = null, link = null, prefill = {}) {
+// Reading and editing are two modes of one window: the editor opens over the profile,
+// which shows again when it closes.
+function leaveEditor(closeAll) {
+  const wasEditing = Boolean(editing?.id);
+  editing = null;
+  if (closeAll && wasEditing) closeProfile();
+  else if (profileDialog.open) profileBody.focus({ preventScroll: true });
+}
+
+function openEditor(id = null, link = null, prefill = {}, section = '') {
   importVersion++;
   $('#file-status').textContent = '';
   editing = { id, link, newTree: demoActive && !id && !link };
   const person = data.people.get(id);
+  if (person && selected !== id) openPerson(id, true, false);
   personEditor.show({
     project: data, id: person ? id : null, prefill,
-    eyebrow: person ? 'Modifier la fiche' : link ? linkTitle(link) : 'Ajouter une personne',
-    context: person ? '' : link ? linkContext(link) : editing.newTree ? 'Cette fiche commencera un nouvel arbre local.' : '',
+    section, existing: Boolean(person),
+    eyebrow: person ? '' : link ? linkTitle(link) : 'Ajouter une personne',
+    context: person ? personMeta(person, profileSections(person)) : link ? linkContext(link) : editing.newTree ? 'Cette fiche commencera un nouvel arbre local.' : '',
   });
   prepareEditorSuggestions(data);
 }
@@ -1521,7 +1573,7 @@ linkDialog.addEventListener('cancel', event => {
 
 async function detachMember(button) {
   if (savingPerson) return;
-  const anchorId = button.closest('[data-person]').dataset.person;
+  const anchorId = selected;
   const { unlink: familyId, member } = button.dataset;
   if (!button.classList.contains('armed')) {
     // Ask for a second click rather than a browser dialog.
@@ -1537,13 +1589,14 @@ async function detachMember(button) {
     rebuild();
     openPerson(data.people.has(anchorId) ? anchorId : member, true, false);
   } catch (error) {
-    $('#file-status').textContent = error.message || 'Impossible de détacher cette personne.';
+    $('#profile-status').textContent = error.message || 'Impossible de détacher cette personne.';
   } finally {
     savingPerson = false;
   }
 }
 
 $('#new-person').onclick = () => openEditor();
+$('#open-active').onclick = () => openPerson(activePersonId(), true, false);
 $('#edit-active').onclick = () => openEditor(activePersonId());
 const shareDialog = $('#share-dialog');
 let shares = { readers: [], grants: [] };
@@ -1552,8 +1605,8 @@ function renderShares() {
   const person = data.people.get(activePersonId());
   $('#share-tree-name').textContent = `« ${activeTree.name} »`;
   $('#grant-help').textContent = person
-    ? `Ces personnes peuvent ajouter des parents et des enfants à une fiche précise. Fiche choisie : ${person.name} (la fiche ouverte dans l’arbre).`
-    : 'Ouvre d’abord la fiche à confier dans l’arbre.';
+    ? `Ces personnes peuvent ajouter des parents et des enfants à une fiche précise. Fiche choisie : ${person.name} (la fiche sélectionnée dans l’arbre).`
+    : 'Sélectionne d’abord la fiche à confier dans l’arbre.';
   $('#grant-form').hidden = !person;
   const remove = (attrs, label) => `<button type="button" class="secondary" ${attrs}>${html(label)}</button>`;
   $('#share-readers').innerHTML = shares.readers.map(email => `<li><span>${html(email)}</span>${remove(`data-unshare="${html(email)}"`, 'Retirer')}</li>`).join('')
@@ -1623,24 +1676,26 @@ function showWelcome(notice = '') {
   $('#welcome-notice').hidden = !notice;
   $('#welcome').hidden = false;
   document.body.classList.add('welcoming');
+  syncProfile();
 }
 function hideWelcome() {
   $('#welcome').hidden = true;
   document.body.classList.remove('welcoming');
+  syncProfile();
 }
 $('#welcome-guest').onclick = () => {
   hideWelcome();
-  search.focus({ preventScroll: true });
+  if (!profileDialog.open) search.focus({ preventScroll: true });
 };
 
-$('#export').onclick = () => {
+function exportTree() {
   const url = URL.createObjectURL(new Blob([exportGedcom(data)], { type: 'text/plain;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
   link.download = (sourceName.replace(/\.ged(?:com)?$/i, '').replace(/[\\/:*?"<>|]/g, '-') || 'Rameau') + '.ged';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-};
+}
 
 window.addEventListener('popstate', () => {
   if (savingPerson) return;
@@ -1699,7 +1754,6 @@ new ResizeObserver(() => {
   canvas.width = Math.round(clientWidth * ratio);
   canvas.height = Math.round(clientHeight * ratio);
   draw();
-  if (isTreeFullscreen()) keepProfileInView();
 }).observe(viewport);
 
 // Come back to the same tree and profile after signing in.

@@ -15,10 +15,10 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 
 - **Import et export GEDCOM** : le fichier `.ged` est lu localement, modifié dans l’appli, puis réexporté.
 - **Arbre interactif** sur Canvas, en **vue centrée** sur une personne ou en **arbre complet**, avec zoom, recentrage, plein écran et navigation au pavé tactile ou au doigt.
-- **En-tête de l’arbre** : la personne active s’affiche en titre, avec ses dates et un bouton pour modifier sa fiche.
-- **Menu des arbres** : un clic sur le nom de l’arbre ouvre un menu qui liste les arbres enregistrés sur l’appareil, l’arbre d’exemple et l’import d’un nouveau fichier.
+- **Interface compacte** : une barre de navigation et une ligne pour la personne active, pour laisser la place à l’arbre sur les petits écrans.
+- **Menu des arbres** : un clic sur le nom de l’arbre ouvre un menu qui liste les arbres enregistrés sur l’appareil, l’arbre d’exemple, l’import et l’export d’un fichier.
 - **Recherche** par nom ou prénom avec suggestions, accessible avec la touche `/`, y compris en plein écran.
-- **Fiches détaillées** : événements, lieux, professions, parrains et marraines, témoins, heure, poids et taille, circonstances du décès, mariages civil et religieux (champs des exports Cent Familles compris).
+- **Fiches détaillées** : consultation et modification dans la même fenêtre, section par section ; événements, lieux, professions, parrains et marraines, témoins, heure, poids et taille, circonstances du décès, mariages civil et religieux (champs des exports Cent Familles compris).
 - **Section Famille** : chaque emplacement (parents, frères et sœurs, partenaires, enfants de chaque union) a un bouton **+** pour relier une personne existante ou en créer une nouvelle. Les liens impossibles sont refusés et les écarts d’âge improbables signalés.
 - **Réglages** : choix des champs visibles sur les fiches repliées.
 - **Compte par email** : connexion sans mot de passe par [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/), avec un code reçu par email. Les arbres créés ou importés une fois connecté sont enregistrés en ligne.
@@ -26,13 +26,13 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 
 ## Utiliser Rameau
 
-1. Clique sur **Importer un fichier** et sélectionne ton fichier `.ged`. Un arbre de démonstration est chargé au démarrage.
+1. Clique sur le nom de l’arbre en haut à gauche, puis sur **Importer un fichier GEDCOM**, et sélectionne ton fichier `.ged`. Un arbre de démonstration est chargé au démarrage.
 2. Recherche une personne dans la barre du haut, puis ouvre sa fiche pour consulter ses événements et ses liens familiaux.
 3. Choisis **Vue centrée** pour explorer les proches d’une personne, ou **Arbre complet** pour voir l’ensemble. Le plein écran conserve la recherche et les commandes de navigation.
-4. Ajoute une personne avec **Ajouter une personne**, ou modifie la personne active avec le crayon à côté de son nom. La fiche se modifie en entier : identité, événements de vie (naissance, baptême avec parrain et marraine, décès, inhumation…), professions et résidences, événements de chaque union (mariages, témoins…), notes et autres données du fichier (sources, identifiants). Les dates se tapent librement (« 12/03/1890 », « vers 1890 », « entre 1890 et 1895 ») et le formulaire propose des valeurs issues de l’arbre.
+4. Ajoute une personne avec **Ajouter une personne**, ou modifie une fiche ouverte avec **Modifier** (le crayon d’une section mène directement à ses champs). La fiche se modifie en entier : identité, événements de vie (naissance, baptême avec parrain et marraine, décès, inhumation…), professions et résidences, événements de chaque union (mariages, témoins…), notes et autres données du fichier (sources, identifiants). Les dates se tapent librement (« 12/03/1890 », « vers 1890 », « entre 1890 et 1895 ») et le formulaire propose des valeurs issues de l’arbre.
 5. Dans la section **Famille** d’une fiche, utilise les boutons **+** pour relier un proche ; la famille GEDCOM concernée est déduite de l’emplacement. Le bouton de détachement retire un lien après confirmation.
-6. Clique sur **Exporter** pour télécharger le GED mis à jour.
-7. Pour passer d’un arbre à l’autre, clique sur le nom de l’arbre au-dessus de l’arbre.
+6. Dans le menu du nom de l’arbre, clique sur **Exporter cet arbre en GEDCOM** pour télécharger le fichier mis à jour.
+7. Pour passer d’un arbre à l’autre, clique sur le nom de l’arbre dans la barre du haut.
 
 ## Données
 
