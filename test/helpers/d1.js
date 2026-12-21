@@ -25,7 +25,7 @@ class Statement {
   }
   async run() {
     const { changes } = this.prepared().run(...this.params.map(toSqlite));
-    return { meta: { changes } };
+    return { meta: { changes, size_after: this.db.prepare('SELECT page_count * page_size AS size FROM pragma_page_count, pragma_page_size').get().size } };
   }
 }
 
