@@ -22,9 +22,15 @@ async function request(path, { method = 'GET', body, gzip } = {}) {
   }
   let response;
   try {
-    response = await fetch(path, { method, headers, body: payload, credentials: 'same-origin' });
+    // Without a valid sign-in, Access answers with a redirect to its login page.
+    response = await fetch(path, { method, headers, body: payload, credentials: 'same-origin', redirect: 'manual' });
   } catch {
     throw new Error('Connexion au serveur impossible. Vérifie ta connexion internet.');
+  }
+  if (response.type === 'opaqueredirect' || response.status === 401) {
+    const error = new Error('Ta connexion a expiré. Reconnecte-toi pour continuer.');
+    error.status = 401;
+    throw error;
   }
   if (response.ok) return response;
   let message = 'Le serveur n’a pas pu traiter la demande.';
@@ -45,7 +51,7 @@ async function decompress(response) {
 
 export async function currentAccount() {
   try {
-    const response = await fetch('/api/me', { credentials: 'same-origin' });
+    const response = await fetch('/api/me', { credentials: 'same-origin', redirect: 'manual' });
     if (!response.ok || !response.headers.get('Content-Type')?.includes('json')) return null;
     return (await response.json()).user;
   } catch {
@@ -53,17 +59,12 @@ export async function currentAccount() {
   }
 }
 
-export async function requestLoginCode(email) {
-  await request('/api/auth/code', { method: 'POST', body: { email } });
+// Cloudflare Access shows its own sign-in page (code sent by email), then comes back here.
+export function signInUrl(back = location.pathname + location.hash) {
+  return `/api/auth/login?retour=${encodeURIComponent(back)}`;
 }
 
-export async function verifyLoginCode(email, code) {
-  return (await (await request('/api/auth/verify', { method: 'POST', body: { email, code } })).json()).user;
-}
-
-export async function logout() {
-  await request('/api/auth/logout', { method: 'POST' });
-}
+export const signOutUrl = '/cdn-cgi/access/logout';
 
 export async function listCloudTrees() {
   const { owned, shared } = await (await request('/api/trees')).json();

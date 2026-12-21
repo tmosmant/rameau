@@ -21,9 +21,10 @@
       "migrations_dir": "migrations"
     }
   ],
-  // Login codes and share notifications (Cloudflare Email Service, domain mosmant.fr).
-  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["connexion@mosmant.fr"] }],
-  // At most 10 login codes a minute from one IP address.
-  "ratelimits": [{ "name": "LOGIN_LIMIT", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }],
-  "vars": { "EMAIL_FROM": "connexion@mosmant.fr" }
+  // Sign-in is handled by Cloudflare Access (application "Rameau" on rameau.mosmant.fr/api):
+  // the Worker checks the token Access sends against this team and application.
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "mosmant.cloudflareaccess.com",
+    "ACCESS_AUD": "389640e60ec8d21ca7d790d2c558a556c893f1305f4074a5f9b561f9ff627631"
+  }
 }

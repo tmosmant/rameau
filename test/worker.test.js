@@ -13,16 +13,34 @@ const gedcom = [
   '0 @F1@ FAM', '1 HUSB @I2@', '1 WIFE @I1@', '1 CHIL @I3@', '0 TRLR', '',
 ].join('\r\n');
 
+const team = 'famille.cloudflareaccess.com';
+const audience = 'aud-rameau';
+const { publicKey, privateKey } = await crypto.subtle.generateKey(
+  { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+const jwk = { ...await crypto.subtle.exportKey('jwk', publicKey), kid: 'cle-1', alg: 'RS256' };
+const realFetch = globalThis.fetch;
+globalThis.fetch = async url => String(url) === `https://${team}/cdn-cgi/access/certs`
+  ? Response.json({ keys: [jwk] }) : realFetch(url);
+
+const encode = value => Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)).toString('base64url');
+async function accessToken(email, claims = {}, key = privateKey) {
+  const body = `${encode({ alg: 'RS256', kid: 'cle-1' })}.${encode({
+    aud: [audience], iss: `https://${team}`, email, exp: Date.now() / 1000 + 3600, ...claims,
+  })}`;
+  const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(body));
+  return `${body}.${Buffer.from(signature).toString('base64url')}`;
+}
+
 function setup() {
-  const sent = [];
   const env = {
     DB: createD1(),
-    EMAIL: { send: async message => { sent.push(message); return { messageId: String(sent.length) }; } },
+    ACCESS_TEAM_DOMAIN: team,
+    ACCESS_AUD: audience,
     ASSETS: { fetch: async () => new Response('page') },
   };
   const call = async (path, { method = 'GET', body, cookie, headers = {}, raw } = {}) => {
-    const init = { method, headers: { Origin: origin, ...headers } };
-    if (cookie) init.headers.Cookie = cookie;
+    const init = { method, headers: { Origin: origin, ...headers }, redirect: 'manual' };
+    if (cookie) init.headers['Cf-Access-Jwt-Assertion'] = cookie;
     if (body !== undefined) {
       init.body = JSON.stringify(body);
       init.headers['Content-Type'] = 'application/json';
@@ -31,57 +49,48 @@ function setup() {
       init.body = raw;
       init.headers['Content-Type'] = 'application/gzip';
     }
-    return worker.fetch(new Request(origin + path, init), env, { waitUntil() {} });
+    return worker.fetch(new Request(origin + path, init), env);
   };
-  const login = async email => {
-    assert.equal((await call('/api/auth/code', { method: 'POST', body: { email } })).status, 204);
-    const code = sent.at(-1).subject.slice(0, 6);
-    const response = await call('/api/auth/verify', { method: 'POST', body: { email, code } });
-    assert.equal(response.status, 200);
-    return response.headers.get('Set-Cookie').split(';')[0];
-  };
-  return { env, sent, call, login };
+  const login = email => accessToken(email);
+  return { env, call, login };
 }
 
-test('login sends a one-time code by email and opens a session', async () => {
-  const { sent, call, login } = setup();
-  const cookie = await login(' Alice@Example.org ');
-  assert.equal(sent[0].to, 'alice@example.org');
-  assert.match(sent[0].text, /\b\d{6}\b/);
-  assert.match(cookie, /^__Host-rameau-session=/);
-  const me = await call('/api/me', { cookie });
-  assert.deepEqual(await me.json(), { user: { email: 'alice@example.org' } });
-  assert.equal((await call('/api/auth/logout', { method: 'POST', cookie })).status, 204);
-  assert.deepEqual(await (await call('/api/me', { cookie })).json(), { user: null });
+test('the account comes from a valid Cloudflare Access token', async () => {
+  const { call, login } = setup();
+  const token = await login('Alice@Example.org');
+  assert.deepEqual(await (await call('/api/me', { cookie: token })).json(), { user: { email: 'alice@example.org' } });
+  assert.deepEqual(await (await call('/api/me')).json(), { user: null });
+  assert.equal((await call('/api/trees')).status, 401);
+
+  const back = await call('/api/auth/login?retour=%2F%23arbre%3Dx', { cookie: token });
+  assert.equal(back.status, 302);
+  assert.equal(back.headers.get('Location'), `${origin}/#arbre=x`);
+  const elsewhere = await call('/api/auth/login?retour=%2F%2Fevil.test', { cookie: token });
+  assert.equal(elsewhere.headers.get('Location'), `${origin}/`);
 });
 
-test('a code works once, and wrong codes are limited', async () => {
-  const { sent, call, env } = setup();
-  await call('/api/auth/code', { method: 'POST', body: { email: 'bob@example.org' } });
-  const code = sent[0].subject.slice(0, 6);
-  const wrong = code === '000000' ? '111111' : '000000';
-  for (let attempt = 0; attempt < 5; attempt++) {
-    assert.equal((await call('/api/auth/verify', { method: 'POST', body: { email: 'bob@example.org', code: wrong } })).status, 400);
-  }
-  const locked = await call('/api/auth/verify', { method: 'POST', body: { email: 'bob@example.org', code } });
-  assert.equal(locked.status, 400, 'the right code no longer works after five mistakes');
-  // A new code can only be asked after a short delay.
-  assert.equal((await call('/api/auth/code', { method: 'POST', body: { email: 'bob@example.org' } })).status, 429);
-  env.DB.raw.exec('UPDATE login_codes SET sent_at = 0');
-  await call('/api/auth/code', { method: 'POST', body: { email: 'bob@example.org' } });
-  const fresh = sent.at(-1).subject.slice(0, 6);
-  assert.equal((await call('/api/auth/verify', { method: 'POST', body: { email: 'bob@example.org', code: fresh } })).status, 200);
-  assert.equal((await call('/api/auth/verify', { method: 'POST', body: { email: 'bob@example.org', code: fresh } })).status, 400);
+test('forged, expired or foreign tokens are refused', async () => {
+  const { call } = setup();
+  const other = await crypto.subtle.generateKey(
+    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign']);
+  const tokens = [
+    await accessToken('a@example.org', {}, other.privateKey),
+    await accessToken('a@example.org', { exp: Date.now() / 1000 - 10 }),
+    await accessToken('a@example.org', { aud: ['autre-appli'] }),
+    await accessToken('a@example.org', { iss: 'https://autre.cloudflareaccess.com' }),
+    'pas.un.jeton',
+  ];
+  for (const token of tokens) assert.deepEqual(await (await call('/api/me', { cookie: token })).json(), { user: null });
 });
 
 test('writes from another site are refused', async () => {
-  const { call } = setup();
-  const response = await call('/api/auth/code', { method: 'POST', body: { email: 'a@example.org' }, headers: { Origin: 'https://evil.test' } });
+  const { call, login } = setup();
+  const response = await call('/api/trees?name=X', { method: 'POST', cookie: await login('a@example.org'), headers: { Origin: 'https://evil.test' } });
   assert.equal(response.status, 403);
 });
 
 test('owners save trees, share them read-only and grant writing on one person', async () => {
-  const { call, login, sent } = setup();
+  const { call, login } = setup();
   const owner = await login('owner@example.org');
   const reader = await login('reader@example.org');
   const stranger = await login('stranger@example.org');
@@ -95,7 +104,6 @@ test('owners save trees, share them read-only and grant writing on one person', 
   assert.equal((await call(`/api/trees/${tree.id}/gedcom`, { cookie: reader })).status, 404);
   const shared = await call(`/api/trees/${tree.id}/shares`, { method: 'POST', cookie: owner, body: { email: 'Reader@example.org' } });
   assert.deepEqual((await shared.json()).readers, ['reader@example.org']);
-  assert.match(sent.at(-1).subject, /a partagé l’arbre « Famille Martin »/);
 
   const list = await (await call('/api/trees', { cookie: reader })).json();
   assert.equal(list.shared[0].name, 'Famille Martin');

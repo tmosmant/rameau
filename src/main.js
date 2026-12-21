@@ -8,7 +8,7 @@ import { dateInputText, savePersonForm } from './person-form.js';
 import { createPersonEditor } from './person-editor-view.js';
 import { familyOverview, linkPeople, planLink, unlinkPerson } from './kinship.js';
 import { deleteLocalTree, listLocalTrees, loadLocalTree, saveLocalTree } from './local-trees.js';
-import { ConflictError, addCloudRelative, createCloudTree, currentAccount, deleteCloudTree, grantPerson, isCloudId, listCloudTrees, listShares, loadCloudTree, logout, revokePerson, saveCloudTree, shareTree, unshareTree } from './cloud.js';
+import { ConflictError, addCloudRelative, createCloudTree, currentAccount, deleteCloudTree, grantPerson, isCloudId, listCloudTrees, listShares, loadCloudTree, revokePerson, saveCloudTree, shareTree, signInUrl, signOutUrl, unshareTree } from './cloud.js';
 import { bindTouchNavigation } from './touch-navigation.js';
 import { matchRanges, searchPeople, searchTerms } from './person-search.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
@@ -47,7 +47,7 @@ document.querySelector('#app').innerHTML = `
       <button id="export" class="secondary" aria-label="Exporter le GED">${icon('download')} <span>Exporter<span class="wide-action-label"> le GED</span></span></button>
       <input id="file" type="file" accept=".ged,.gedcom,text/plain" hidden>
       <button class="settings secondary" id="settings" aria-label="Réglages">${icon('settings-2')} <span>Réglages</span></button>
-      <a id="sign-in" class="secondary" href="/connexion" aria-label="Se connecter">${icon('log-in')} <span>Se connecter</span></a>
+      <a id="sign-in" class="secondary" href="/api/auth/login" aria-label="Se connecter">${icon('log-in')} <span>Se connecter</span></a>
       <button id="account" class="secondary" type="button" hidden>${icon('circle-user-round')} <span id="account-email"></span></button>
     </nav>
   </header>
@@ -142,7 +142,7 @@ document.querySelector('#app').innerHTML = `
     <div class="dialog-header"><h2 id="share-title">Partager</h2><button id="close-share" class="icon-button" type="button" aria-label="Fermer">${icon('x')}</button></div>
     <p id="share-tree-name"></p>
     <h3>${icon('eye')} Lecture seule</h3>
-    <p>Ces personnes voient l’arbre et peuvent l’exporter, sans le modifier. Elles se connectent avec l’adresse indiquée.</p>
+    <p>Ces personnes voient l’arbre et peuvent l’exporter, sans le modifier. Elles se connectent avec l’adresse indiquée, qui doit être autorisée dans Cloudflare Access.</p>
     <form id="share-form" class="share-form">
       <input name="email" type="email" autocomplete="off" placeholder="adresse@exemple.fr" aria-label="Adresse email à ajouter" required>
       <button class="import" type="submit">Partager</button>
@@ -1071,7 +1071,7 @@ async function openTreeMenu() {
     ${activeTree && !activeTree.cloud ? `<button type="button" role="menuitem" data-upload><span class="menu-check">${icon('cloud')}</span>
       <span class="menu-text"><strong>Copier « ${html(activeTree.name)} » dans mon compte</strong><small>Pour le retrouver sur tous tes appareils et le partager.</small></span></button>` : ''}
     <hr>` : `
-    <a role="menuitem" class="menu-link" href="/connexion"><span class="menu-check">${icon('log-in')}</span>
+    <a role="menuitem" class="menu-link" href="/api/auth/login"><span class="menu-check">${icon('log-in')}</span>
       <span class="menu-text"><strong>Se connecter</strong><small>Pour enregistrer tes arbres en ligne et les partager.</small></span></a>
     <hr>`;
   const ownsActive = activeTree && (!activeTree.cloud || activeTree.role === 'owner');
@@ -1535,15 +1535,9 @@ $('#account').onclick = () => {
   $('#account-address').textContent = account.email;
   $('#account-dialog').showModal();
 };
-$('#logout').onclick = async () => {
-  try { await logout(); } catch { /* Forget the account locally anyway. */ }
-  account = null;
-  $('#account-dialog').close();
-  renderAccount();
-  if (activeTree?.cloud) {
-    loadDemo();
-    rememberTree(null);
-  }
+$('#logout').onclick = () => {
+  if (activeTree?.cloud) rememberTree(null);
+  location.assign(signOutUrl);
 };
 
 $('#export').onclick = () => {
@@ -1588,7 +1582,7 @@ currentAccount().then(user => {
   renderAccount();
   if (startingTree && isCloudId(startingTree) && activeTree?.id !== startingTree && demoActive) {
     if (account) openSavedTree(startingTree, initialRoute.saved === startingTree ? initialRoute : null);
-    else if (initialRoute.saved) $('#file-status').innerHTML = 'Cet arbre est en ligne. <a href="/connexion">Connecte-toi</a> pour l’ouvrir.';
+    else if (initialRoute.saved) $('#file-status').innerHTML = 'Cet arbre est en ligne. <a href="/api/auth/login">Connecte-toi</a> pour l’ouvrir.';
   }
 });
 let viewportWidth = viewport.clientWidth;
@@ -1608,6 +1602,6 @@ new ResizeObserver(() => {
 
 // Come back to the same tree and profile after signing in.
 document.addEventListener('click', event => {
-  const link = event.target.closest('a[href^="/connexion"]');
-  if (link) link.href = `/connexion?retour=${encodeURIComponent(location.pathname + location.hash)}`;
+  const link = event.target.closest('a[href^="/api/auth/login"]');
+  if (link) link.href = signInUrl();
 });
