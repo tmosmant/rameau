@@ -1,0 +1,19 @@
+body { background: #f3f2ec; }
+.login { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; }
+.login-card { width: min(400px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 28px; box-shadow: 0 12px 40px #2631281a; }
+.login-card .brand { color: inherit; text-decoration: none; margin-bottom: 26px; }
+.login-card h1 { font: 700 30px var(--serif); margin: 0 0 8px; letter-spacing: -0.02em; }
+.login-card p { color: var(--muted); font-size: 14px; line-height: 1.5; margin: 0 0 18px; }
+.login-card strong { color: #263a2d; overflow-wrap: anywhere; }
+.login-card form { display: flex; flex-direction: column; gap: 8px; }
+.login-card label { font-size: 13px; font-weight: 600; }
+.login-card input { height: 44px; border: 1px solid #dcdfd4; border-radius: 8px; padding: 0 12px; background: #fff; font-size: 15px; }
+.login-card input:focus-visible { outline: 2px solid #477451; outline-offset: 1px; }
+.login-card .login-code { font-size: 26px; letter-spacing: 0.4em; text-align: center; font-variant-numeric: tabular-nums; height: 56px; }
+.login-card .import, .login-card .secondary { min-height: 44px; font-size: 14px; text-decoration: none; }
+.login-card .import:disabled { opacity: .6; cursor: wait; }
+.login-card .login-error { color: #8e4632; font-size: 13px; margin: 0; min-height: 1.4em; }
+.login-back, .link-button { display: inline-flex; align-items: center; gap: 6px; margin-top: 18px; color: var(--green); font-size: 13px; font-weight: 600; text-decoration: none; background: none; border: 0; padding: 0; }
+.login-back svg, .link-button svg { width: 15px; height: 15px; }
+.login-links { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.login-actions { display: flex; flex-wrap: wrap; gap: 8px; }

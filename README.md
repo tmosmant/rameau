@@ -21,6 +21,8 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 - **Fiches détaillées** : événements, lieux, professions, parrains et marraines, témoins, heure, poids et taille, circonstances du décès, mariages civil et religieux (champs des exports Cent Familles compris).
 - **Section Famille** : chaque emplacement (parents, frères et sœurs, partenaires, enfants de chaque union) a un bouton **+** pour relier une personne existante ou en créer une nouvelle. Les liens impossibles sont refusés et les écarts d’âge improbables signalés.
 - **Réglages** : choix des champs visibles sur les fiches repliées.
+- **Compte par email** : connexion sans mot de passe, avec un code à six chiffres reçu par email (page `/connexion`). Les arbres créés ou importés une fois connecté sont enregistrés en ligne.
+- **Partage** : le propriétaire d’un arbre en ligne le partage en **lecture seule** avec des adresses email, et peut ouvrir **une fiche à l’écriture** pour une personne : elle pourra y ajouter des parents et des enfants, sans rien modifier d’autre.
 
 ## Utiliser Rameau
 
@@ -34,7 +36,9 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 
 ## Données
 
-Tout reste sur ton appareil : le GED est lu par le navigateur et n’est envoyé à aucun serveur. Les arbres modifiés sont enregistrés dans IndexedDB, et les préférences dans le stockage local du navigateur. Pour transférer un arbre vers un autre appareil, exporte le GED puis importe-le sur cet appareil.
+Sans compte, tout reste sur ton appareil : le GED est lu par le navigateur et n’est envoyé à aucun serveur. Les arbres modifiés sont enregistrés dans IndexedDB, et les préférences dans le stockage local du navigateur.
+
+Une fois connecté, les arbres créés ou importés sont envoyés compressés (gzip) dans une base [Cloudflare D1](https://developers.cloudflare.com/d1/) et ne sont visibles que par leur propriétaire et les adresses avec qui il les partage. Un arbre déjà enregistré sur l’appareil peut être copié dans le compte depuis le menu des arbres. L’import et l’export GEDCOM restent disponibles dans tous les cas.
 
 Un export GEDCOM en UTF-8 est recommandé. Si ton fichier utilise ANSEL, réexporte-le en UTF-8 depuis ton logiciel de généalogie.
 
@@ -47,7 +51,17 @@ npm ci
 npm run dev
 ```
 
-L’adresse du serveur local est affichée par Vite, généralement [http://localhost:5173](http://localhost:5173/).
+L’adresse du serveur local est affichée par Vite, généralement [http://localhost:5173](http://localhost:5173/). Ce serveur ne fait tourner que la partie navigateur : sans API, l’appli fonctionne comme sans compte.
+
+Pour tester les comptes et le partage, lance le Worker et sa base locale :
+
+```sh
+npm run build
+npx wrangler d1 migrations apply DB --local
+npx wrangler dev   # http://localhost:8787, les emails sont affichés dans la console au lieu d’être envoyés
+```
+
+L’API est dans [`worker/index.js`](worker/index.js) et le schéma de la base dans [`migrations/`](migrations/).
 
 ```sh
 npm test         # tests node:test (dossier test/)
@@ -60,6 +74,8 @@ npm run preview  # sert le build localement
 Rameau est hébergé sur [Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/) (ressources statiques, mode application monopage), à l’adresse [rameau.mosmant.fr](https://rameau.mosmant.fr/). La configuration est dans [`wrangler.jsonc`](wrangler.jsonc).
 
 - **Production** : après chaque push sur `main`, Cloudflare Workers Builds lance `npm test && npm run build` puis `npx wrangler deploy`, qui publie le dossier `dist`. Si un test échoue, rien n’est déployé.
-- **Aperçus de PR** : chaque pull request reçoit une URL d’aperçu (`npm run build` puis `npx wrangler preview`), indiquée par Cloudflare dans la PR. Les tests ne tournent pas sur les aperçus.
+- **Aperçus de PR** : chaque pull request reçoit une URL d’aperçu (`npm run build` puis `npx wrangler preview`), indiquée par Cloudflare dans la PR. Les tests ne tournent pas sur les aperçus. Attention : les aperçus utilisent la même base D1 que la production.
+- **Base D1** : la base `rameau` est liée au Worker sous le nom `DB`. Une nouvelle migration (`migrations/*.sql`) s’applique avec `npx wrangler d1 migrations apply DB --remote`, avant de fusionner le code qui en dépend.
+- **Emails** : les codes de connexion partent de `connexion@mosmant.fr` via [Cloudflare Email Service](https://developers.cloudflare.com/email-service/). Le domaine doit être activé pour l’envoi (Email Service › Onboard Domain). L’envoi à n’importe quelle adresse demande l’offre Workers Paid ; sur l’offre gratuite, seules les adresses de destination vérifiées du compte reçoivent les codes.
 
 Il n’y a pas de GitHub Actions ni de GitHub Pages : tout le déploiement passe par Cloudflare.
