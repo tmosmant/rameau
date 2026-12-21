@@ -10,7 +10,7 @@ const suggestPools = { date: 'date', place: 'place', person: 'person' };
  * The person editor: identity, life events, facts, unions, notes and every other
  * field of the record, grouped in sections. Saving is delegated to onSave(form, initial).
  */
-export function createPersonEditor(dialog, { icon, html, onSave }) {
+export function createPersonEditor(dialog, { icon, html, onSave, onClose }) {
   const $ = selector => dialog.querySelector(selector);
   const body = $('.editor-body');
   const tabs = $('.editor-tabs');
@@ -251,10 +251,18 @@ export function createPersonEditor(dialog, { icon, html, onSave }) {
     if (open) $('#keep-editing').focus();
   }
 
-  function requestClose() {
+  // closeAll leaves the profile as well, instead of going back to reading it.
+  function requestClose(closeAll = false) {
     if (!state || state.busy) return;
+    state.closeAll = closeAll;
     if (dirty() && !state.confirming) return setConfirm(true);
+    leave();
+  }
+
+  function leave() {
+    const { closeAll } = state;
     dialog.close();
+    onClose(closeAll);
   }
 
   function setBusy(busy) {
@@ -271,6 +279,7 @@ export function createPersonEditor(dialog, { icon, html, onSave }) {
       await onSave(state.form, state.initial);
       state = null;
       dialog.close();
+      onClose(false);
     } catch (error) {
       if (!state) return;
       setBusy(false);
@@ -326,8 +335,9 @@ export function createPersonEditor(dialog, { icon, html, onSave }) {
   function onClick(event) {
     const button = event.target.closest('button');
     if (!state || !button || button.disabled) return;
-    if (button.id === 'close-editor' || button.id === 'cancel-editor') return requestClose();
-    if (button.id === 'discard-editor') return dialog.close();
+    if (button.id === 'close-editor') return requestClose(true);
+    if (button.id === 'cancel-editor' || button.id === 'view-person') return requestClose();
+    if (button.id === 'discard-editor') return leave();
     if (button.id === 'keep-editing') {
       setConfirm(false);
       return $('#save-person').focus();
@@ -412,10 +422,12 @@ export function createPersonEditor(dialog, { icon, html, onSave }) {
   dialog.addEventListener('close', () => { state = null; });
 
   return {
-    show({ project, id = null, prefill = {}, eyebrow, context = '' }) {
+    show({ project, id = null, prefill = {}, eyebrow = '', context = '', section = '', existing = false }) {
       const { form, initial } = readPersonForm(project, id, prefill);
       state = { form, initial, snapshot: JSON.stringify(form), picker: null, armed: null, opened: new Set(), busy: false, confirming: false };
       $('#editor-eyebrow').textContent = eyebrow;
+      $('#editor-eyebrow').hidden = !eyebrow;
+      $('#editor-mode').hidden = !existing;
       $('#editor-context').textContent = context;
       $('#editor-context').hidden = !context;
       setError();
@@ -424,7 +436,11 @@ export function createPersonEditor(dialog, { icon, html, onSave }) {
       setBusy(false);
       body.scrollTop = 0;
       render();
-      body.querySelector('[data-name="given"]').focus();
+      const target = section && body.querySelector(`#editor-${section}`);
+      if (target) {
+        target.scrollIntoView({ block: 'start' });
+        target.querySelector('input, textarea, .add-button')?.focus({ preventScroll: true });
+      } else body.querySelector('[data-name="given"]').focus();
     },
   };
 }
