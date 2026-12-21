@@ -556,3 +556,53 @@ a.secondary { color: inherit; text-decoration: none; }
   .topbar-actions a.secondary { min-height: 36px; padding: 0 8px; font-size: 12px; }
   #sign-in span, #account-email { display: none; }
 }
+
+/* Accueil : invité ou compte */
+body.starting #app > :not(.welcome) { visibility: hidden; }
+body.welcoming { overflow: hidden; }
+.welcome {
+  position: fixed; inset: 0; z-index: 50; overflow: auto;
+  background:
+    radial-gradient(circle at 15% 10%, #e4ecdf 0, transparent 42%),
+    radial-gradient(circle at 90% 90%, #efe6d8 0, transparent 40%),
+    #f6f5ef;
+}
+.welcome-inner { width: min(940px, 100%); margin: 0 auto; padding: 56px 24px 40px; }
+.welcome-brand { margin-bottom: 34px; }
+.welcome h1 { font: 700 clamp(34px, 5vw, 50px)/1.05 var(--serif); letter-spacing: -0.03em; margin: 0 0 12px; color: #1f2d23; }
+.welcome-lead { font-size: 17px; line-height: 1.5; color: var(--muted); max-width: 600px; margin: 0 0 30px; }
+.welcome-notice { display: inline-block; margin: -10px 0 24px; padding: 10px 14px; border-radius: 10px; background: #e7efe3; color: #2f523e; font-size: 14px; font-weight: 600; }
+.welcome-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
+.welcome-choice { position: relative; display: flex; flex-direction: column; padding: 26px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 10px 34px #26312812; }
+.welcome-choice.recommended { border-color: #9fb9a2; box-shadow: 0 14px 40px #2f523e24, 0 0 0 1px #9fb9a2; }
+.welcome-tag { position: absolute; top: 18px; right: 18px; padding: 3px 9px; border-radius: 999px; background: #e3ecdf; color: var(--green); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.welcome-icon { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 12px; background: var(--green); color: #f3f5e9; margin-bottom: 16px; }
+.welcome-icon.guest { background: #ebe9df; color: #4d554b; }
+.welcome-icon svg { width: 24px; height: 24px; }
+.welcome-choice h2 { font: 700 26px var(--serif); margin: 0 0 6px; color: #1f2d23; }
+.welcome-choice > p { color: var(--muted); font-size: 14px; line-height: 1.5; margin: 0 0 16px; }
+.welcome-points { list-style: none; margin: 0 0 22px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.welcome-points li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.4; color: #2e3a31; }
+.welcome-points svg { width: 17px; height: 17px; margin-top: 1px; color: var(--green); }
+.welcome-action { margin-top: auto; min-height: 48px; font-size: 15px; text-decoration: none; }
+.welcome-note { display: block; margin-top: 10px; color: var(--muted); font-size: 12px; line-height: 1.45; }
+@media (max-width: 720px) {
+  .welcome-inner { padding: 32px 16px 28px; }
+  .welcome-brand { margin-bottom: 22px; }
+  .welcome-lead { font-size: 15px; margin-bottom: 22px; }
+  .welcome-choices { grid-template-columns: 1fr; gap: 14px; }
+  .welcome-choice { padding: 20px; }
+}
+
+/* Mon compte */
+.account-card { display: flex; align-items: center; gap: 12px; margin: 16px 0 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #f6f5ef; }
+.account-avatar { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--green); color: #f3f5e9; flex: none; }
+.account-avatar svg { width: 22px; height: 22px; }
+.account-who { display: flex; flex-direction: column; min-width: 0; }
+.account-who small { color: var(--muted); font-size: 12px; }
+.account-who strong { font-size: 15px; overflow-wrap: anywhere; }
+.account-points { margin-bottom: 6px; }
+.account-points li { font-size: 13px; }
+.danger { border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 13px; font-size: 13px; font-weight: 600; background: #fbefea; border: 1px solid #ecc9bd; color: #8e4632; }
+.danger:hover { background: #f6e1d9; }
+#account-dialog .dialog-footer form { display: contents; }

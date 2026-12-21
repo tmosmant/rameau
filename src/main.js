@@ -13,7 +13,7 @@ import { bindTouchNavigation } from './touch-navigation.js';
 import { matchRanges, searchPeople, searchTerms } from './person-search.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
-const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,scan,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye}.svg', { eager: true, query: '?raw', import: 'default' });
+const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,scan,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up}.svg', { eager: true, query: '?raw', import: 'default' });
 const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '';
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -160,11 +160,56 @@ document.querySelector('#app').innerHTML = `
   </dialog>
   <dialog id="account-dialog" aria-labelledby="account-title">
     <div class="dialog-header"><h2 id="account-title">Mon compte</h2><form method="dialog"><button class="icon-button" aria-label="Fermer">${icon('x')}</button></form></div>
-    <p>Connecté avec <strong id="account-address"></strong>. Les arbres que tu crées ou importes sont enregistrés dans ton compte et accessibles depuis n’importe quel appareil.</p>
+    <div class="account-card">
+      <span class="account-avatar">${icon('circle-user-round')}</span>
+      <span class="account-who"><small>Connecté avec</small><strong id="account-address"></strong></span>
+    </div>
+    <ul class="welcome-points account-points">
+      <li>${icon('cloud')} Tes arbres sont enregistrés en ligne à chaque modification.</li>
+      <li>${icon('monitor-smartphone')} Tu les retrouves sur tous tes appareils en te connectant avec cette adresse.</li>
+      <li>${icon('users')} Tu peux les partager avec ta famille depuis le bouton « Partager ».</li>
+    </ul>
     <div class="dialog-footer">
-      <button id="logout" type="button" class="secondary">${icon('log-out')} Se déconnecter</button>
+      <form method="dialog"><button class="secondary">Fermer</button></form>
+      <button id="logout" type="button" class="danger">${icon('log-out')} Se déconnecter</button>
     </div>
   </dialog>
+  <section id="welcome" class="welcome" aria-labelledby="welcome-title" hidden>
+    <div class="welcome-inner">
+      <div class="brand welcome-brand"><div class="brand-icon">${icon('sprout')}</div><span>Rameau<span class="brand-dot">.</span></span></div>
+      <h1 id="welcome-title">Bienvenue sur Rameau</h1>
+      <p class="welcome-lead">Explore et complète ton arbre généalogique. Choisis comment tu veux travailler : tu pourras changer d’avis plus tard.</p>
+      <p id="welcome-notice" class="welcome-notice" role="status" hidden></p>
+      <div class="welcome-choices">
+        <article class="welcome-choice recommended">
+          <span class="welcome-tag">Recommandé</span>
+          <div class="welcome-icon">${icon('cloud')}</div>
+          <h2>Avec un compte</h2>
+          <p>Tout est sauvegardé en ligne : tu retrouves tes arbres plus tard.</p>
+          <ul class="welcome-points">
+            <li>${icon('cloud')} Chaque modification est enregistrée en ligne</li>
+            <li>${icon('monitor-smartphone')} Tes arbres sur ton ordinateur, ta tablette et ton téléphone</li>
+            <li>${icon('users')} Partage en lecture, ou ouvre une fiche à un proche pour qu’il la complète</li>
+            <li>${icon('file-up')} Import et export de fichiers GEDCOM</li>
+          </ul>
+          <a id="welcome-sign-in" class="import welcome-action" href="/api/auth/login">${icon('mail')} Se connecter avec mon email</a>
+          <small class="welcome-note">Pas de mot de passe : tu reçois un code par email. Le compte est créé à la première connexion.</small>
+        </article>
+        <article class="welcome-choice">
+          <div class="welcome-icon guest">${icon('hard-drive')}</div>
+          <h2>En invité</h2>
+          <p>Sans compte, tout reste dans ce navigateur, sur cet appareil.</p>
+          <ul class="welcome-points">
+            <li>${icon('wifi-off')} Rien n’est envoyé sur internet</li>
+            <li>${icon('hard-drive')} Tes arbres sont gardés dans ce navigateur uniquement</li>
+            <li>${icon('file-up')} Import et export de fichiers GEDCOM</li>
+          </ul>
+          <button id="welcome-guest" type="button" class="secondary welcome-action">Continuer en invité</button>
+          <small class="welcome-note">Si tu vides les données du navigateur, les arbres non exportés sont perdus.</small>
+        </article>
+      </div>
+    </div>
+  </section>
   <dialog id="settings-dialog" aria-labelledby="settings-title">
     <div class="dialog-header"><h2 id="settings-title">Réglages</h2><form method="dialog"><button class="icon-button" aria-label="Fermer">${icon('x')}</button></form></div>
     <h3>Fiches repliées</h3>
@@ -1537,7 +1582,23 @@ $('#account').onclick = () => {
 };
 $('#logout').onclick = () => {
   if (activeTree?.cloud) rememberTree(null);
-  location.assign(signOutUrl);
+  location.assign(signOutUrl(`${location.origin}/?deconnecte`));
+};
+
+// Without an account or a tree on this device, Rameau starts by explaining the two ways to use it.
+function showWelcome(notice = '') {
+  $('#welcome-notice').textContent = notice;
+  $('#welcome-notice').hidden = !notice;
+  $('#welcome').hidden = false;
+  document.body.classList.add('welcoming');
+}
+function hideWelcome() {
+  $('#welcome').hidden = true;
+  document.body.classList.remove('welcoming');
+}
+$('#welcome-guest').onclick = () => {
+  hideWelcome();
+  search.focus({ preventScroll: true });
 };
 
 $('#export').onclick = () => {
@@ -1577,14 +1638,23 @@ try { rememberedTree = localStorage.getItem('rameau-active-tree'); } catch { /* 
 const startingTree = initialRoute.saved ?? rememberedTree;
 // Local trees open at once; online ones once the account is known.
 if (startingTree && !isCloudId(startingTree)) openSavedTree(startingTree, initialRoute.saved === startingTree ? initialRoute : null);
-currentAccount().then(user => {
+const signedOut = new URLSearchParams(location.search).has('deconnecte');
+if (signedOut) history.replaceState(history.state, '', location.pathname + location.hash);
+const opensLocalTree = Boolean(startingTree && !isCloudId(startingTree));
+const hasLocalTree = opensLocalTree ? Promise.resolve(true) : listLocalTrees().then(trees => trees.length > 0, () => false);
+// Hide the example tree for the instant it takes to know whether to welcome the visitor.
+if (!opensLocalTree) document.body.classList.add('starting');
+Promise.all([currentAccount(), hasLocalTree]).then(([user, local]) => {
   account = user;
   renderAccount();
-  if (startingTree && isCloudId(startingTree) && activeTree?.id !== startingTree && demoActive) {
-    if (account) openSavedTree(startingTree, initialRoute.saved === startingTree ? initialRoute : null);
-    else if (initialRoute.saved) $('#file-status').innerHTML = 'Cet arbre est en ligne. <a href="/api/auth/login">Connecte-toi</a> pour l’ouvrir.';
+  if (startingTree && isCloudId(startingTree) && activeTree?.id !== startingTree && demoActive && account) {
+    openSavedTree(startingTree, initialRoute.saved === startingTree ? initialRoute : null);
   }
-});
+  if (!account && (signedOut || !local)) {
+    showWelcome(signedOut ? 'Tu es déconnecté. Tes arbres en ligne t’attendent : reconnecte-toi quand tu veux.'
+      : startingTree && isCloudId(startingTree) ? 'Cet arbre est enregistré en ligne : connecte-toi pour l’ouvrir.' : '');
+  }
+}).finally(() => document.body.classList.remove('starting'));
 let viewportWidth = viewport.clientWidth;
 let viewportHeight = viewport.clientHeight;
 new ResizeObserver(() => {

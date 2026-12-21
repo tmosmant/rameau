@@ -64,7 +64,8 @@ export function signInUrl(back = location.pathname + location.hash) {
   return `/api/auth/login?retour=${encodeURIComponent(back)}`;
 }
 
-export const signOutUrl = '/cdn-cgi/access/logout';
+// Access ends the session, then comes back to Rameau.
+export const signOutUrl = back => `/cdn-cgi/access/logout?returnTo=${encodeURIComponent(back)}`;
 
 export async function listCloudTrees() {
   const { owned, shared } = await (await request('/api/trees')).json();
