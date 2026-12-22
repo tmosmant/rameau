@@ -1,4 +1,4 @@
-// Worker « rameau-alertes » : reçoit les alertes de Cloudflare (webhook) et les envoie par email depuis mosmant.fr.
+// Worker « rameau-alertes » : reçoit les alertes de Cloudflare (webhook) et les envoie par email depuis alerte@rameau.org.
 // Les emails d'alerte de Cloudflare n'arrivaient pas. Il est séparé de Rameau pour prévenir même quand Rameau ne démarre plus.
 // Secrets : SECRET (partagé avec le webhook) et TO (adresse vérifiée dans Email Routing). Voir « Alertes » dans le README.
 
@@ -35,7 +35,7 @@ export default {
     if (request.method !== 'POST' || !await sameText(request.headers.get('cf-webhook-auth') ?? '', env.SECRET)) return new Response(null, { status: 404 });
     const email = alertEmail(await request.json());
     // Un échec répond 500 : Cloudflare voit que l'alerte n'est pas partie.
-    if (email) await env.EMAIL.send({ from: { email: 'rameau@mosmant.fr', name: 'Rameau' }, to: env.TO, ...email });
+    if (email) await env.EMAIL.send({ from: { email: 'alerte@rameau.org', name: 'Rameau' }, to: env.TO, ...email });
     return new Response('ok');
   },
 };

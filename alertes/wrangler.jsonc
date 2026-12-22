@@ -6,5 +6,5 @@
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": true },
-  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["rameau@mosmant.fr"] }]
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["alerte@rameau.org"] }]
 }
