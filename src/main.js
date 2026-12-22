@@ -5,6 +5,7 @@ import { demo } from './demo.js';
 import { branchNeighbors, initialBranch, visibleBranch } from './branch.js';
 import { associationRole, buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel, isDisproven, nameKey, namedRoles, parseGedcom } from './gedcom.js';
 import { hasConfidential, shareableCopy } from './share-export.js';
+import { ancestorLives } from './ancestor-lives.js';
 import { cardDetailZoom, cardWidth, layoutTree, paintTree } from './tree.js';
 import { emptyTree, exportGedcom, readPersonFields } from './person-editor.js';
 import { dateInputText, savePersonForm } from './person-form.js';
@@ -19,7 +20,8 @@ import { createAuth } from './auth-view.js';
 import { emailCodeUrl, signOutAccount } from './account.js';
 import { addMedia, mediaFolder, mediaItems, storedNames } from './media.js';
 import { deleteFile, forgetTree, readFile, writeFile } from './media-store.js';
-import { homeMarkup } from './home.js';
+import { at as homeMapYear, homeMarkup } from './home.js';
+import { createHomeMap } from './home-map.js';
 import { neighbour, shortcutFor, shortcutHelp } from './shortcuts.js';
 import { setMarkup } from './markup.js';
 import { createMedia } from './media-view.js';
@@ -41,7 +43,7 @@ import { bindTouchNavigation } from './touch-navigation.js';
 import { matchRanges, searchPeople, searchTerms } from './person-search.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
-const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down,merge,link,undo-2,redo-2,scan-text,arrow-right,keyboard,key-round,fingerprint,shield-check,smartphone,eye-off,copy,lock-keyhole,mail-check,badge-check}.svg', { eager: true, query: '?raw', import: 'default' });
+const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,chart-no-axes-gantt,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down,merge,link,undo-2,redo-2,scan-text,arrow-right,keyboard,key-round,fingerprint,shield-check,smartphone,eye-off,copy,lock-keyhole,mail-check,badge-check}.svg', { eager: true, query: '?raw', import: 'default' });
 const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '';
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -98,9 +100,9 @@ document.querySelector('#app').innerHTML = `
           <p id="active-details"></p>
         </div>
         <div class="view-switch" role="group" aria-label="Vue de l’arbre">
-          <button id="branch-view" type="button" aria-pressed="true">Vue centrée</button>
+          <button id="branch-view" type="button" aria-pressed="true">Proches</button>
           <button id="ancestor-view" type="button" aria-pressed="false">Ancêtres</button>
-          <button id="full-view" type="button" aria-pressed="false">Arbre complet</button>
+          <button id="full-view" type="button" aria-pressed="false">Tout l’arbre</button>
         </div>
       </div>
       <p id="file-status" role="status"></p>
@@ -109,10 +111,12 @@ document.querySelector('#app').innerHTML = `
         <canvas aria-hidden="true"></canvas>
         <div class="cards"></div>
         <div class="chart" hidden></div>
+        <p class="chart-empty" hidden><span></span><button id="chart-add" class="import" type="button">Ajouter un parent</button></p>
         <div class="ancestor-bar" role="group" aria-label="Vue des ancêtres" hidden>
           <div class="view-switch">
             <button id="chart-tree" type="button">${icon('git-fork')} Arbre</button>
             <button id="chart-fan" type="button">${icon('fan')} Éventail</button>
+            <button id="chart-lives" type="button">${icon('chart-no-axes-gantt')} Frise</button>
           </div>
           <div class="generation-stepper">
             <button id="fewer-generations" type="button" aria-label="Moins de générations" title="Moins de générations">${icon('minus')}</button>
@@ -123,13 +127,12 @@ document.querySelector('#app').innerHTML = `
         </div>
         <div class="fullscreen-search" hidden></div>
         <div class="legend"><span><i></i> Filiation</span><span><i></i> Couple / coparents</span></div>
-        <p class="tree-hint">${icon('mouse-pointer-2')} <span class="touchpad-hint">Deux doigts pour déplacer l’arbre, pincez pour zoomer.</span><span class="touch-hint">Glissez pour déplacer l’arbre, pincez pour zoomer.</span></p>
+        <p class="tree-hint"><span class="touchpad-hint">Clique sur une personne pour ouvrir sa fiche. Fais glisser pour te déplacer.</span><span class="touch-hint">Touche une personne pour ouvrir sa fiche. Fais glisser pour te déplacer.</span></p>
         <div class="zoom" role="group" aria-label="Contrôles de l’arbre">
           <button type="button" id="out" title="Dézoomer" aria-label="Dézoomer">${icon('minus')}</button>
-          <button type="button" id="percentage" title="Recentrer l’arbre"></button>
           <button type="button" id="in" title="Zoomer" aria-label="Zoomer">${icon('plus')}</button>
-          <button type="button" id="fit" title="Recentrer l’arbre" aria-label="Recentrer l’arbre">${icon('locate-fixed')}</button>
-          <button type="button" id="fullscreen" title="Plein écran" aria-label="Plein écran">${icon('maximize')}</button>
+          <button type="button" id="fit" title="Recentrer l’arbre" aria-label="Recentrer l’arbre">${icon('locate-fixed')} <span>Recentrer</span></button>
+          <button type="button" id="fullscreen" title="Plein écran" aria-label="Plein écran">${icon('maximize')} <span class="wide-label">Plein écran</span></button>
         </div>
       </div>
     </main>
@@ -501,10 +504,11 @@ function setAncestorRoot(id) {
 function rebuild() {
   if (mode === 'ancestors' && !data.people.has(rootId)) rootId = data.people.keys().next().value;
   $('.chart').hidden = $('.ancestor-bar').hidden = mode !== 'ancestors';
+  $('.chart-empty').hidden = mode !== 'ancestors' || ancestorSlots(data, rootId).length > 1;
   viewport.classList.toggle('is-chart', mode === 'ancestors');
   if (mode === 'ancestors') return rebuildAncestors();
   $('.chart').replaceChildren();
-  cardHeight = 80 + Math.max(0, preferences.length - 1) * 19;
+  cardHeight = 88 + Math.max(0, preferences.length - 1) * 22;
   layout = layoutTree(mode === 'branch' ? visibleBranch(data, visible) : data, cardHeight);
   renderActivePerson();
   mountedCards.clear();
@@ -512,7 +516,10 @@ function rebuild() {
 }
 
 let ancestorChart = 'tree';
-try { if (localStorage.getItem(preferenceKeys.ancestorChart) === 'fan') ancestorChart = 'fan'; } catch { /* Browser storage is optional. */ }
+try {
+  const kept = localStorage.getItem(preferenceKeys.ancestorChart);
+  if (['fan', 'lives'].includes(kept)) ancestorChart = kept;
+} catch { /* Browser storage is optional. */ }
 const usualGenerations = 5;
 let ancestorGenerations = usualGenerations;
 let ancestorDepth = 1;
@@ -522,17 +529,18 @@ const mostGenerations = () => Math.min(ancestorDepth, ancestorChart === 'fan' ? 
 function rebuildAncestors() {
   ancestorDepth = Math.max(...ancestorSlots(data, rootId).map(slot => slot.generation));
   const generations = Math.min(ancestorGenerations, mostGenerations());
-  layout = (ancestorChart === 'fan' ? ancestorFan : ancestorTree)(data, rootId, generations);
+  layout = { tree: ancestorTree, fan: ancestorFan, lives: ancestorLives }[ancestorChart](data, rootId, generations);
   const chart = $('.chart');
   chart.innerHTML = `<svg width="${layout.width}" height="${layout.height}" viewBox="0 0 ${layout.width} ${layout.height}">${layout.svg}</svg>`;
-  $('#chart-tree').setAttribute('aria-pressed', String(ancestorChart === 'tree'));
-  $('#chart-fan').setAttribute('aria-pressed', String(ancestorChart === 'fan'));
+  for (const name of ['tree', 'fan', 'lives']) $(`#chart-${name}`).setAttribute('aria-pressed', String(ancestorChart === name));
   $('#generation-count').innerHTML = `${generations} gén<span class="wide-label">ération${generations > 1 ? 's' : ''}</span><span class="narrow-label">.</span>`;
   $('#fewer-generations').disabled = generations <= 2;
   $('#more-generations').disabled = generations >= mostGenerations();
   $('#more-generations').title = ancestorChart === 'fan' && ancestorDepth > fanLimit && generations === fanLimit
     ? `L’éventail s’arrête à ${fanLimit} générations. L’arbre les montre toutes.` : 'Plus de générations';
   const first = data.people.get(rootId);
+  $('.chart-empty span').textContent = `Les parents de ${first.name} ne sont pas encore dans l’arbre.`;
+  $('#chart-add').hidden = !canEdit();
   const isRoot = sosaRoot() === rootId;
   $('#sosa-root').setAttribute('aria-pressed', String(isRoot));
   $('#sosa-root').innerHTML = isRoot ? `${icon('check')} Nº 1<span class="wide-label">de l’arbre</span>` : '<span class="wide-label">Prendre comme</span> Nº 1';
@@ -550,8 +558,7 @@ function changeAncestorChart(change) {
   fit();
   navigation.sync();
 }
-$('#chart-tree').onclick = () => changeAncestorChart(() => { ancestorChart = 'tree'; });
-$('#chart-fan').onclick = () => changeAncestorChart(() => { ancestorChart = 'fan'; });
+for (const name of ['tree', 'fan', 'lives']) $(`#chart-${name}`).onclick = () => changeAncestorChart(() => { ancestorChart = name; });
 $('#fewer-generations').onclick = () => changeAncestorChart(() => { ancestorGenerations = Math.max(2, Math.min(ancestorGenerations, mostGenerations()) - 1); });
 $('#more-generations').onclick = () => changeAncestorChart(() => { ancestorGenerations = Math.min(ancestorGenerations, mostGenerations()) + 1; });
 $('#sosa-root').onclick = () => {
@@ -749,7 +756,7 @@ function profile(person, sections) {
   const member = (id, role, family) => {
     const relative = data.people.get(id);
     return `<div class="kin-row">${personLink(relative, role)}${canEdit() ? `<button type="button" class="kin-detach" data-unlink="${html(family.id)}"
-      data-member="${html(id)}" aria-label="${html(`Détacher ${relative.name} de cette famille`)}" title="Détacher de cette famille">${icon('unlink')}</button>` : ''}</div>`;
+      data-member="${html(id)}" aria-label="${html(`Détacher ${relative.name} de cette famille`)}" title="Détacher de cette famille">Détacher</button>` : ''}</div>`;
   };
   const slot = (role, family, label) => canAddRelative(person.id, role)
     ? `<button type="button" class="kin-add" data-link="${role}" data-family="${html(family?.id ?? '')}">${icon('plus')} ${label}</button>` : '';
@@ -790,17 +797,15 @@ function profile(person, sections) {
       <div class="profile-card">${content}</div>
     </section>`;
   const list = (nodes, render) => `<ol class="life-events">${nodes.map(node => render(node)).join('')}</ol>`;
-  return `<div class="profile-column">
-      ${events.length ? section('Événements', 'calendar', list(events, node => lifeEvent(node)), 'life')
+  return `      ${events.length ? section('Événements', 'calendar', list(events, node => lifeEvent(node)), 'life')
         : section('Événements', 'calendar', '<p class="profile-empty">Aucune date connue pour l’instant.</p>', 'life', 'Ajouter')}
+      ${section('Famille', 'users', familyDetails, unions.length ? 'unions' : '', 'Modifier les mariages')}
       ${media.markup(person.id)}
       ${sections.facts.length ? section('Profession et parcours', 'briefcase', list(sections.facts, fact), 'facts') : ''}
       ${sections.notes.length ? section('Notes', 'sticky-note', `<dl class="profile-notes">${details(sections.notes)}</dl>`, 'notes') : ''}
       ${sources.length ? section('Sources et documents', 'file-text', `<dl>${details(sources)}</dl>`, 'extras') : ''}
       ${other.length ? section('Autres informations', 'database', `<dl>${details(other)}</dl>`, 'extras') : ''}
-      ${sections.technical.length ? `<details class="profile-technical"><summary>Données techniques du fichier (${sections.technical.length})</summary><dl>${details(sections.technical)}</dl></details>` : ''}
-    </div>
-    <div class="profile-column">${section('Famille', 'users', familyDetails, unions.length ? 'unions' : '', 'Modifier les mariages')}</div>`;
+      ${sections.technical.length ? `<details class="profile-technical"><summary>Données techniques du fichier (${sections.technical.length})</summary><dl>${details(sections.technical)}</dl></details>` : ''}`;
 }
 
 function personMeta(person, { nickname, sex }) {
@@ -949,6 +954,14 @@ function extendBranch(id, direction) {
   (card?.querySelector(`[data-extend="${direction}"]`) ?? card?.querySelector('.card-toggle'))?.focus({ preventScroll: true });
 }
 
+/** The record covers the right of the tree: its person moves to the part still in sight, when there is one. */
+function keepBesideRecord({ x, width = cardWidth }) {
+  const room = viewport.clientWidth - 640;
+  if (room < 320) return;
+  const left = view.x + x * view.zoom;
+  if (left < 16 || left + width * view.zoom > room - 16) view.x = (room - width * view.zoom) / 2 - x * view.zoom;
+}
+
 function openPerson(id, expanded, center) {
   const previous = new Set([selected, focused, id]);
   selected = expanded ? id : null;
@@ -962,6 +975,7 @@ function openPerson(id, expanded, center) {
     view.x = (viewport.clientWidth - (position.width ?? cardWidth)) / 2 - position.x;
     view.y = viewport.clientHeight * 0.48 - position.y;
   }
+  if (expanded && position) keepBesideRecord(position);
   draw();
   syncProfile();
   if (!expanded) mountedCards.get(id)?.querySelector('.card-toggle')?.focus({ preventScroll: true });
@@ -981,9 +995,6 @@ function draw() {
     paintTree(canvas, layout, view, familyIds, cardHeight, treeColors());
     renderVisibleCards();
   }
-  const percentage = `${Math.round(view.zoom * 100)} %`;
-  $('#percentage').textContent = percentage;
-  $('#percentage').setAttribute('aria-label', `Recentrer l’arbre. Zoom actuel ${percentage}.`);
 }
 
 // The lines of the tree are painted, so they do not follow the style sheet by themselves.
@@ -1009,7 +1020,7 @@ function scheduleDraw() {
   });
 }
 
-function fit(closest = 0.72) {
+function fit(closest = 0.85) {
   const width = viewport.clientWidth;
   const height = viewport.clientHeight;
   view.zoom = Math.min(1, Math.max(Number.EPSILON, Math.min((width - 48) / layout.width, (height - 110) / layout.height)));
@@ -1026,6 +1037,13 @@ function fit(closest = 0.72) {
     view.zoom = Math.min(1.4, (width - 32) / layout.width, (height - bar - 14) / layout.height);
     view.x = (width - layout.width * view.zoom) / 2;
     view.y = 14 + (height - bar - 14 - layout.height * view.zoom) / 2;
+    if (ancestorChart === 'lives' && view.zoom < 0.8) {
+      // The years do not fit: start from the root, with the parents on the left.
+      const root = layout.positions.get(rootId);
+      view.zoom = 0.9;
+      view.x = Math.max(width - 16 - layout.width * view.zoom, Math.min(16, width * 0.45 - root.x * view.zoom));
+      view.y = layout.height * view.zoom < height - bar ? (height - bar - layout.height * view.zoom) / 2 : (height - bar) / 2 - root.y * view.zoom;
+    }
     if (ancestorChart === 'tree' && view.zoom < 0.7) {
       // Too many generations to read at once: start from the root, on the left.
       const root = layout.positions.get(rootId);
@@ -1046,7 +1064,7 @@ function zoom(multiplier, x = viewport.clientWidth / 2, y = viewport.clientHeigh
 }
 
 $('#fit').onclick = () => fit();
-$('#percentage').onclick = () => fit();
+$('#chart-add').onclick = () => openPerson(rootId, true, false);
 
 const fullscreenButton = $('#fullscreen');
 const outsideTree = document.querySelectorAll('.topbar, .tree-header');
@@ -1069,7 +1087,7 @@ function updateFullscreen() {
   const label = active ? 'Quitter le plein écran' : 'Plein écran';
   fullscreenButton.setAttribute('aria-label', label);
   fullscreenButton.title = label;
-  fullscreenButton.innerHTML = icon(active ? 'minimize' : 'maximize');
+  fullscreenButton.innerHTML = `${icon(active ? 'minimize' : 'maximize')} <span class="wide-label">${active ? 'Quitter' : 'Plein écran'}</span>`;
 }
 
 fullscreenButton.addEventListener('click', async () => {
@@ -2243,7 +2261,7 @@ async function detachMember(button) {
   if (!button.classList.contains('armed')) {
     // Ask for a second click rather than a browser dialog.
     button.classList.add('armed');
-    button.innerHTML = 'Détacher ?';
+    button.textContent = 'Confirmer ?';
     button.setAttribute('aria-label', `Confirmer : détacher ${data.people.get(member).name}`);
     return;
   }
@@ -2493,7 +2511,8 @@ function renderAccount() {
   $('#sign-in').hidden = Boolean(account);
   const button = $('#account');
   if (account) button.textContent = account.email[0].toUpperCase();
-  else button.innerHTML = icon('settings-2');
+  else button.innerHTML = `${icon('settings-2')} <span>Réglages</span>`;
+  button.classList.toggle('is-settings', !account);
   button.classList.toggle('is-signed-in', Boolean(account));
   button.title = account ? `Compte et réglages (${account.email})` : 'Réglages';
   button.setAttribute('aria-label', button.title);
@@ -2529,18 +2548,22 @@ async function signOut() {
 // Without an account or a tree on this device, Rameau starts by explaining the two ways to use it.
 // waiting: the route it stands in front of, whose address stays, so that signing in leads there.
 let waitingRoute = null;
+const homeMap = createHomeMap($('.home-map-wrap'), homeMapYear);
+
 function showWelcome(notice = '', waiting = null) {
   waitingRoute = waiting;
   $('#welcome-notice').textContent = notice;
   $('#welcome-notice').hidden = !notice;
   renderWelcome();
   $('#welcome').hidden = false;
+  if (!document.body.classList.contains('welcoming')) homeMap.show();
   document.body.classList.add('welcoming');
   closeWindows();
   navigation.sync();
 }
 function hideWelcome() {
   waitingRoute = null;
+  homeMap.stop();
   $('#welcome').hidden = true;
   document.body.classList.remove('welcoming');
   syncProfile();
@@ -2836,7 +2859,7 @@ const navigation = createNavigation({
   title(route) {
     const top = route.windows?.at(-1);
     const screen = top && opened.at(-1);
-    if (!screen && (route.welcome || waitingRoute)) return 'Rameau — Arbre généalogique';
+    if (!screen && (route.welcome || waitingRoute)) return 'Rameau — Arbre généalogique simple et gratuit';
     return `${screen ? screen.title(top) : data.people.get(activePersonId())?.name ?? sourceName} · Rameau`;
   },
 });

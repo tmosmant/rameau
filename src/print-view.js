@@ -116,7 +116,7 @@ export function createPrinting(dialog, host) {
     const { mode } = host.view();
     body.innerHTML = `<div class="print-choices">
         <div class="print-kinds" role="radiogroup" aria-label="Que faut-il imprimer ?">${Object.entries(kinds).filter(([value]) => value === 'tree' || person()).map(([value, [symbol, label]]) =>
-    `<label><input type="radio" name="print-kind" value="${value}"${value === kind ? ' checked' : ''}><span>${icon(symbol)} ${value === 'tree' ? mode === 'branch' ? 'Vue centrée' : 'Arbre complet' : label}</span></label>`).join('')}</div>
+    `<label><input type="radio" name="print-kind" value="${value}"${value === kind ? ' checked' : ''}><span>${icon(symbol)} ${value === 'tree' ? mode === 'branch' ? 'Proches' : 'Tout l’arbre' : label}</span></label>`).join('')}</div>
         ${kind === 'tree' ? '' : `${personMarkup()}`}
         <div class="print-options">${optionsMarkup()}</div>
       </div><div class="print-preview" aria-label="Aperçu"></div>`;

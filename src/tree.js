@@ -1,8 +1,8 @@
-export const cardWidth = 196;
+export const cardWidth = 224;
 const columnGap = 30;
 const laneGap = 14;
-const unionColor = '#ac8a5d';
-const descentColor = '#658b75';
+const unionColor = '#b0917f';
+const descentColor = '#7f979d';
 
 function connectedComponents(people) {
   const visited = new Set();
@@ -136,7 +136,7 @@ function layoutComponent(component, people, cardHeight) {
   for (const position of positions.values()) {
     for (const ports of [position.top, position.bottom]) {
       ports.forEach((point, index) => {
-        point.x = position.x + cardWidth / 2 + (index - (ports.length - 1) / 2) * Math.min(20, 148 / ports.length);
+        point.x = position.x + cardWidth / 2 + (index - (ports.length - 1) / 2) * Math.min(20, (cardWidth - 48) / ports.length);
       });
     }
   }
@@ -321,7 +321,7 @@ export function paintTree(canvas, layout, view, activeFamilyIds, cardHeight, col
     ctx.lineTo(b.x, b.y);
     ctx.stroke();
   };
-  const weight = familyId => activeFamilyIds.has(familyId) ? 2.8 : 1.5;
+  const weight = familyId => activeFamilyIds.has(familyId) ? 3 : 2;
   const colorFor = ({ color: paper, familyId }) => {
     const color = paper === unionColor ? colors.union : colors.descent;
     return activeFamilyIds.size && !activeFamilyIds.has(familyId) ? color + '64' : color;

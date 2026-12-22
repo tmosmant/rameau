@@ -12,6 +12,7 @@ test('every screen has an address that leads back to it', () => {
     [{ mode: 'branch', root: '@I2@' }, '/arbre/exemple/autour/I2'],
     [{ mode: 'full' }, '/arbre/exemple/complet'],
     [{ mode: 'path', ends: ['@I1@', '@I2@'] }, '/arbre/exemple/lien/I1/I2'],
+    [{ mode: 'ancestors', root: '@I2@', chart: 'lives', generations: null }, '/arbre/exemple/ancetres/I2?forme=frise'],
     [{ mode: 'ancestors', root: '@I2@', chart: 'fan', generations: 6 }, '/arbre/exemple/ancetres/I2?forme=eventail&generations=6'],
     [{ mode: 'ancestors', root: '@I2@', chart: 'tree', generations: null }, '/arbre/exemple/ancetres/I2'],
   ];

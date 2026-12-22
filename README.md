@@ -28,7 +28,7 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
   - **Historique** : les 200 dernières modifications de l’arbre, avec leur détail (avant / après) et leur auteur pour un arbre en ligne. Chacune peut être annulée, puis rétablie, tant que la même information n’a pas changé depuis. Sur un arbre partagé, seul le propriétaire voit l’historique. Il n’est pas dans l’export GEDCOM.
   - **Listes** : toutes les personnes par nom, lieu ou métier, avec filtre, et impression par `Ctrl+P`. Les orthographes proches d’un lieu (accents, tirets) sont réunies.
   - **Statistiques** : naissances par période, âge au mariage et au décès, ancêtres trouvés par génération, fiches à compléter.
-- **Vue des ancêtres** : en arbre ou en éventail, avec les numéros **Sosa**. La personne choisie comme nº 1 numérote tout l’arbre (le choix est retenu sur l’appareil).
+- **Vue des ancêtres** : en arbre, en éventail ou en frise (une ligne par vie, au fil des années), avec les numéros **Sosa**. La personne choisie comme nº 1 numérote tout l’arbre (le choix est retenu sur l’appareil).
 - **Impression et PDF** (`Ctrl+P`, ou `Cmd+P` sur Mac) : arbre à l’écran, arbre ou éventail des ancêtres, liste des ancêtres, liste des descendants, fiche. En A4 ou A3, sur une feuille ou sur plusieurs à assembler, avec aperçu. Le PDF est créé par la fenêtre d’impression du navigateur. Depuis le menu « Imprimer » du navigateur, Rameau imprime directement ce qui est à l’écran, sur une feuille pour un arbre.
 - **Frise chronologique** : dans une fiche, le bouton **Frise** montre la vie de la personne dans l’ordre, avec son âge et, au choix, les événements de ses proches et les repères de l’histoire de France, ou de la Savoie d’avant 1860 pour ceux qui y ont vécu.
 - **Une adresse par écran** : chaque vue, fiche, outil et fenêtre a son URL (voir [Adresses](#adresses)), avec les boutons Précédent et Suivant du navigateur.
@@ -46,7 +46,7 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 
 1. Clique sur le nom de l’arbre en haut à gauche, puis sur **Importer un fichier GEDCOM**, et sélectionne ton fichier `.ged`. Un arbre de démonstration est chargé au démarrage.
 2. Recherche une personne dans la barre du haut, puis ouvre sa fiche pour consulter ses événements et ses liens familiaux.
-3. Choisis **Vue centrée** pour explorer les proches d’une personne, ou **Arbre complet** pour voir l’ensemble. Le plein écran conserve la recherche et les commandes de navigation.
+3. Choisis **Proches** pour explorer la famille autour d’une personne, ou **Tout l’arbre** pour voir l’ensemble. Le plein écran conserve la recherche et les commandes de navigation.
 4. Ajoute une personne avec **Ajouter**, ou modifie une fiche ouverte avec **Modifier** (le crayon d’une section mène directement à ses champs). La fiche se modifie en entier : identité, événements de vie (naissance, baptême avec parrain et marraine, décès, inhumation…), professions et résidences, événements de chaque union (mariages, témoins…), notes et autres données du fichier (sources, identifiants). Une ou plusieurs **sources** s’ajoutent à chaque événement, en choisissant parmi celles déjà utilisées dans l’arbre. Les dates se tapent librement (« 12/03/1890 », « vers 1890 », « entre 1890 et 1895 ») et le formulaire propose des valeurs issues de l’arbre.
 5. Dans la section **Famille** d’une fiche, utilise les boutons **+** pour relier un proche ; la famille GEDCOM concernée est déduite de l’emplacement. Le bouton de détachement retire un lien après confirmation.
 6. Dans le menu du nom de l’arbre, clique sur **Exporter cet arbre en GEDCOM** pour télécharger le fichier mis à jour.
@@ -59,7 +59,7 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 | Adresse | Écran |
 | --- | --- |
 | `/bienvenue` | Accueil |
-| `/autour/I5`, `/ancetres/I5?forme=eventail`, `/complet`, `/lien/I1/I8` | Vue centrée, ancêtres, arbre complet, lien entre deux personnes |
+| `/autour/I5`, `/ancetres/I5?forme=eventail` (ou `frise`), `/complet`, `/lien/I1/I8` | Proches, ancêtres, tout l’arbre, lien entre deux personnes |
 | `/personne/I5`, `/frise`, `/modifier/evenements`, `/photo/1` | Fiche, et ses écrans (à la suite de `/personne/I5`) |
 | `/personne/I5/ajouter/enfant`, `/personne/I5/ajouter/enfant/nouveau` | Relier un proche, ou le créer |
 | `/nouvelle-personne`, `/acte`, `/fusion/I1/I9` | Nouvelle fiche, lecture d’un acte, fusion de deux fiches |
@@ -101,7 +101,7 @@ Un service worker (`build/sw.js`, complété au build) garde l’application sur
 
 ## Développement
 
-Le projet utilise JavaScript sans framework, Vite et Canvas. Les icônes viennent de [Lucide](https://lucide.dev/), les polices sont DM Sans et Fraunces (licence OFL), servies par le site. Toutes les couleurs, claires et sombres, sont dans [`src/theme.css`](src/theme.css). Node.js 24 est recommandé.
+Le projet utilise JavaScript sans framework, Vite et Canvas. Les icônes viennent de [Lucide](https://lucide.dev/), les polices sont Atkinson Hyperlegible Next et Bricolage Grotesque (licence OFL), servies par le site. Toutes les couleurs, claires et sombres, sont dans [`src/theme.css`](src/theme.css). Node.js 24 est recommandé.
 
 ```sh
 npm ci
