@@ -5,6 +5,7 @@ import { demo } from './demo.js';
 import { branchNeighbors, initialBranch, visibleBranch } from './branch.js';
 import { associationRole, buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel, isDisproven, nameKey, namedRoles, parseGedcom } from './gedcom.js';
 import { hasConfidential, shareableCopy } from './share-export.js';
+import { ancestorLives } from './ancestor-lives.js';
 import { cardDetailZoom, cardWidth, layoutTree, paintTree } from './tree.js';
 import { emptyTree, exportGedcom, readPersonFields } from './person-editor.js';
 import { dateInputText, savePersonForm } from './person-form.js';
@@ -41,7 +42,7 @@ import { bindTouchNavigation } from './touch-navigation.js';
 import { matchRanges, searchPeople, searchTerms } from './person-search.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
-const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,mouse-pointer-2,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down,merge,link,undo-2,redo-2,scan-text,arrow-right,keyboard,key-round,fingerprint,shield-check,smartphone,eye-off,copy,lock-keyhole,mail-check,badge-check}.svg', { eager: true, query: '?raw', import: 'default' });
+const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,chart-no-axes-gantt,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down,merge,link,undo-2,redo-2,scan-text,arrow-right,keyboard,key-round,fingerprint,shield-check,smartphone,eye-off,copy,lock-keyhole,mail-check,badge-check}.svg', { eager: true, query: '?raw', import: 'default' });
 const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '';
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -114,6 +115,7 @@ document.querySelector('#app').innerHTML = `
           <div class="view-switch">
             <button id="chart-tree" type="button">${icon('git-fork')} Arbre</button>
             <button id="chart-fan" type="button">${icon('fan')} Éventail</button>
+            <button id="chart-lives" type="button">${icon('chart-no-axes-gantt')} Frise</button>
           </div>
           <div class="generation-stepper">
             <button id="fewer-generations" type="button" aria-label="Moins de générations" title="Moins de générations">${icon('minus')}</button>
@@ -513,7 +515,10 @@ function rebuild() {
 }
 
 let ancestorChart = 'tree';
-try { if (localStorage.getItem(preferenceKeys.ancestorChart) === 'fan') ancestorChart = 'fan'; } catch { /* Browser storage is optional. */ }
+try {
+  const kept = localStorage.getItem(preferenceKeys.ancestorChart);
+  if (['fan', 'lives'].includes(kept)) ancestorChart = kept;
+} catch { /* Browser storage is optional. */ }
 const usualGenerations = 5;
 let ancestorGenerations = usualGenerations;
 let ancestorDepth = 1;
@@ -523,11 +528,10 @@ const mostGenerations = () => Math.min(ancestorDepth, ancestorChart === 'fan' ? 
 function rebuildAncestors() {
   ancestorDepth = Math.max(...ancestorSlots(data, rootId).map(slot => slot.generation));
   const generations = Math.min(ancestorGenerations, mostGenerations());
-  layout = (ancestorChart === 'fan' ? ancestorFan : ancestorTree)(data, rootId, generations);
+  layout = { tree: ancestorTree, fan: ancestorFan, lives: ancestorLives }[ancestorChart](data, rootId, generations);
   const chart = $('.chart');
   chart.innerHTML = `<svg width="${layout.width}" height="${layout.height}" viewBox="0 0 ${layout.width} ${layout.height}">${layout.svg}</svg>`;
-  $('#chart-tree').setAttribute('aria-pressed', String(ancestorChart === 'tree'));
-  $('#chart-fan').setAttribute('aria-pressed', String(ancestorChart === 'fan'));
+  for (const name of ['tree', 'fan', 'lives']) $(`#chart-${name}`).setAttribute('aria-pressed', String(ancestorChart === name));
   $('#generation-count').innerHTML = `${generations} gén<span class="wide-label">ération${generations > 1 ? 's' : ''}</span><span class="narrow-label">.</span>`;
   $('#fewer-generations').disabled = generations <= 2;
   $('#more-generations').disabled = generations >= mostGenerations();
@@ -553,8 +557,7 @@ function changeAncestorChart(change) {
   fit();
   navigation.sync();
 }
-$('#chart-tree').onclick = () => changeAncestorChart(() => { ancestorChart = 'tree'; });
-$('#chart-fan').onclick = () => changeAncestorChart(() => { ancestorChart = 'fan'; });
+for (const name of ['tree', 'fan', 'lives']) $(`#chart-${name}`).onclick = () => changeAncestorChart(() => { ancestorChart = name; });
 $('#fewer-generations').onclick = () => changeAncestorChart(() => { ancestorGenerations = Math.max(2, Math.min(ancestorGenerations, mostGenerations()) - 1); });
 $('#more-generations').onclick = () => changeAncestorChart(() => { ancestorGenerations = Math.min(ancestorGenerations, mostGenerations()) + 1; });
 $('#sosa-root').onclick = () => {
@@ -1033,6 +1036,13 @@ function fit(closest = 0.85) {
     view.zoom = Math.min(1.4, (width - 32) / layout.width, (height - bar - 14) / layout.height);
     view.x = (width - layout.width * view.zoom) / 2;
     view.y = 14 + (height - bar - 14 - layout.height * view.zoom) / 2;
+    if (ancestorChart === 'lives' && view.zoom < 0.8) {
+      // The years do not fit: start from the root, with the parents on the left.
+      const root = layout.positions.get(rootId);
+      view.zoom = 0.9;
+      view.x = Math.max(width - 16 - layout.width * view.zoom, Math.min(16, width * 0.45 - root.x * view.zoom));
+      view.y = layout.height * view.zoom < height - bar ? (height - bar - layout.height * view.zoom) / 2 : (height - bar) / 2 - root.y * view.zoom;
+    }
     if (ancestorChart === 'tree' && view.zoom < 0.7) {
       // Too many generations to read at once: start from the root, on the left.
       const root = layout.positions.get(rootId);

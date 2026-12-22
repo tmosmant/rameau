@@ -320,6 +320,13 @@ dialog p { color: var(--muted); font-size: 16px; line-height: 1.4; margin: 6px 0
   .viewport > .legend { gap: 20px; padding: 7px 8px; }
   .viewport > .ancestor-bar { justify-content: space-between; }
 }
+@media (max-width: 375px) {
+  .ancestor-bar .view-switch button { padding: 0 6px; }
+  .ancestor-bar #generation-count { min-width: 0; }
+  .viewport > .ancestor-bar { gap: 0; }
+  #sosa-root { padding: 0 6px; }
+}
+@media (max-width: 355px) { #sosa-root { display: none; } }
 
 .link-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--field-edge); border-radius: 8px; background: var(--card); }
 .link-search svg { width: 15px; height: 15px; color: var(--muted); flex: none; }
@@ -814,6 +821,25 @@ dialog .tool-notice.is-error { background: var(--danger-bg); color: var(--danger
 .chart-person:focus-visible > rect, .chart-person.is-focused > rect { stroke: var(--focus); stroke-width: 2.6; }
 .chart-person:focus-visible > path:first-of-type, .chart-person.is-focused > path:first-of-type { stroke: var(--focus); stroke-width: 2.6; paint-order: stroke; }
 .is-chart .legend, .is-chart .tree-hint { display: none; }
+/* The lives of the ancestors along the years. */
+.life-years path { stroke: var(--edge); }
+.life-years text, .life-wedding text, .life-name text { fill: var(--muted); font-size: 13px; }
+.life-years text { text-anchor: middle; font-variant-numeric: tabular-nums; }
+.life-years .life-note { text-anchor: start; font-size: 14px; }
+.life { --tone: var(--descent); fill: none; stroke: var(--tone); stroke-width: 3; }
+.life.is-root { --tone: var(--link); stroke-width: 4; }
+.life.is-unsure > path:first-child { stroke-dasharray: 2 7; stroke-linecap: round; }
+.life circle { fill: var(--page); stroke-width: 3; }
+.life-end { stroke-linecap: round; }
+.life-wedding { pointer-events: none; }
+.life-wedding rect { fill: var(--page); stroke: var(--union); stroke-width: 3; }
+.life-name .life-who { fill: var(--ink); font-size: 14px; font-weight: 700; }
+.life-name text, .life-wedding text { paint-order: stroke; stroke: var(--page); stroke-width: 4px; stroke-linejoin: round; }
+.life-box { fill: transparent; }
+.life-touch { fill: none; stroke: transparent; stroke-width: 22; pointer-events: stroke; }
+.life-name:hover .life-who { text-decoration: underline; }
+.life-name:focus-visible .life-box, .life-name.is-focused .life-box { fill: var(--tint); stroke: var(--focus); }
+.chart .life-name:focus-visible > .life-touch, .chart .life-name.is-focused > .life-touch { stroke: transparent; stroke-width: 22; }
 .ancestor-bar {
   position: absolute; z-index: 3; left: 17px; bottom: 17px; display: flex; align-items: center; gap: 4px; padding: 3px;
   border: 1px solid var(--edge); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-s); cursor: auto;

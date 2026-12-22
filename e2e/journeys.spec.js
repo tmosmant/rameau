@@ -154,6 +154,15 @@ test('the tree can be explored with the keyboard alone', async ({ page }) => {
   await expect(page.locator('#tools-dialog .group-list')).toBeVisible();
 });
 
+test('the lines of the home page lead to the same drawing in the tree', async ({ page }) => {
+  await page.goto('/bienvenue');
+  await page.getByRole('link', { name: 'Ouvrir cette frise' }).click();
+  await expect(page).toHaveURL(/ancetres\/I8\?forme=frise/);
+  await expect(page.locator('#chart-lives')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('.life-who', { hasText: 'Lucie Bernard' }).click();
+  await expect(page.locator('#profile-title')).toHaveText('Lucie Bernard');
+});
+
 for (const width of [320, 360, 390, 768]) {
   test(`nothing overlaps or overflows at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 640 });

@@ -21,6 +21,7 @@ const eventKinds = { birth: 'naissances', wedding: 'mariages', death: 'deces' };
 const dateFilters = { memory: 'memoire', all: 'tout' };
 const roles = { parent: 'parent', sibling: 'fratrie', partner: 'partenaire', child: 'enfant' };
 const sections = { identity: 'identite', life: 'evenements', facts: 'parcours', unions: 'unions', notes: 'notes', extras: 'autres' };
+const chartForms = { fan: 'eventail', lives: 'frise' };
 const printKinds = { tree: 'arbre', ancestorTree: 'ancetres', fan: 'eventail', ancestors: 'liste-ancetres', descendants: 'liste-descendants', profile: 'fiche' };
 /** Screens that make sense whatever the tree: /reglages opens over the last tree used. */
 const anywhere = new Set(['settings', 'trees', 'account', 'shortcuts', 'signin', 'signup', 'security']);
@@ -44,7 +45,7 @@ function address(parts, params = {}, fragment = '') {
 function viewAddress(base, view) {
   switch (view?.mode) {
     case 'branch': return address(view.root ? [...base, 'autour', personPart(view.root)] : base);
-    case 'ancestors': return address([...base, 'ancetres', personPart(view.root)], { forme: view.chart === 'fan' ? 'eventail' : '', generations: view.generations });
+    case 'ancestors': return address([...base, 'ancetres', personPart(view.root)], { forme: chartForms[view.chart], generations: view.generations });
     case 'full': return address([...base, 'complet']);
     case 'path': return address([...base, 'lien', ...view.ends.map(personPart)]);
     default: return address(base);
@@ -95,7 +96,7 @@ function readScreen(parts, params, fragment) {
   if (head === 'autour' && first && !second) return found([], { mode: 'branch', root: personId(first) });
   if (head === 'ancetres' && first && !second) {
     const generations = Number(params.get('generations'));
-    return found([], { mode: 'ancestors', root: personId(first), chart: params.get('forme') === 'eventail' ? 'fan' : 'tree', generations: generations >= 2 ? Math.floor(generations) : null });
+    return found([], { mode: 'ancestors', root: personId(first), chart: Object.keys(chartForms).find(chart => chartForms[chart] === params.get('forme')) ?? 'tree', generations: generations >= 2 ? Math.floor(generations) : null });
   }
   if (head === 'lien' && first && second && !third) return found([], { mode: 'path', ends: [personId(first), personId(second)] });
   if (head === 'fusion' && first && second && !third) return found([{ name: 'tools', tab: 'checks' }, { name: 'merge', people: [personId(first), personId(second)] }]);

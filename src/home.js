@@ -33,15 +33,16 @@ function lifeMap() {
       wedding ? `H${at(wedding) - 60}${bend(at(wedding) - 60, y, at(wedding) - 8, after)}` : '', `H${end}`].join('');
     const finalY = after ?? y;
     return `<a class="map-life is-${tone} g${birth < 1950 ? 0 : birth < 1980 ? 1 : 2}" href="/arbre/exemple/personne/${id}" aria-label="Ouvrir la fiche de ${name}, dans l’arbre d’exemple">
-      <path class="map-line" pathLength="1" d="${path}"/>
+      <path class="map-touch" d="${path}"/><path class="map-line" pathLength="1" d="${path}"/>
       ${death ? `<path class="map-end" d="M${end} ${finalY - 9}V${finalY + 9}"/>` : ''}
       <circle cx="${start}" cy="${from ?? y}" r="6"/>
       <text x="${from === undefined ? start - 6 : settled + 8}" y="${y - 13}"><tspan>${name}</tspan> ${death ? `${birth} – ${death}` : birth}</text></a>`;
   }).join('');
   const stations = weddings.map(({ year, top, bottom, label, after }) => `<g class="map-wedding"><rect x="${at(year) - 9}" y="${top - 9}" width="18" height="${bottom - top + 18}" rx="9"/>
     <text x="${at(year) + (after ? -12 : 9)}" y="${label}"${after ? ' class="is-after"' : ''}>Mariage, ${year}</text></g>`).join('');
-  return `<div class="home-map" tabindex="0" role="group" aria-label="Trois générations de l’arbre d’exemple, de 1928 à aujourd’hui">
-    <svg viewBox="0 0 1366 384">${years}${lines}${stations}</svg></div>`;
+  return `<div class="home-map-wrap"><div class="home-map" tabindex="0" role="group" aria-label="Trois générations de l’arbre d’exemple, de 1928 à aujourd’hui">
+    <svg viewBox="0 0 1366 384">${years}${lines}${stations}</svg></div>
+    <p class="home-map-link"><a href="/arbre/exemple/ancetres/I8?forme=frise">Ouvrir cette frise</a></p></div>`;
 }
 
 function fanPicture() {
