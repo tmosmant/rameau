@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyAct, checkDate, correctAct, matchAct, planAct, readAct, roleText } from '../src/acts.js';
+import { applyAct, checkDate, correctAct, joinActs, matchAct, planAct, readAct, roleText, splitActs } from '../src/acts.js';
 import { demo } from '../src/demo.js';
 import { parseGedcom } from '../src/gedcom.js';
 import { familyOverview } from '../src/kinship.js';
@@ -142,4 +142,16 @@ test('an unusable answer gives an empty act', () => {
     const act = readAct(raw);
     assert.deepEqual([act.kind, act.people.length, planAct(emptyTree(), act).people.length], ['autre', 0, 0]);
   }
+});
+
+test('the acts of a document are told apart by their titles', () => {
+  const text = '## Naissance de Jean, 1864\nLe sept mars…\n\n## **Décès de Rose** (incomplet)\nLe douze mars…';
+  const acts = splitActs(text);
+  assert.deepEqual(acts, [{ title: 'Naissance de Jean, 1864', text: 'Le sept mars…' }, { title: 'Décès de Rose (incomplet)', text: 'Le douze mars…' }]);
+  assert.deepEqual(splitActs(joinActs(acts)), acts);
+  assert.deepEqual(splitActs('Un acte sans titre\nN° 12'), [{ title: '', text: 'Un acte sans titre\nN° 12' }]);
+  assert.deepEqual(splitActs(' \n'), []);
+  // The end of an act begun on the page before is kept apart; a page number is not.
+  assert.deepEqual(splitActs(`${'fin de l’acte précédent '.repeat(5)}\n## Mariage\nTexte`).map(({ title }) => title), ['Début du document', 'Mariage']);
+  assert.deepEqual(splitActs('Folio 12\n## Mariage\nTexte'), [{ title: 'Mariage', text: 'Folio 12\nTexte' }]);
 });

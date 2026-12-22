@@ -3,17 +3,18 @@
 // Rien n'est enregistré ici : c'est le navigateur qui propose les ajouts et la personne qui les valide.
 
 const model = '@cf/qwen/qwen3.8-27b';
-export const maxImages = 3;
+export const maxImages = 4;
 const maxImageLength = 4_000_000;
-const maxTextLength = 12_000;
+const maxTextLength = 24_000;
 
 const readingRole = `Tu es paléographe, spécialiste des actes français (état civil et registres paroissiaux). Tu transcris mot à mot ce qui est écrit, sans résumer, sans moderniser et sans rien inventer.`;
 
-const readingRequest = (names, hint) => `Transcris ce document.
+const readingRequest = (pages, names, hint) => `Transcris ce document en entier${pages > 1 ? ` : les ${pages} images sont ses pages, dans l'ordre. Lis-les toutes, de la première à la dernière` : `. S'il montre deux pages côte à côte, lis toute la page de gauche, puis toute la page de droite`}.
+- Transcris tous les actes, même ceux qui te semblent secondaires.
+- Commence chaque acte par une ligne de titre qui dit sa nature, les personnes concernées et sa date, par exemple « ## Naissance de Jean Dupont, 3 mai 1862 ». Un acte qui continue sur la page suivante garde son titre : n'en écris pas un second. Ajoute « (incomplet) » au titre si le début ou la fin de l'acte n'est pas dans le document.
 - Écris ta meilleure lecture, avec (?) juste après chaque mot dont tu doutes. Remplace un passage vraiment illisible par un seul […].
-- Le texte principal d'abord. Les mentions en marge viennent à la fin, après « En marge : ».
-- Si le document contient plusieurs actes, transcris celui qui est entier ou le plus en évidence.
-- Réponds par la transcription seule, sans commentaire ni mise en forme.${names.length ? `
+- Les mentions en marge d'un acte viennent à la fin de cet acte, après « En marge : ».
+- Réponds par les titres et la transcription seuls, sans commentaire ni autre mise en forme.${names.length ? `
 Noms de famille déjà connus dans l'arbre, à reconnaître seulement s'ils sont vraiment écrits : ${names.join(', ')}.` : ''}${hint ? `
 Indice donné par la personne qui dépose le document : ${hint}` : ''}`;
 
@@ -63,10 +64,10 @@ const options = { temperature: 0, chat_template_kwargs: { enable_thinking: false
 
 /** The transcription, as the stream of events sent by the model. */
 export const transcribe = (ai, { images, names, hint }) => ai.run(model, {
-  ...options, temperature: 0.2, stream: true, max_completion_tokens: 2500,
+  ...options, temperature: 0.2, stream: true, max_completion_tokens: 6000,
   messages: [{ role: 'system', content: readingRole }, {
     role: 'user',
-    content: [...images.map(url => ({ type: 'image_url', image_url: { url } })), { type: 'text', text: readingRequest(names, hint) }],
+    content: [...images.map(url => ({ type: 'image_url', image_url: { url } })), { type: 'text', text: readingRequest(images.length, names, hint) }],
   }],
 });
 

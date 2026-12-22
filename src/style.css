@@ -88,6 +88,18 @@ kbd { border: 1px solid var(--edge); border-radius: 4px; background: var(--sunke
 #import-notice h3 { margin: 8px 0 2px; font-size: 16px; }
 #import-notice ul { margin: 0; padding-left: 18px; overflow-wrap: anywhere; }
 @media (max-width: 460px) { #import-notice .notice-row span { display: none; } }
+/* The reading of an act that goes on while its window is put aside. */
+#act-strip { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; padding: 7px 16px; border-bottom: 1px solid var(--tint-strong); background: var(--tint); color: var(--link); font-size: 16px; }
+#act-strip > div { display: flex; align-items: center; gap: 11px; min-width: 0; }
+#act-strip svg, #act-strip .act-spinner { flex: none; width: 20px; height: 20px; }
+#act-strip p { margin: 0; line-height: 1.35; }
+#act-strip p span { color: var(--soft); }
+#act-strip strong { margin-right: 6px; }
+#act-strip button { flex: none; }
+#act-strip .import { margin-left: auto; }
+#act-strip .icon-button { display: grid; place-items: center; width: 42px; height: 42px; margin: 0 -6px 0 -8px; background: transparent; }
+#act-strip .icon-button:hover { background: var(--tint-strong); }
+@media (max-width: 640px) { #act-strip { padding: 7px 12px; } #act-strip p span { display: block; font-size: 15px; } }
 .tree-switcher { position: relative; flex: 0 1 auto; min-width: 120px; }
 .tree-button { display: flex; align-items: center; gap: 8px; max-width: min(300px, 100%); min-height: 44px; padding: 3px 10px; border: 1px solid var(--edge); border-radius: 8px; background: transparent; color: inherit; text-align: left; }
 .tree-button-text { display: grid; min-width: 0; line-height: 1.25; }
@@ -1081,6 +1093,7 @@ dialog .media-error { margin: 0; color: var(--danger); font-weight: 600; }
 #act-dialog[open] { display: flex; flex-direction: column; }
 #act-dialog.is-compact { width: min(600px, calc(100% - 24px)); height: fit-content; max-height: calc(100dvh - 24px); }
 #act-dialog .editor-head { border-bottom: 1px solid var(--line); }
+#act-minimize svg { width: 17px; height: 17px; }
 #act-dialog.is-compact .editor-head { padding-bottom: 4px; border-bottom: 0; }
 #act-error { margin: 0 0 8px; color: var(--danger); font-weight: 600; }
 #act-error:empty { display: none; }
@@ -1118,18 +1131,28 @@ dialog .act-message p { margin: 0 0 10px; color: var(--soft); font-size: 17px; l
 .act-source { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; padding: 14px; border-right: 1px solid var(--line); background: var(--mat); }
 .act-source .mode-switch { align-self: flex-start; }
 .act-source [data-tab="result"] { display: none; }
-.act-view { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 8px; }
-.act-pages { height: 100%; overflow: auto; }
-.act-pages:focus-visible { outline-offset: -2px; }
-.act-pages img { display: block; max-width: none; border-radius: 4px; }
-.act-pages img + img { margin-top: 10px; }
-.act-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; overflow: hidden; border: 1px solid var(--edge); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-m); }
-.act-zoom button { display: grid; place-items: center; width: 46px; height: 44px; border: 0; background: transparent; }
+.act-view { flex: 1; min-height: 0; overflow: hidden; border-radius: 8px; }
+.act-pages { display: grid; height: 100%; overflow: auto; }
+.act-pages:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.act-sheet { position: relative; display: block; margin: auto; overflow: hidden; border-radius: 4px; box-shadow: var(--shadow-s); }
+.act-sheet img { display: block; width: 100%; }
+@media (hover: hover) { .act-pages { cursor: grab; } .act-pages:active { cursor: grabbing; } }
+.act-view-bar { display: flex; flex: none; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.act-thumbs { display: flex; gap: 8px; min-width: 0; overflow-x: auto; }
+.act-thumbs button { display: flex; align-items: center; gap: 9px; flex: none; min-height: 52px; padding: 4px 12px 4px 4px; border: 1px solid var(--edge); border-radius: 8px; background: transparent; color: var(--soft); font-size: 15px; font-weight: 600; }
+.act-thumbs button:hover { background: var(--hover); }
+.act-thumbs button:focus-visible { outline-offset: -2px; }
+.act-thumbs button[aria-pressed="true"] { border-color: var(--focus); background: var(--surface); color: var(--link); }
+.act-thumbs img { width: 34px; height: 42px; border-radius: 4px; object-fit: cover; object-position: top; }
+.act-zoom { display: flex; flex: none; margin-left: auto; overflow: hidden; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface); }
+.act-zoom button { display: grid; place-items: center; width: 48px; height: 50px; border: 0; background: transparent; }
 .act-zoom button + button { border-left: 1px solid var(--line); }
 .act-zoom button:hover:enabled { background: var(--hover); }
 .act-zoom button:focus-visible { outline-offset: -3px; }
 .act-zoom button:disabled { color: var(--faint); opacity: .5; cursor: default; }
 .act-zoom svg { width: 19px; height: 19px; }
+dialog .act-split { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin: 0; color: var(--soft); font-size: 15px; }
+.act-split .link-button { min-height: 32px; }
 .act-beam { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(transparent calc(100% - 90px), var(--ring) calc(100% - 2px), var(--focus) calc(100% - 2px)); transform: translateY(-100%); animation: act-beam 3.6s ease-in-out infinite; }
 @keyframes act-beam { 80%, to { transform: none; } 92%, to { opacity: 0; } }
 .act-blank { display: block; height: 100%; border-radius: 4px; background: var(--surface); opacity: .6; }
@@ -1159,6 +1182,24 @@ dialog .act-message p { margin: 0 0 10px; color: var(--soft); font-size: 17px; l
 dialog .act-live { min-height: 0; margin: 22px 0 0; padding: 14px 18px; overflow: hidden; border: 1px solid var(--edge); border-radius: 12px; background: var(--card); color: var(--soft); font-size: 17px; line-height: 1.6; white-space: pre-line; }
 
 .act-progress .sr-only { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+/* The acts found on the pages, to read one after the other. */
+.act-list { display: grid; margin: 16px 0 0; padding: 0; overflow: hidden; border: 1px solid var(--edge); border-radius: 12px; background: var(--card); list-style: none; }
+.act-list li + li { border-top: 1px solid var(--line); }
+.act-list button { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 14px 14px 16px; border: 0; background: transparent; text-align: left; }
+.act-list button:hover { background: var(--hover); }
+.act-list button:focus-visible { outline-offset: -3px; }
+.act-list button > span { display: grid; flex: 1; gap: 4px; min-width: 0; }
+.act-list button > svg { flex: none; width: 20px; height: 20px; color: var(--muted); }
+.act-list strong { overflow-wrap: anywhere; font: 600 18px/1.3 var(--display); letter-spacing: -.01em; color: var(--title); }
+.act-list small { color: var(--soft); font-size: 15px; line-height: 1.4; }
+.act-known, .act-done { display: flex; gap: 7px; font-weight: 600; }
+.act-list .act-known, .act-list .act-done { color: var(--link); }
+.act-list small svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.act-extract { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.act-back { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; margin: -8px 0 6px -10px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--link); font-size: 16px; font-weight: 600; }
+.act-back:hover { background: var(--tint); }
+.act-back svg { width: 17px; height: 17px; }
+.act-result:has(> .act-back + .act-message) { grid-template-rows: auto 1fr; justify-items: start; }
 .act-summary h3 { margin: 0; font: 600 25px/1.2 var(--display); letter-spacing: -.02em; color: var(--title); }
 dialog .act-summary p { margin: 3px 0 0; color: var(--soft); font-size: 17px; }
 dialog .act-warning { display: flex; gap: 9px; margin: 12px 0 16px; color: var(--soft); font-size: 16px; line-height: 1.4; }
@@ -1229,13 +1270,17 @@ dialog .act-found p { margin: 4px 0; }
   .act-source [data-tab="result"] { display: inline-flex; }
   .act-result { flex: 1; padding: 14px 12px 20px; }
   .is-reading:not(.is-busy)[data-tab="result"] .act-source { flex: none; }
-  .is-reading:not(.is-busy)[data-tab="result"] .act-view, .is-reading:not(.is-busy):not([data-tab="result"]) .act-result { display: none; }
-  .is-busy .act-source { flex: 0 0 30dvh; }
+  .is-reading:not(.is-busy)[data-tab="result"] :is(.act-view, .act-view-bar, .act-split), .is-reading:not(.is-busy):not([data-tab="result"]) .act-result { display: none; }
+  .is-busy .act-source { flex: 0 0 34dvh; }
   .act-person header, .act-target, .act-rows, dialog .act-same, .act-search { padding-inline: 12px; }
   .act-target { grid-template-columns: minmax(0, 1fr); gap: 5px; }
   dialog .act-doubt { grid-column: 1; }
   .act-row { grid-template-columns: 32px 92px minmax(0, 1fr); }
   .act-options label { width: 100%; }
+  #act-minimize { width: 42px; padding: 0; }
+  #act-minimize span { display: none; }
+  .is-busy .act-thumbs button { min-height: 44px; }
+  .is-busy .act-zoom { display: none; }
   .act-whose, .act-body:not([data-tab="result"]) ~ .editor-foot .act-options { display: none; }
   #act-dialog .editor-confirm { flex-wrap: wrap; }
   #act-dialog .editor-confirm span { flex: 1 0 100%; }
@@ -1245,6 +1290,7 @@ dialog .act-found p { margin: 4px 0; }
   #act-dialog.is-compact { width: 100%; max-width: 100%; height: fit-content; max-height: 94dvh; margin: auto 0 0; border-width: 1px 0 0; border-radius: 16px 16px 0 0; }
   .is-compact .act-body { padding: 0 14px calc(18px + env(safe-area-inset-bottom)); }
 }
+@media (max-width: 480px) { .act-long { display: none; } .act-thumbs button { text-transform: capitalize; } }
 @media (hover: none) and (pointer: coarse) { .act-drop strong { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   .act-spinner, .is-current .act-step { animation-duration: 4s; }
