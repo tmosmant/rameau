@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import worker, { gunzip, gzip } from '../worker/index.js';
 import { totpCode } from '../worker/auth.js';
+import { maxPreviewFileBytes } from '../worker/limits.js';
 import { parseGedcom } from '../src/gedcom.js';
 import { createD1 } from './helpers/d1.js';
 
@@ -466,6 +467,16 @@ test('every stored photo stays counted, even when deleted during its upload', as
   assert.equal(counted(), 1);
   assert.equal((await remove(path)).status, 204);
   assert.deepEqual([MEDIA.objects.size, counted()], [0, 0]);
+});
+
+test('previews of pull requests get a small share of the photo storage', async () => {
+  const { env, call, login } = setup({ MEDIA: createBucket(), PREVIEW: 'true' });
+  const owner = await login('owner@example.org');
+  const { id } = await (await call('/api/trees?name=X', { method: 'POST', cookie: owner, raw: await gzip(gedcom) })).json();
+  const upload = number => call(`/api/trees/${id}/files/${photoName(number)}`, { method: 'PUT', cookie: owner, raw: photo });
+  assert.equal((await upload(1)).status, 201);
+  env.DB.raw.exec(`UPDATE tree_files SET size = ${maxPreviewFileBytes}`);
+  assert.equal((await upload(2)).status, 507);
 });
 
 test('simultaneous uploads do not go past the photo limits', async () => {

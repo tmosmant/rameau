@@ -1,0 +1,13 @@
+{
+  // Only to apply migrations to the database of the pull request previews (see "previews" in wrangler.jsonc):
+  // npx wrangler d1 migrations apply DB --remote --config wrangler.preview-migrations.jsonc
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "rameau-apercus",
+      "database_id": "4ffe2e07-e958-4f6f-aee7-daa63ca7d7cd",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
