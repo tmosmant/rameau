@@ -4,6 +4,7 @@ import { errorPlaces } from '../src/error-kinds.js';
 import { describeError, framesOf, placeOf } from '../src/error-report.js';
 import { reportBrowserError } from '../worker/errors.js';
 import { logError } from '../worker/http.js';
+import { createD1 } from './helpers/d1.js';
 
 const origin = 'https://rameau.test';
 const stackOf = (message, ...frames) => `${message}\n${frames.map(frame => `    at f (${frame})`).join('\n')}`;
@@ -18,6 +19,7 @@ async function logged(action) {
   try { await action(); } finally { console.error = real; }
   return lines;
 }
+const env = { DB: createD1() };
 const post = (body, headers = {}) => {
   const text = JSON.stringify(body);
   return new Request(`${origin}/api/errors`, { method: 'POST', body: text, headers: { 'Content-Type': 'application/json', 'Content-Length': String(text.length), ...headers } });
@@ -56,26 +58,34 @@ test('the place of an address holds no id', () => {
   }
 });
 
-test('the Worker writes each kind of error once an hour, and a few kinds at most', async () => {
+test('the Worker writes each kind of error once an hour, and a few new kinds a day at most', async () => {
   const start = Date.now();
-  const report = (name, place, now = start) => reportBrowserError(post({ name, place, at: ['main.js:1:2'] }), now);
+  const report = (name, place, now = start) => reportBrowserError(post({ name, place, at: ['main.js:1:2'] }), env, now);
   const lines = await logged(async () => {
     assert.equal((await report('TypeError', 'media')).status, 204);
     await report('TypeError', 'media');
   });
   assert.deepEqual(lines, [['Erreur dans le navigateur : TypeError (media)', { at: ['main.js:1:2'] }]]);
   assert.equal((await logged(() => report('TypeError', 'media', start + 3_600_001))).length, 1);
-  const later = start + 10_000_000;
+  const later = start + 90_000_000;
   const flood = await logged(async () => { for (const place of errorPlaces) await report('RangeError', place, later); });
-  assert.equal(flood.length, 10);
+  assert.equal(flood.length, 5);
+  // Another instance of the Worker has its own memory, but the same database.
+  const { reportBrowserError: elsewhere } = await import('../worker/errors.js?elsewhere');
+  const more = await logged(async () => {
+    for (const place of errorPlaces) await elsewhere(post({ name: 'URIError', place, at: [] }), env, later);
+    await elsewhere(post({ name: 'RangeError', place: 'import', at: [] }), env, later);
+  });
+  assert.deepEqual(more, [['Erreur dans le navigateur : RangeError (import)', { at: [] }]], 'only a kind already accepted that day');
+  assert.equal((await logged(() => report('URIError', 'home', later + 90_000_000))).length, 1);
 });
 
 test('the Worker refuses anything else than known words and positions', async () => {
   const good = { name: 'TypeError', place: 'media', at: [] };
   const refused = [null, { ...good, name: 'Louise Martin' }, { ...good, place: 'Annecy' }, { ...good, at: ['Louise Martin'] }, { ...good, at: ['a.js:1:2\nLouise'] }, { ...good, at: 'a.js:1:2' }, { ...good, at: Array(4).fill('a.js:1:2') }];
   const lines = await logged(async () => {
-    for (const body of refused) await assert.rejects(reportBrowserError(post(body)), { status: 400 });
-    await assert.rejects(reportBrowserError(post(good, { 'Content-Length': '5000' })), { status: 413 });
+    for (const body of refused) await assert.rejects(reportBrowserError(post(body), env), { status: 400 });
+    await assert.rejects(reportBrowserError(post(good, { 'Content-Length': '5000' }), env), { status: 413 });
   });
   assert.deepEqual(lines, []);
 });

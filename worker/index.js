@@ -7,7 +7,7 @@ import { changeActions, diffRecords, historyLimit } from '../src/history.js';
 import { planLink } from '../src/kinship.js';
 import { fileExtension, maxFileBytes, mediaNamePattern, mediaTypes, storedNames } from '../src/media.js';
 import { hasConfidential, shareableCopy } from '../src/share-export.js';
-import { authRoute, currentUser, requireUser, withSession } from './auth.js';
+import { authRoute, currentUser, forgetAttempts, requireUser, withSession } from './auth.js';
 import { HttpError, json, logError, normalizeEmail, readJson, secure } from './http.js';
 import { reportBrowserError } from './errors.js';
 import { backUpTrees } from './backups.js';
@@ -565,7 +565,7 @@ async function route(request, env) {
   if (!['GET', 'HEAD'].includes(method) && request.headers.get('Origin') !== url.origin) {
     throw new HttpError(403, 'Requête refusée.');
   }
-  if (pathname === '/api/errors' && method === 'POST') return reportBrowserError(request);
+  if (pathname === '/api/errors' && method === 'POST') return reportBrowserError(request, env);
   const auth = await authRoute(request, env, url);
   if (auth) return auth;
   if (pathname === '/api/me' && method === 'GET') {
@@ -630,5 +630,6 @@ export default {
   },
   async scheduled(controller, env) {
     await backUpTrees(env, controller.scheduledTime);
+    await forgetAttempts(env, controller.scheduledTime);
   },
 };

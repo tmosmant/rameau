@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import worker, { gunzip, gzip } from '../worker/index.js';
-import { totpCode } from '../worker/auth.js';
+import { network, totpCode } from '../worker/auth.js';
 import { maxPreviewFileBytes } from '../worker/limits.js';
 import { parseGedcom } from '../src/gedcom.js';
 import { createD1 } from './helpers/d1.js';
@@ -118,6 +118,61 @@ test('repeated wrong passwords are slowed down', async () => {
   assert.equal(blocked.status, 429);
 });
 
+test('simultaneous guesses do not go past the limit, and successes do not count', async () => {
+  const { call } = setup();
+  await call('/api/auth/signup', { method: 'POST', body: { email: 'a@example.org', password: passwordKey } });
+  const signIn = password => call('/api/auth/login', { method: 'POST', body: { email: 'a@example.org', password } });
+  for (let index = 0; index < 12; index += 1) assert.equal((await signIn(passwordKey)).status, 200);
+  const statuses = (await Promise.all(Array.from({ length: 40 }, () => signIn(otherKey)))).map(response => response.status);
+  assert.equal(statuses.filter(status => status === 401).length, 10);
+  assert.equal(statuses.filter(status => status === 429).length, 30);
+});
+
+test('signing in again gives no more tries at the second factor', async () => {
+  const { call, env, login } = setup();
+  await login('a@example.org');
+  await env.DB.prepare("UPDATE users SET totp_secret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', totp_enabled_at = 1").run();
+  const guess = async () => {
+    const { mfa } = await (await call('/api/auth/login', { method: 'POST', body: { email: 'a@example.org', password: passwordKey } })).json();
+    return (await call('/api/auth/code', { method: 'POST', body: { token: mfa, code: 'refuse' } })).status;
+  };
+  const statuses = [];
+  for (let index = 0; index < 8; index += 1) statuses.push(await guess());
+  assert.deepEqual(statuses, [401, 401, 401, 401, 401, 429, 429, 429]);
+  // Waiting a quarter of an hour each time is not enough either: the day has its own limit.
+  let refused = 0;
+  for (let index = 0; index < 40; index += 1) {
+    await env.DB.prepare("UPDATE auth_attempts SET window_start = 0 WHERE key LIKE 'mfa:%'").run();
+    if (await guess() === 401) refused += 1;
+  }
+  assert.equal(refused, 15);
+});
+
+test('testing which addresses have an account is slowed down', async () => {
+  const { call } = setup();
+  const probe = () => call('/api/auth/signup', { method: 'POST', body: { email: 'a@example.org', password: passwordKey } });
+  const statuses = [];
+  for (let index = 0; index < 12; index += 1) statuses.push((await probe()).status);
+  assert.deepEqual(statuses, [200, ...Array(9).fill(409), 429, 429]);
+});
+
+test('an IPv6 connection counts as one network', () => {
+  const of = address => network(new Request(origin, { headers: { 'CF-Connecting-IP': address } }));
+  assert.equal(of('192.0.2.7'), '192.0.2.7');
+  assert.equal(of('2001:db8:1:2:3:4:5:6'), '2001:db8:1:2::/64');
+  assert.equal(of('2001:db8:1:2::9'), '2001:db8:1:2::/64');
+  assert.equal(of('2001:db8::9'), '2001:db8:0:0::/64');
+  assert.notEqual(of('2001:db8:1:3::9'), of('2001:db8:1:2::9'));
+});
+
+test('a link of Rameau never leads to another site, and an empty request is no failure', async () => {
+  const { call } = setup();
+  for (const target of ['//evil.test', '/%5Cevil.test', '/%09/evil.test', '/%0A/evil.test', 'https://evil.test']) {
+    assert.equal((await call(`/api/auth/login?retour=${target}`)).headers.get('Location'), `${origin}/?compte=connexion`, target);
+  }
+  assert.equal((await call('/api/auth/login', { method: 'POST', body: null })).status, 400);
+});
+
 test('a code received by email recovers an account, confirms the address and claims accounts made before passwords', async () => {
   const { call, env } = setup();
   await env.DB.prepare('INSERT INTO users (id, email, created_at, email_verified_at) VALUES (?, ?, 1, 1)').bind('ancien', 'ancien@example.org').run();
@@ -189,7 +244,7 @@ test('shared trees wait until the address is confirmed, and confirming it evicts
 });
 
 test('two-factor codes from an app and recovery codes guard the sign-in', async () => {
-  const { call, login } = setup();
+  const { call, env, login } = setup();
   const cookie = await login('a@example.org');
   const { secret, uri } = await (await call('/api/account/totp/setup', { method: 'POST', cookie })).json();
   assert.match(uri, /^otpauth:\/\/totp\/Rameau%3Aa%40example\.org\?secret=[A-Z2-7]{32}&issuer=Rameau/);
@@ -215,6 +270,7 @@ test('two-factor codes from an app and recovery codes guard the sign-in', async 
   assert.equal((await call('/api/auth/code', { method: 'POST', body: { token: third.mfa, code: codes[0] } })).status, 401);
   for (let index = 0; index < 4; index += 1) await call('/api/auth/code', { method: 'POST', body: { token: third.mfa, code: '123456' } });
   assert.equal((await call('/api/auth/code', { method: 'POST', body: { token: third.mfa, code: codes[1] } })).status, 429);
+  await env.DB.prepare("UPDATE auth_attempts SET window_start = 0 WHERE key LIKE 'mfa:%'").run();
 
   // With the email code too, the second factor is still asked.
   const proof = await call('/api/auth/email', { access: await accessToken('a@example.org') });

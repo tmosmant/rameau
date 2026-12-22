@@ -41,11 +41,14 @@ export async function readJson(request) {
   if (!request.headers.get('Content-Type')?.startsWith('application/json')) {
     throw new HttpError(415, 'Requête attendue en JSON.');
   }
+  let body;
   try {
-    return await request.json();
+    body = await request.json();
   } catch {
-    throw new HttpError(400, 'Requête illisible.');
+    // Traité comme un contenu vide.
   }
+  if (body === null || typeof body !== 'object') throw new HttpError(400, 'Requête illisible.');
+  return body;
 }
 
 export function cookieValue(request, name) {
@@ -59,5 +62,6 @@ export function cookieValue(request, name) {
 /** Same-origin path to go back to after a redirect, or "/". */
 export function safeReturn(value) {
   const target = String(value ?? '/');
-  return target.startsWith('/') && !target.startsWith('//') && !target.startsWith('/\\') ? target : '/';
+  // Un navigateur ignore les tabulations et retours à la ligne : « /⇥/autre.site » mènerait ailleurs.
+  return /^\/(?![/\\])/.test(target) && !/[\x00-\x1f]/.test(target) ? target : '/';
 }
