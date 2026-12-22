@@ -165,3 +165,11 @@ export function adoptFiles(project, supplied) {
   }
   return names;
 }
+
+/** The local files a project refers to that are not among the given paths. Web addresses are not expected in an archive. */
+export function missingPaths(project, paths) {
+  const present = new Set(paths.map(normalPath));
+  const cited = files(project.roots).map(file => file.value.trim())
+    .filter(path => path && !storedName(path) && !/^(?!file:)[a-z][a-z0-9+.-]+:/i.test(path) && !present.has(normalPath(path)));
+  return [...new Set(cited)];
+}

@@ -80,6 +80,14 @@ export function createMedia(dialog, input, host) {
       <span class="media-label">${html(fallbackLabel(item))}</span></button></li>`;
   }
 
+  /** A file cited by an event, a family or a source: a thumbnail that opens the file in a new tab. */
+  function fileLink(name) {
+    const image = !name.endsWith('.pdf');
+    return `<a class="media-thumb media-link" data-open-file="${html(name)}" target="_blank" rel="noopener" title="Ouvrir dans un nouvel onglet">
+      <span class="media-frame"${image ? ` data-file="${html(name)}"` : ''}>${icon(image ? 'image' : 'file-text')}</span>
+      <span class="media-label">${image ? 'Photo' : 'Document PDF'}</span></a>`;
+  }
+
   /** The gallery, or an empty string when there is nothing to show nor to add. */
   function markup(id) {
     const list = items(id);
@@ -109,6 +117,7 @@ export function createMedia(dialog, input, host) {
   /** Loads the pictures of the gallery, and the first one as the portrait. */
   function hydrate(root, avatar) {
     for (const frame of root.querySelectorAll('[data-file]')) fill(frame, frame.dataset.file);
+    for (const link of root.querySelectorAll('[data-open-file]')) url(link.dataset.openFile).then(source => { link.href = source; }, () => {});
     const portrait = items().find(item => item.image && item.name);
     if (!portrait) return;
     const person = host.personId();
@@ -316,5 +325,5 @@ export function createMedia(dialog, input, host) {
     if (event.key === 'ArrowRight') step(1);
   });
 
-  return { markup, hydrate, showPortrait, loadPictures, open, choose, reset, index: () => shown };
+  return { markup, fileLink, hydrate, showPortrait, loadPictures, open, choose, reset, index: () => shown };
 }
