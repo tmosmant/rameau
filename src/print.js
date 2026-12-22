@@ -1,3 +1,4 @@
+import { t, tn } from './i18n.js';
 import { ancestorFan, ancestorTree } from './ancestor-chart.js';
 import { eventField, eventLabel, familyEventLabel } from './events.js';
 import { formatGedcomDate, formatPlace } from './gedcom.js';
@@ -57,7 +58,7 @@ export function drawingSheets(drawing, plan, title) {
       const content = drawing.content({ x, y, ...tile });
       if (!content) continue;
       const name = `${String.fromCharCode(65 + row % 26)}${row > 25 ? Math.floor(row / 26) : ''}${column + 1}`;
-      const where = columns * rows > 1 ? `Feuille ${name} · ligne ${row + 1} sur ${rows}, colonne ${column + 1} sur ${columns}` : '';
+      const where = columns * rows > 1 ? t`Feuille ${name} · ligne ${row + 1} sur ${rows}, colonne ${column + 1} sur ${columns}` : '';
       sheets.push({ column, row, name, html: `<section class="paper-sheet" data-style="width:${sheetWidth}mm">
         <svg viewBox="${[x, y, tile.width, tile.height].map(value => value.toFixed(2)).join(' ')}" data-style="width:${sheetWidth}mm;height:${drawingHeight}mm">${content}</svg>
         <p class="paper-caption"><span>${xml(title)}</span><span>${where}</span></p></section>` });
@@ -84,13 +85,12 @@ function weddingLine(project, family) {
   return family.node.children.filter(node => node.tag === 'MARR').map(node => {
     const label = familyEventLabel(project, family, node);
     const text = dateAndPlace(project, node);
-    return text && (label === 'Mariage' ? text : `${text} (${label.replace('Mariage ', '')})`);
+    return text && (label === t`Mariage` ? text : `${text} (${label.replace(t`Mariage` + ' ', '')})`);
   }).filter(Boolean).join(' ; ');
 }
 
-const legend = '<p class="paper-legend">° naissance · × mariage · † décès</p>';
+const legend = `<p class="paper-legend">° ${t`naissance · × mariage · † décès`}</p>`;
 const heading = (title, subtitle) => `<header class="paper-title"><h1>${xml(title)}</h1><p>${xml(subtitle)}</p></header>`;
-const plural = (count, word, words = `${word}s`) => `${count} ${count > 1 ? words : word}`;
 
 /** Ancestors generation by generation, with their Sosa numbers. */
 export function ancestorList(project, rootId, generations) {
@@ -103,13 +103,13 @@ export function ancestorList(project, rootId, generations) {
       const wife = number > 1 && number % 2 === 0 && known.has(number + 1) ? slots.find(slot => slot.number === number + 1).id : null;
       const family = wife && [...person.families].find(item => item.parents.has(id) && item.parents.has(wife));
       const wedding = family && weddingLine(project, family);
-      const details = first ? [`Déjà cité au nº ${formatNumber(first)}`] : [lifeLine(project, person), wedding && `× ${wedding}, avec le nº ${formatNumber(number + 1)}`].filter(Boolean);
+      const details = first ? [t`Déjà cité au nº ${formatNumber(first)}`] : [lifeLine(project, person), wedding && t`× ${wedding}, avec le nº ${formatNumber(number + 1)}`].filter(Boolean);
       return `<li><b class="paper-number">${formatNumber(number)}</b><div><strong>${xml(person.name)}</strong>${details.map(text => `<p>${xml(text)}</p>`).join('')}</div></li>`;
     }).join('');
-    return `<section><h2>Génération ${generation} · ${generationName(generation)}${generation > 1 ? ` <small>${formatNumber(found)} sur ${formatNumber(possible)}</small>` : ''}</h2><ol>${rows}</ol></section>`;
+    return `<section><h2>${t`Génération ${generation} · ${generationName(generation)}`}${generation > 1 ? ` <small>${t`${formatNumber(found)} sur ${formatNumber(possible)}`}</small>` : ''}</h2><ol>${rows}</ol></section>`;
   }).join('');
   const people = new Set(slots.map(slot => slot.id)).size - 1;
-  return `<article class="paper-document">${heading(`Ancêtres de ${project.people.get(rootId).name}`, `${plural(people, 'ancêtre')} · numérotation Sosa`)}${sections}${legend}</article>`;
+  return `<article class="paper-document">${heading(t`Ancêtres de ${project.people.get(rootId).name}`, `${tn(people, '{n} ancêtre', '{n} ancêtres')} · ${t`numérotation Sosa`}`)}${sections}${legend}</article>`;
 }
 
 /** Descendants, numbered 1, 1.1, 1.2… (d’Aboville), with each union. */
@@ -124,21 +124,21 @@ export function descendantList(project, rootId, generations = Infinity) {
         const { name } = project.people.get(other);
         const line = lifeLine(project, project.people.get(other));
         return `<strong>${xml(name)}</strong>${line ? ` (${xml(line)})` : ''}`;
-      }).join(' et ') || 'partenaire non renseigné';
+      }).join(t` et `) || t`partenaire non renseigné`;
       const below = depth >= generations ? '' : children.map(next => {
         child++;
         const label = `${number}.${child}`;
-        if (met.has(next)) return `<li><b class="paper-number">${label}</b><div><strong>${xml(project.people.get(next).name)}</strong><p>Déjà cité plus haut</p></div></li>`;
+        if (met.has(next)) return `<li><b class="paper-number">${label}</b><div><strong>${xml(project.people.get(next).name)}</strong><p>${t`Déjà cité plus haut`}</p></div></li>`;
         met.add(next);
         return render(next, label, depth + 1);
       }).join('');
-      return `<p class="paper-union">× ${wedding ? `${xml(wedding)}, avec ` : ''}${partner}</p>${below ? `<ol>${below}</ol>` : ''}`;
+      return `<p class="paper-union">× ${wedding ? t`${xml(wedding)}, avec ${partner}` : partner}</p>${below ? `<ol>${below}</ol>` : ''}`;
     }).join('');
     const line = lifeLine(project, person);
     return `<li><b class="paper-number">${number}</b><div><strong>${xml(person.name)}</strong>${line ? `<p>${xml(line)}</p>` : ''}</div>${unions}</li>`;
   };
   const body = render(rootId, '1', 1);
-  return `<article class="paper-document is-descent">${heading(`Descendants de ${project.people.get(rootId).name}`, plural(met.size - 1, 'descendant'))}<ol>${body}</ol>${legend}</article>`;
+  return `<article class="paper-document is-descent">${heading(t`Descendants de ${project.people.get(rootId).name}`, tn(met.size - 1, '{n} descendant', '{n} descendants'))}<ol>${body}</ol>${legend}</article>`;
 }
 
 /** How many generations are known below someone, themselves included. */

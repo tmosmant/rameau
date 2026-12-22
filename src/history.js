@@ -1,3 +1,4 @@
+import { listText, t } from './i18n.js';
 import { buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel } from './gedcom.js';
 
 // The history of a tree is a list of changes. A change holds the records it touched, before and
@@ -5,8 +6,8 @@ import { buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel } from '.
 
 export const historyLimit = 200;
 export const changeActions = {
-  create: 'Fiche ajoutée', edit: 'Fiche modifiée', link: 'Lien ajouté', unlink: 'Lien retiré', merge: 'Fiches fusionnées',
-  media: 'Photos ou documents modifiés', unmedia: 'Photo ou document supprimé', act: 'Acte lu et ajouté', undo: 'Annulation', redo: 'Rétablissement',
+  create: t`Fiche ajoutée`, edit: t`Fiche modifiée`, link: t`Lien ajouté`, unlink: t`Lien retiré`, merge: t`Fiches fusionnées`,
+  media: t`Photos ou documents modifiés`, unmedia: t`Photo ou document supprimé`, act: t`Acte lu et ajouté`, undo: t`Annulation|défaire`, redo: t`Rétablissement`,
 };
 
 /** The file of a deleted photo is erased, so bringing its record back would show nothing. */
@@ -54,7 +55,7 @@ const links = record => record.children.filter(child => linkTags.has(child.tag))
 
 const recordName = record => {
   const text = record?.tag === 'INDI' ? first(record, 'NAME')?.value.replace(/[/_]/g, ' ')
-    : record?.tag === 'OBJE' ? (first(first(record, 'FILE'), 'TITL') ?? first(record, 'TITL'))?.value || 'Sans titre' : first(record, 'TITL')?.value;
+    : record?.tag === 'OBJE' ? (first(first(record, 'FILE'), 'TITL') ?? first(record, 'TITL'))?.value || t`Sans titre` : first(record, 'TITL')?.value;
   return text?.replace(/\s+/g, ' ').trim() || '';
 };
 
@@ -67,7 +68,7 @@ export function revertChange(project, records) {
   const current = new Map(roots.filter(record => record.id).map(record => [record.id, record]));
   const blocked = record => {
     const name = recordName(record.after ?? record.before);
-    return new Error(`${name ? `« ${name} »` : 'Une famille concernée'} a encore changé depuis. Annule d’abord les modifications plus récentes.`);
+    return new Error(t`${name ? t`« ${name} »` : t`Une famille concernée`} a encore changé depuis. Annule d’abord les modifications plus récentes.`);
   };
   const removed = [];
   const restored = [];
@@ -121,7 +122,7 @@ export function revertChange(project, records) {
     roots.splice(roots.findIndex(root => root.id === record.id), 1);
   }
   const reverted = buildProject(roots);
-  if (!reverted.people.size) throw new Error('Cette modification a créé l’arbre : supprime plutôt l’arbre depuis son menu.');
+  if (!reverted.people.size) throw new Error(t`Cette modification a créé l’arbre : supprime plutôt l’arbre depuis son menu.`);
   return reverted;
 }
 
@@ -140,10 +141,10 @@ const pointer = /^@[^@]+@$/;
 /** A change in words: [{ title, status: 'added' | 'removed' | 'changed', lines: [{ label, before, after }] }]. */
 export function describeChange(project, records) {
   const touched = new Map(records.flatMap(({ id, before, after }) => [[id, after ?? before]]));
-  const nameOf = id => project.people.get(id)?.name || recordName(touched.get(id)) || recordName(project.records.get(id)) || 'Fiche supprimée';
+  const nameOf = id => project.people.get(id)?.name || recordName(touched.get(id)) || recordName(project.records.get(id)) || t`Fiche supprimée`;
   const text = node => pointer.test(node.value) ? nameOf(node.value) : node.tag === 'DATE' ? formatGedcomDate(node.value)
     : node.tag === 'PLAC' ? formatPlace(node.value, project.placesReversed)
-      : node.tag === 'SEX' ? ({ M: 'Homme', F: 'Femme', X: 'Autre', U: 'Inconnu' })[node.value.trim()] ?? node.value.trim()
+      : node.tag === 'SEX' ? ({ M: t`Homme`, F: t`Femme`, X: t`Autre`, U: t`Inconnu` })[node.value.trim()] ?? node.value.trim()
       : node.tag === 'NAME' ? node.value.replace(/[/_]/g, ' ').replace(/\s+/g, ' ').trim() : node.value.trim();
   const hidden = (record, node) => record.tag === 'INDI' && ['FAMC', 'FAMS'].includes(node.tag);
   function flatten(node, parentTag, path = '') {
@@ -154,7 +155,7 @@ export function describeChange(project, records) {
     return [...own, ...children.flatMap(child => flatten(child, node.tag, label))];
   }
   // The name under which Rameau keeps a file means nothing to a reader.
-  const read = record => record?.tag === 'OBJE' ? [{ label: 'Titre', text: recordName(record) }] : record ? record.children.filter(node => !hidden(record, node)).flatMap(node => flatten(node, record.tag)) : [];
+  const read = record => record?.tag === 'OBJE' ? [{ label: t`Titre`, text: recordName(record) }] : record ? record.children.filter(node => !hidden(record, node)).flatMap(node => flatten(node, record.tag)) : [];
 
   return records.map(({ before, after }) => {
     const record = after ?? before;
@@ -180,8 +181,8 @@ export function describeChange(project, records) {
     }
     for (const line of added) lines.push({ label: line.label, before: '', after: line.text });
     const partners = record.children.filter(child => ['HUSB', 'WIFE', 'PART'].includes(child.tag)).map(child => nameOf(child.value));
-    const title = record.tag === 'FAM' ? partners.length ? `Famille de ${partners.join(' et ')}` : 'Famille sans parents'
-      : record.tag === 'OBJE' ? 'Photo ou document' : record.tag === 'SOUR' ? `Source « ${recordName(record)} »` : recordName(record) || 'Fiche';
+    const title = record.tag === 'FAM' ? partners.length ? t`Famille de ${listText(partners)}` : t`Famille sans parents`
+      : record.tag === 'OBJE' ? t`Photo ou document` : record.tag === 'SOUR' ? t`Source « ${recordName(record)} »` : recordName(record) || t`Fiche`;
     return { title, status: !before ? 'added' : !after ? 'removed' : 'changed', lines };
   }).filter(item => item.lines.length || item.status !== 'changed');
 }

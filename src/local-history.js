@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { historyLimit } from './history.js';
 
 // The history of the trees kept on this device. It has its own database, so that a problem here
@@ -16,7 +17,7 @@ function openHistory() {
       };
       resolve(request.result);
     };
-    request.onerror = () => reject(new Error('L’historique est indisponible sur cet appareil.'));
+    request.onerror = () => reject(new Error(t`L’historique est indisponible sur cet appareil.`));
   }).catch(error => {
     connection = undefined;
     throw error;
@@ -31,7 +32,7 @@ async function run(mode, action) {
   return new Promise((resolve, reject) => {
     const request = action(transaction.objectStore('changes'));
     transaction.oncomplete = () => resolve(request?.result);
-    transaction.onabort = () => reject(new Error('L’historique est indisponible sur cet appareil.'));
+    transaction.onabort = () => reject(new Error(t`L’historique est indisponible sur cet appareil.`));
   });
 }
 
@@ -53,7 +54,7 @@ export async function listLocalChanges(tree) {
 
 export async function loadLocalChange(tree, revision) {
   const entry = await run('readonly', store => store.get([tree, revision]));
-  if (!entry) throw new Error('Cette modification n’est plus dans l’historique.');
+  if (!entry) throw new Error(t`Cette modification n’est plus dans l’historique.`);
   return entry.records;
 }
 

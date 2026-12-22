@@ -1,17 +1,14 @@
 import { lifeMap } from '../home.js';
 import { gedcomTool, kinshipTable, kinshipTool, printTool, republicanTables, republicanTool } from './widgets.js';
 
-const notice = '<p class="note">The tools on this site are in English. Rameau itself, where you edit your tree, is only in French for now.</p>';
-
 export default {
   home: {
     title: 'Rameau: free online family tree maker and GEDCOM viewer',
-    description: 'Build your family tree or open a GEDCOM file in your browser. Free, no account needed, and your data stays on your device. App in French.',
+    description: 'Build your family tree or open a GEDCOM file in your browser. Free, no account needed, and your data stays on your device. In English.',
     heading: 'Your family tree, simple and free',
     lead: 'Add your parents, grandparents and cousins, with their photos and stories. Start right away, even without an account.',
     tool: `<div class="actions"><a class="home-main" href="/?creer">Start my tree</a><a class="home-second" href="/en/open-gedcom-file">Open a GEDCOM file</a><a class="home-second" href="/arbre/exemple">See an example</a></div>`,
-    body: `${notice}
-      ${lifeMap({ open: name => `Open the profile of ${name}, in the example tree`, wedding: 'Wedding', map: 'Three generations of the example tree, from 1928 to today' })}
+    body: `${lifeMap({ open: name => `Open the profile of ${name}, in the example tree`, wedding: 'Wedding', map: 'Three generations of the example tree, from 1928 to today' })}
       <h2>What you can do with it</h2>
       <ul><li>See all your ancestors at once, as a tree or as a <a href="/arbre/exemple/ancetres/I8?forme=eventail">fan chart</a>.</li>
         <li>Find how two people are related, and the path between them.</li>
@@ -30,8 +27,7 @@ export default {
     heading: 'Open a GEDCOM file online',
     lead: 'Choose your .ged file and the tree appears. Without an account, there is nothing to install and the file is not uploaded.',
     tool: gedcomTool('en'),
-    body: `${notice}
-      <p class="note">If you are signed in to Rameau, the tree is also saved to your account.</p>
+    body: `<p class="note">If you are signed in to Rameau, the tree is also saved to your account.</p>
       <h2>What is a GEDCOM file?</h2>
       <p>It is the exchange format of genealogy. A .ged file holds people, dates, places, family links, notes and sources as plain text. Nearly every genealogy program and website can write one, so you can change tools without typing everything again.</p>
       <h2>What Rameau can read</h2>
@@ -61,7 +57,7 @@ export default {
       <h2>Degrees of kinship</h2>
       <p>In <strong>civil law</strong>, count the generations up from you to the common ancestor, then down to the other person: first cousins are in the 4th degree. Traditional <strong>canon law</strong> only counted the longer side: first cousins were in the 2nd degree. That is the count used for marriage dispensations in old Catholic registers.</p>
       <h2>In a real tree, it is automatic</h2>
-      <p>Rameau finds the link between any two people in your tree, by blood or by marriage. <a href="/arbre/exemple/outils/parente?qui=I2&amp;pour=I8">Try it on the example tree</a> (in French).</p>`,
+      <p>Rameau finds the link between any two people in your tree, by blood or by marriage. <a href="/arbre/exemple/outils/parente?qui=I2&amp;pour=I8">Try it on the example tree</a>.</p>`,
   },
   republican: {
     title: 'French Republican calendar converter (1792–1805)',
@@ -96,6 +92,6 @@ export default {
         <tr><th scope="row">Great-grandparents</th><td>8 to 15</td><td>8</td></tr><tr><th scope="row">Great-great-grandparents</th><td>16 to 31</td><td>16</td></tr>
         <tr><th scope="row">6th generation</th><td>32 to 63</td><td>32</td></tr></tbody></table>
       <h2>Print a tree that is already filled in</h2>
-      <p>Enter your family once in Rameau, or <a href="/en/open-gedcom-file">open a GEDCOM file</a>, and the fan chart fills itself in, up to 8 generations. <a href="/arbre/exemple/ancetres/I8?forme=eventail">See an example</a> (in French).</p>`,
+      <p>Enter your family once in Rameau, or <a href="/en/open-gedcom-file">open a GEDCOM file</a>, and the fan chart fills itself in, up to 8 generations. <a href="/arbre/exemple/ancetres/I8?forme=eventail">See an example</a>.</p>`,
   },
 };

@@ -2,6 +2,7 @@
 // the trees saved without an account would be lost to a plain redirect. So the old address first looks for some.
 // Without any, it sends the visitor on. Otherwise it opens /transfert at the new address, in a window,
 // and hands the trees over with their files and history. The originals stay where they are.
+import { t } from './i18n.js';
 import { listLocalTrees, loadLocalTree, receiveLocalTree } from './local-trees.js';
 import { listLocalChanges, receiveLocalChanges } from './local-history.js';
 import { listFiles, readFile, writeFile } from './media-store.js';
@@ -22,7 +23,7 @@ export const leftBehind = (trees, movedAt) => trees.filter(tree => !(tree.update
 export function placeFor(tree, existing, newId = () => crypto.randomUUID()) {
   if (!existing) return { id: tree.id, name: tree.name };
   if (existing.revision === tree.revision && existing.updatedAt === tree.updatedAt) return null;
-  return { id: newId(), name: `${tree.name} (ancienne adresse)` };
+  return { id: newId(), name: t`${tree.name} (ancienne adresse)` };
 }
 
 function settings() {
@@ -39,7 +40,7 @@ export async function settleAddress(icon) {
       location.replace('/');
       return forever;
     }
-    receive(showPage(icon, 'Transfert de tes arbres', 'Laisse cette fenêtre ouverte, elle se ferme toute seule.'));
+    receive(showPage(icon, t`Transfert de tes arbres`, t`Laisse cette fenêtre ouverte, elle se ferme toute seule.`));
     return forever;
   }
   // Offline, the new address may not open: stay on what this device has.
@@ -82,15 +83,15 @@ function showPage(icon, title, text) {
 
 function offer(icon, trees, target) {
   const one = trees.length === 1;
-  const { page, say } = showPage(icon, 'Rameau a déménagé sur rameau.org', one
-    ? 'Un arbre est enregistré dans ce navigateur, à l’ancienne adresse. Transfère-le pour le retrouver sur rameau.org, avec ses photos et son historique.'
-    : 'Ces arbres sont enregistrés dans ce navigateur, à l’ancienne adresse. Transfère-les pour les retrouver sur rameau.org, avec leurs photos et leur historique.');
+  const { page, say } = showPage(icon, t`Rameau a déménagé sur rameau.org`, one
+    ? t`Un arbre est enregistré dans ce navigateur, à l’ancienne adresse. Transfère-le pour le retrouver sur rameau.org, avec ses photos et son historique.`
+    : t`Ces arbres sont enregistrés dans ce navigateur, à l’ancienne adresse. Transfère-les pour les retrouver sur rameau.org, avec leurs photos et leur historique.`);
   const list = page.querySelector('ul');
   list.hidden = false;
   list.append(...trees.map(tree => Object.assign(document.createElement('li'), { textContent: tree.name })));
   const button = (className, text) => Object.assign(document.createElement('button'), { type: 'button', className, textContent: text });
-  const go = button('home-main', one ? 'Transférer mon arbre' : 'Transférer mes arbres');
-  const stay = button('home-plain', 'Rester ici pour cette fois');
+  const go = button('home-main', one ? t`Transférer mon arbre` : t`Transférer mes arbres`);
+  const stay = button('home-plain', t`Rester ici pour cette fois`);
   page.querySelector('.home-actions').append(go, stay);
   go.focus();
   return new Promise(resolve => {
@@ -107,7 +108,7 @@ function offer(icon, trees, target) {
         localStorage.setItem(movedKey, startedAt);
         location.replace(target);
       } catch (error) {
-        say(`${error.message} Rien n’est perdu : tes arbres sont toujours ici.`);
+        say(t`${error.message} Rien n’est perdu : tes arbres sont toujours ici.`);
         go.disabled = stay.disabled = false;
       }
     });
@@ -117,14 +118,14 @@ function offer(icon, trees, target) {
 /** Opens the new address and waits for its answer to each message: one tree or one file at a time, to spare the memory. */
 async function send(trees, say) {
   const target = window.open(newAddress + receivingPath, 'rameau-transfert', 'popup,width=520,height=420');
-  if (!target) throw new Error('Le navigateur a bloqué la fenêtre de rameau.org. Autorise-la, puis réessaie.');
+  if (!target) throw new Error(t`Le navigateur a bloqué la fenêtre de rameau.org. Autorise-la, puis réessaie.`);
   let answer = () => {};
   const listen = event => {
     if (event.source === target && event.origin === newAddress) answer(event.data);
   };
   window.addEventListener('message', listen);
   const heard = () => new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('rameau.org ne répond pas. Réessaie dans un instant.')), patience);
+    const timer = setTimeout(() => reject(new Error(t`rameau.org ne répond pas. Réessaie dans un instant.`)), patience);
     answer = data => {
       clearTimeout(timer);
       if (data?.error) reject(new Error(data.error));
@@ -137,10 +138,10 @@ async function send(trees, say) {
     return reply;
   };
   try {
-    say('Ouverture de rameau.org…');
+    say(t`Ouverture de rameau.org…`);
     await heard();
     for (const { id, name } of trees) {
-      say(`Transfert de « ${name} »…`);
+      say(t`Transfert de « ${name} »…`);
       const { tree, roots } = await loadLocalTree(id);
       const { place } = await tell({ step: 'place', tree });
       if (!place) continue;
@@ -167,7 +168,7 @@ function receive({ say }) {
   const steps = {
     async place({ tree }) {
       const place = placeFor(tree, (await listLocalTrees()).find(({ id }) => id === tree.id));
-      if (place) say(`Réception de « ${tree.name} »…`);
+      if (place) say(t`Réception de « ${tree.name} »…`);
       return { place };
     },
     file: ({ tree, name, type, bytes }) => writeFile(tree, name, new Blob([bytes], { type })),
@@ -190,7 +191,7 @@ function receive({ say }) {
     try {
       reply = { done: true, ...await steps[event.data.step](event.data) };
     } catch (error) {
-      reply = { error: error.message || 'Le transfert a échoué.' };
+      reply = { error: error.message || t`Le transfert a échoué.` };
     }
     opener.postMessage(reply, oldAddress);
   });

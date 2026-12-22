@@ -5,6 +5,20 @@ import { homeLinks, pages, renderPage, robots, sitemap } from '../src/pages/rend
 const icon = name => readFileSync(new URL(`../node_modules/lucide-static/icons/${name}.svg`, import.meta.url), 'utf8');
 const entry = '/src/pages/site.js';
 
+/** The application waits for its language (src/boot.js): its code is fetched meanwhile. */
+export function preloadApplication() {
+  return {
+    name: 'rameau-preload',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_, { path, bundle }) {
+        const main = path === '/index.html' && Object.values(bundle ?? {}).find(item => item.facadeModuleId?.endsWith('/src/main.js'));
+        if (main) return [main.fileName, ...main.imports].map(name => ({ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, href: `/${name}` }, injectTo: 'head' }));
+      },
+    },
+  };
+}
+
 /** Writes the text of the home page into index.html, and the pages of src/pages beside it. */
 export function sitePages() {
   let building = false;

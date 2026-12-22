@@ -3,6 +3,7 @@
 
 const pick = (sex, female, male) => sex === 'F' ? female : male;
 const repeat = (word, count) => word.repeat(Math.max(0, count));
+const englishOrdinal = number => `${number}${number % 100 > 10 && number % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][number % 10] ?? 'th'}`;
 
 export const mostGenerations = 6;
 
@@ -31,14 +32,15 @@ const ordinals = ['', 'first', 'second', 'third', 'fourth', 'fifth'];
 const times = ['', 'once', 'twice', 'three times', 'four times'];
 function english(up, down, sex) {
   const word = (female, male) => pick(sex, female, male);
-  const great = count => repeat('great-', count);
+  // Past what the page offers, a tree may go up many generations.
+  const great = count => count > 4 ? `${count}× great-` : repeat('great-', count);
   if (!down) return up === 1 ? word('mother', 'father') : `${great(up - 2)}${word('grandmother', 'grandfather')}`;
   if (!up) return down === 1 ? word('daughter', 'son') : `${great(down - 2)}${word('granddaughter', 'grandson')}`;
   if (up === 1 && down === 1) return word('sister', 'brother');
   if (up === 1) return `${great(down - 2)}${word('niece', 'nephew')}`;
   if (down === 1) return `${great(up - 2)}${word('aunt', 'uncle')}`;
   const removed = Math.abs(up - down);
-  return `${ordinals[Math.min(up, down) - 1]} cousin${removed ? ` ${times[removed]} removed` : ''}`;
+  return `${ordinals[Math.min(up, down) - 1] ?? englishOrdinal(Math.min(up, down) - 1)} cousin${removed ? ` ${times[removed] ?? `${removed} times`} removed` : ''}`;
 }
 
 const grados = ['', 'hermano', 'segundo', 'tercero', 'cuarto', 'quinto', 'sexto'];
@@ -50,12 +52,13 @@ function spanish(up, down, sex) {
   if (!up) return down === 1 ? ending('hijo') : down <= 4 ? ending(youngers[down - 1]) : `descendiente de ${down}.ª generación`;
   if (up === 1 && down === 1) return ending('hermano');
   const degree = Math.min(up, down);
-  if (up === down) return ending(`primo ${grados[degree - 1]}`);
+  const grado = number => grados[number] ?? `de ${number}.º grado`;
+  if (up === down) return ending(`primo ${grado(degree - 1)}`);
   // An uncle or a nephew, then how far: "tío abuelo segundo" is a first cousin of a grandparent.
   const [who, line] = up > down ? ['tío', elders] : ['sobrino', youngers];
   const far = Math.abs(up - down);
   const base = far <= 4 ? [who, line[far - 1]].filter(Boolean).join(' ') : `${who} de ${far}.ª generación`;
-  return ending([base, degree > 1 ? grados[degree] : ''].filter(Boolean).join(' '));
+  return ending([base, degree > 1 ? grado(degree) : ''].filter(Boolean).join(' '));
 }
 
 const terms = { fr: french, en: english, es: spanish };

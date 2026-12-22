@@ -1,13 +1,15 @@
+import { t } from './i18n.js';
+
 const people = [
-  ['André /Moreau/', 'M', '12 MAR 1928', '4 NOV 2005', 'Tours', 'Menuisier'],
-  ['Lucie /Bernard/', 'F', '27 DEC 1931', '18 JAN 2014', 'Amboise', 'Institutrice'],
-  ['Henri /Laurent/', 'M', '8 JUL 1930', '22 FEB 2009', 'Angers', 'Jardinier'],
-  ['Jeanne /Petit/', 'F', '3 OCT 1934', '30 AUG 2018', 'Saumur', 'Couturière'],
-  ['Philippe /Moreau/', 'M', '19 JAN 1958', '', 'Tours', 'Architecte'],
-  ['Catherine /Laurent/', 'F', '6 JUN 1961', '', 'Angers', 'Bibliothécaire'],
-  ['Mathieu /Moreau/', 'M', '24 APR 1986', '', 'Tours', 'Photographe'],
-  ['Élise /Moreau/', 'F', '11 SEP 1990', '', 'Tours', 'Illustratrice'],
-  ['Thomas /Moreau/', 'M', '2 DEC 1994', '', 'Blois', 'Ingénieur'],
+  ['André /Moreau/', 'M', '12 MAR 1928', '4 NOV 2005', 'Tours', t`Menuisier`],
+  ['Lucie /Bernard/', 'F', '27 DEC 1931', '18 JAN 2014', 'Amboise', t`Institutrice`],
+  ['Henri /Laurent/', 'M', '8 JUL 1930', '22 FEB 2009', 'Angers', t`Jardinier`],
+  ['Jeanne /Petit/', 'F', '3 OCT 1934', '30 AUG 2018', 'Saumur', t`Couturière`],
+  ['Philippe /Moreau/', 'M', '19 JAN 1958', '', 'Tours', t`Architecte`],
+  ['Catherine /Laurent/', 'F', '6 JUN 1961', '', 'Angers', t`Bibliothécaire`],
+  ['Mathieu /Moreau/', 'M', '24 APR 1986', '', 'Tours', t`Photographe`],
+  ['Élise /Moreau/', 'F', '11 SEP 1990', '', 'Tours', t`Illustratrice`],
+  ['Thomas /Moreau/', 'M', '2 DEC 1994', '', 'Blois', t`Ingénieur`],
 ];
 
 const individuals = people.map(([name, sex, birth, death, place, job], index) =>

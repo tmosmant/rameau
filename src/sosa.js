@@ -1,5 +1,7 @@
 // Sosa-Stradonitz numbering: a person is 1, the father of n is 2n and the mother 2n + 1.
 
+import { formatCount, t } from './i18n.js';
+
 // Numbers stay exact well past any real tree, and loops or heavy pedigree collapse stay bounded.
 const deepest = 50;
 const mostSlots = 20000;
@@ -66,7 +68,7 @@ export function ancestorCoverage(slots) {
   return rows;
 }
 
-const names = ['', 'Personne de départ', 'Parents', 'Grands-parents', 'Arrière-grands-parents'];
-export const generationName = generation => names[generation] ?? `Arrière-grands-parents (${generation - 3}e degré)`;
+const names = ['', t`Personne de départ`, t`Parents`, t`Grands-parents`, t`Arrière-grands-parents`];
+export const generationName = generation => names[generation] ?? t`Arrière-grands-parents (${generation - 3}e degré)`;
 
-export const formatNumber = number => number.toLocaleString('fr-FR').replace(/\s/g, '\u00a0');
+export const formatNumber = number => formatCount(number).replace(/\s/g, '\u00a0');

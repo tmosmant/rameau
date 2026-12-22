@@ -1,19 +1,13 @@
 import { dayNumber } from './day-number.js';
+import { dateWords, linkDate } from './date-words.js';
+import { ordinal, t } from './i18n.js';
 import { republicanDay, roman } from './republican.js';
 
 // GEDCOM 7 names the calendar in the date itself: "JULIAN 25 DEC 1699", "FRENCH_R 12 GERM 6".
 
-const republican = {
-  VEND: 'vendémiaire', BRUM: 'brumaire', FRIM: 'frimaire', NIVO: 'nivôse', PLUV: 'pluviôse', VENT: 'ventôse', GERM: 'germinal',
-  FLOR: 'floréal', PRAI: 'prairial', MESS: 'messidor', THER: 'thermidor', FRUC: 'fructidor', COMP: 'jour complémentaire',
-};
-const hebrew = {
-  TSH: 'tichri', CSH: 'hechvan', KSL: 'kislev', TVT: 'tevet', SHV: 'chevat', ADR: 'adar', ADS: 'adar II',
-  NSN: 'nissan', IYR: 'iyar', SVN: 'sivan', TMZ: 'tamouz', AAV: 'av', ELL: 'eloul',
-};
-const republicanCodes = Object.keys(republican);
+const republicanCodes = ['VEND', 'BRUM', 'FRIM', 'NIVO', 'PLUV', 'VENT', 'GERM', 'FLOR', 'PRAI', 'MESS', 'THER', 'FRUC', 'COMP'];
+const hebrewCodes = ['TSH', 'CSH', 'KSL', 'TVT', 'SHV', 'ADR', 'ADS', 'NSN', 'IYR', 'SVN', 'TMZ', 'AAV', 'ELL'];
 const gregorianCodes = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-const frenchMonths = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const pattern = /\b(GREGORIAN|JULIAN|FRENCH_R|HEBREW) (?:(?:(\d{1,2}) )?([A-Z]{3,4}) )?(\d{1,4})\b/g;
 
 const parts = days => {
@@ -68,18 +62,18 @@ export function readOtherCalendar(text) {
 export const gregorianYears = value => value.replace(pattern, (date, calendar, day, month, year) =>
   calendar === 'GREGORIAN' ? year : String(readOtherCalendar(date)?.year ?? (calendar === 'JULIAN' ? year : '')));
 
-/** Writes the dates of other calendars in French, with their Gregorian equivalent when a day is given. */
+/** Writes the dates of other calendars in words, with their Gregorian equivalent when a day is given. */
 export function describeCalendars(value) {
   return value.replace(pattern, (date, calendar, day, month, year) => {
     if (calendar === 'GREGORIAN') return [day, month, year].filter(Boolean).join(' ');
-    if (calendar === 'HEBREW') return `${[day, hebrew[month] ?? month, year].filter(Boolean).join(' ')} (calendrier hébraïque)`;
+    if (calendar === 'HEBREW') return t`${[day, dateWords.hebrew[hebrewCodes.indexOf(month)] ?? month, year].filter(Boolean).join(' ')} (calendrier hébraïque)`;
     const known = readOtherCalendar(date);
-    const equivalent = known?.day ? `${known.day} ${frenchMonths[known.month - 1]} ${known.year}` : '';
+    const equivalent = known?.day ? linkDate(`${known.day} ${dateWords.months[known.month - 1]} ${known.year}`) : '';
     if (calendar === 'JULIAN') {
-      return `${[day, month, year].filter(Boolean).join(' ')} (calendrier julien${equivalent && `, soit le ${equivalent}`})`;
+      return equivalent ? t`${[day, month, year].filter(Boolean).join(' ')} (calendrier julien, soit le ${equivalent})` : t`${[day, month, year].filter(Boolean).join(' ')} (calendrier julien)`;
     }
-    const name = republican[month] ?? month;
-    const text = [month === 'COMP' && day ? `${day}e` : day, name, `an ${roman(Number(year))}`].filter(Boolean).join(' ');
+    const name = dateWords.republican[republicanCodes.indexOf(month)] ?? month;
+    const text = [month === 'COMP' && day ? ordinal(Number(day)) : day, name, t`an ${roman(Number(year))}`].filter(Boolean).join(' ');
     return equivalent ? `${text} (${equivalent})` : text;
   });
 }

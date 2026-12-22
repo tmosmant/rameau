@@ -42,7 +42,7 @@ const about = {
   '@graph': [
     { '@type': 'WebSite', '@id': `${origin}/#site`, url: `${origin}/`, name: 'Rameau', alternateName: ['Rameau généalogie', 'rameau.org'], inLanguage: ['fr', 'en', 'es'] },
     {
-      '@type': 'WebApplication', name: 'Rameau', url: `${origin}/`, image: `${origin}/icons/rameau-512.png`, inLanguage: 'fr',
+      '@type': 'WebApplication', name: 'Rameau', url: `${origin}/`, image: `${origin}/icons/rameau-512.png`, inLanguage: ['fr', 'en', 'es'],
       applicationCategory: 'LifestyleApplication', operatingSystem: 'Web', browserRequirements: 'JavaScript',
       description: 'Application de généalogie en ligne : créer un arbre généalogique, ouvrir et exporter des fichiers GEDCOM.',
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },

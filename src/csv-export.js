@@ -1,10 +1,12 @@
 // The list of people as a spreadsheet: one line each, in the order of the file.
 
+import { t } from './i18n.js';
+
 const columns = [
-  ['Prénoms', person => person.given],
-  ['Nom', person => person.surname],
-  ['Année de naissance', person => person.birth],
-  ['Lieu de naissance', person => person.place],
+  [t`Prénoms`, person => person.given],
+  [t`Nom|famille`, person => person.surname],
+  [t`Année de naissance`, person => person.birth],
+  [t`Lieu de naissance`, person => person.place],
 ];
 
 function cell(value) {

@@ -1,4 +1,6 @@
-import { monthNames } from './dates.js';
+import { dateWords } from './date-words.js';
+import { listText, locale, t, tn } from './i18n.js';
+import { yearsText } from './dates.js';
 import { createHistoryTab } from './history-view.js';
 import { familyOverview } from './kinship.js';
 import { keyDates, weddingName } from './key-dates.js';
@@ -9,9 +11,8 @@ import { searchPeople } from './person-search.js';
 import { findRelationship } from './relationship.js';
 import { checkTree } from './tree-checks.js';
 
-const tabs = { dates: ['Dates à fêter', 'cake'], kinship: ['Lien de parenté', 'waypoints'], checks: ['Vérification', 'list-checks'], lists: ['Listes', 'list'], stats: ['Statistiques', 'chart-no-axes-column'], history: ['Historique', 'history'] };
+const tabs = { dates: [t`Dates à fêter`, 'cake'], kinship: [t`Lien de parenté`, 'waypoints'], checks: [t`Vérification`, 'list-checks'], lists: [t`Listes`, 'list'], stats: [t`Statistiques`, 'chart-no-axes-column'], history: [t`Historique`, 'history'] };
 const pageSize = 60;
-const shortMonths = ['janv.', 'févr.', 'mars', 'avril', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 
 /**
  * The tools window: coming anniversaries, relationship between two people, checks of the tree, lists, figures and history.
@@ -43,27 +44,27 @@ export function createTools(dialog, host) {
   const word = (id, female, male, other) => ({ F: female, M: male })[person(id).sex] ?? other;
   const avatar = id => `<span class="avatar ${host.avatarTone(person(id))}" aria-hidden="true">${html(person(id).initials)}</span>`;
   const empty = (symbol, title, text) => `<div class="tool-empty">${icon(symbol)}<strong>${title}</strong><p>${text}</p></div>`;
-  const more = total => total > shown ? `<button type="button" class="add-button" data-more>Afficher la suite (${total - shown})</button>` : '';
+  const more = total => total > shown ? `<button type="button" class="add-button" data-more>${t`Afficher la suite (${total - shown})`}</button>` : '';
 
   const history = createHistoryTab(host, { empty, refresh: () => { if (tab === 'history') refresh(); } });
 
   // --- Coming dates -------------------------------------------------------
 
-  const filters = { celebrate: 'À fêter', memory: 'En mémoire', all: 'Tout' };
+  const filters = { celebrate: t`À fêter`, memory: t`En mémoire`, all: t`Tout` };
 
   function dateRow({ kind, living, people, next, years, round }) {
-    const names = people.map(id => person(id).name).join(' et ');
-    const age = `${years} an${years > 1 ? 's' : ''}`;
-    const what = kind === 'wedding' ? [`${age} de mariage`, weddingName(years)].filter(Boolean).join(' · ')
-      : kind === 'death' ? `${word(people[0], 'Morte', 'Mort', 'Mort(e)')} il y a ${age}`
-        : living ? `Fête ses ${age}` : `${word(people[0], 'Née', 'Né', 'Né(e)')} il y a ${age}`;
-    const when = next.inDays === 0 ? 'Aujourd’hui' : next.inDays === 1 ? 'Demain' : next.inDays <= 30 ? `Dans ${next.inDays} jours`
-      : new Date(next.year, next.month - 1, next.day).toLocaleDateString('fr-FR', { weekday: 'long' });
+    const names = listText(people.map(id => person(id).name));
+    const age = yearsText(years);
+    const what = kind === 'wedding' ? [t`${age} de mariage`, weddingName(years)].filter(Boolean).join(' · ')
+      : kind === 'death' ? word(people[0], t`Morte il y a ${age}`, t`Mort il y a ${age}`, t`Mort(e) il y a ${age}`)
+        : living ? t`Fête ses ${age}` : word(people[0], t`Née il y a ${age}`, t`Né il y a ${age}`, t`Né(e) il y a ${age}`);
+    const when = next.inDays === 0 ? t`Aujourd’hui` : next.inDays === 1 ? t`Demain` : next.inDays <= 30 ? t`Dans ${next.inDays} jours`
+      : new Date(next.year, next.month - 1, next.day).toLocaleDateString(locale, { weekday: 'long' });
     return `<li><button type="button" class="date-row" data-open="${html(people[0])}">
-      <span class="date-day"><strong>${next.day}</strong><small>${shortMonths[next.month - 1]}</small></span>
+      <span class="date-day"><strong>${next.day}</strong><small>${dateWords.short[next.month - 1]}</small></span>
       <span class="date-kind is-${living ? kind : 'memory'}">${icon(kind === 'wedding' ? 'gem' : kind === 'death' ? 'flower-2' : living ? 'cake' : 'baby')}</span>
       <span class="date-text"><strong>${html(names)}</strong><small>${html(what)}</small></span>
-      ${round ? '<span class="date-round">Compte rond</span>' : ''}
+      ${round ? `<span class="date-round">${t`Compte rond`}</span>` : ''}
       <span class="date-when${next.inDays < 2 ? ' is-near' : ''}">${when}</span>
     </button></li>`;
   }
@@ -71,8 +72,8 @@ export function createTools(dialog, host) {
   function datesMarkup() {
     const list = dates().filter(item => filter === 'all' || item.living === (filter === 'celebrate'));
     const now = new Date();
-    const group = ({ next }) => next.inDays === 0 ? 'Aujourd’hui' : next.inDays <= 7 ? 'Dans les 7 jours'
-      : `${monthNames[next.month - 1]}${next.year === now.getFullYear() ? '' : ` ${next.year}`}`;
+    const group = ({ next }) => next.inDays === 0 ? t`Aujourd’hui` : next.inDays <= 7 ? t`Dans les 7 jours`
+      : `${dateWords.months[next.month - 1]}${next.year === now.getFullYear() ? '' : ` ${next.year}`}`;
     let current = '';
     const rows = list.slice(0, shown).map(item => {
       const title = group(item);
@@ -80,18 +81,18 @@ export function createTools(dialog, host) {
       current = title;
       return heading + dateRow(item);
     }).join('');
-    return `<div class="segmented tool-filter" role="radiogroup" aria-label="Dates à afficher">${Object.entries(filters).map(([value, label]) =>
+    return `<div class="segmented tool-filter" role="radiogroup" aria-label="${t`Dates à afficher`}">${Object.entries(filters).map(([value, label]) =>
       `<label><input type="radio" name="date-filter" value="${value}"${value === filter ? ' checked' : ''}><span>${label}</span></label>`).join('')}</div>
-      ${list.length ? `${rows}</ul>${more(list.length)}` : empty('cake', filter === 'memory' ? 'Aucune date à rappeler' : 'Aucune date à fêter',
-    'Une date apparaît ici quand la fiche indique le jour et le mois. Une année seule ne suffit pas.')}
-      ${filter === 'memory' || !list.length ? '' : '<p class="tool-note">Une personne sans décès indiqué est supposée vivante jusqu’à 110 ans.</p>'}`;
+      ${list.length ? `${rows}</ul>${more(list.length)}` : empty('cake', filter === 'memory' ? t`Aucune date à rappeler` : t`Aucune date à fêter`,
+    t`Une date apparaît ici quand la fiche indique le jour et le mois. Une année seule ne suffit pas.`)}
+      ${filter === 'memory' || !list.length ? '' : `<p class="tool-note">${t`Une personne sans décès indiqué est supposée vivante jusqu’à 110 ans.`}</p>`}`;
   }
 
   // --- Relationship -------------------------------------------------------
 
   const node = (id, edge = false) => id ? `<button type="button" class="kin-node${edge ? ' is-edge' : ''}" data-open="${html(id)}">
-      ${avatar(id)}<span><strong>${html(person(id).name)}</strong><small>${html(host.lifespan(person(id)) || 'Dates inconnues')}</small></span></button>`
-    : '<span class="kin-node is-unknown">Parents non renseignés</span>';
+      ${avatar(id)}<span><strong>${html(person(id).name)}</strong><small>${html(host.lifespan(person(id)) || t`Dates inconnues`)}</small></span></button>`
+    : `<span class="kin-node is-unknown">${t`Parents non renseignés`}</span>`;
 
   function diagram({ link, steps }) {
     const { a, b } = pair;
@@ -101,25 +102,25 @@ export function createTools(dialog, host) {
     }
     const column = ids => `<ol class="kin-chain">${ids.map(id => `<li>${node(id, edge(id))}</li>`).join('')}</ol>`;
     if (!link.up || !link.down) return column([link.ancestors[0], ...link.sideA, ...link.sideB]);
-    return `<div class="kin-tree"><p class="kin-caption">${link.ancestors.length > 1 ? 'Ancêtres communs' : 'Ancêtre commun'}</p>
+    return `<div class="kin-tree"><p class="kin-caption">${link.ancestors.length > 1 ? t`Ancêtres communs` : t`Ancêtre commun`}</p>
       <div class="kin-top">${link.ancestors.map(id => node(id)).join('')}</div>
       <div class="kin-sides">${column(link.sideB)}${column(link.sideA)}</div></div>`;
   }
 
   function relationMarkup() {
     const { a, b } = pair;
-    if (!a || !b) return empty('waypoints', 'Choisis deux personnes', 'Rameau cherche leurs ancêtres communs, ou les mariages qui les relient.');
+    if (!a || !b) return empty('waypoints', t`Choisis deux personnes`, t`Rameau cherche leurs ancêtres communs, ou les mariages qui les relient.`);
     const found = results().relation?.key === `${a} ${b}` ? results().relation.value : findRelationship(project(), a, b);
     results().relation = { key: `${a} ${b}`, value: found };
-    if (!found) return empty('waypoints', 'Aucun lien trouvé', `Rien ne relie ${html(person(a).name)} et ${html(person(b).name)} dans cet arbre.`);
-    if (found.type === 'same') return empty('user', 'C’est la même personne', 'Choisis deux personnes différentes.');
+    if (!found) return empty('waypoints', t`Aucun lien trouvé`, t`Rien ne relie ${html(person(a).name)} et ${html(person(b).name)} dans cet arbre.`);
+    if (found.type === 'same') return empty('user', t`C’est la même personne`, t`Choisis deux personnes différentes.`);
     const back = found.type === 'chain' ? null : findRelationship(project(), b, a);
-    const facts = [back && `Dans l’autre sens : ${back.sentence}`, found.detail,
+    const facts = [back && t`Dans l’autre sens : ${back.sentence}`, found.detail,
       ...found.details ?? [],
       ...found.others.map(other => other.ancestors.length
-        ? `Autre lien : ${other.title}, par ${other.ancestors.map(id => person(id).name).join(' et ')}.` : `Aussi : ${other.title}.`)].filter(Boolean);
+        ? t`Autre lien : ${other.title}, par ${listText(other.ancestors.map(id => person(id).name))}.` : t`Aussi : ${other.title}.`)].filter(Boolean);
     return `<div class="kin-result"><div><p class="kin-sentence">${html(found.sentence)}</p>${facts.map(text => `<p>${html(text)}</p>`).join('')}</div>
-        <button type="button" class="secondary" data-path>${icon('network')} Voir dans l’arbre</button></div>
+        <button type="button" class="secondary" data-path>${icon('network')} ${t`Voir dans l’arbre`}</button></div>
       ${diagram(found)}`;
   }
 
@@ -127,13 +128,13 @@ export function createTools(dialog, host) {
     const id = pair[side];
     return `<div class="kin-picker"><label for="kin-${side}">${label}</label>
       <div class="link-search">${id ? avatar(id) : icon('search')}<input id="kin-${side}" data-side="${side}" type="search" role="combobox" aria-expanded="false"
-        aria-autocomplete="list" aria-controls="kin-${side}-results" placeholder="Nom ou prénom…" autocomplete="off" value="${html(id ? person(id).name : '')}"></div>
-      <ul id="kin-${side}-results" class="kin-options" role="listbox" aria-label="Personnes trouvées" hidden></ul></div>`;
+        aria-autocomplete="list" aria-controls="kin-${side}-results" placeholder="${t`Nom ou prénom…`}" autocomplete="off" value="${html(id ? person(id).name : '')}"></div>
+      <ul id="kin-${side}-results" class="kin-options" role="listbox" aria-label="${t`Personnes trouvées`}" hidden></ul></div>`;
   }
 
-  const kinshipMarkup = () => `<div class="kin-form">${picker('b', 'Qui est')}
-      <button type="button" class="icon-button" data-swap aria-label="Inverser les deux personnes" title="Inverser">${icon('arrow-left-right')}</button>
-      ${picker('a', 'pour')}</div>
+  const kinshipMarkup = () => `<div class="kin-form">${picker('b', t`Qui est`)}
+      <button type="button" class="icon-button" data-swap aria-label="${t`Inverser les deux personnes`}" title="${t`Inverser`}">${icon('arrow-left-right')}</button>
+      ${picker('a', t`pour`)}</div>
     <div id="kin-result" aria-live="polite">${relationMarkup()}</div>`;
 
   function renderOptions(input) {
@@ -141,7 +142,7 @@ export function createTools(dialog, host) {
     const { matches } = searchPeople(project().people.values(), input.value, 7);
     list.innerHTML = matches.map((match, index) => `<li role="option" id="kin-option-${index}" aria-selected="${!index}" data-pick="${html(match.id)}">
       <strong>${html(match.name)}</strong><small>${html([host.lifespan(match), match.place].filter(Boolean).join(' · '))}</small></li>`).join('')
-      || '<li class="link-hint">Personne de ce nom dans l’arbre.</li>';
+      || `<li class="link-hint">${t`Personne de ce nom dans l’arbre.`}</li>`;
     toggleOptions(input, Boolean(input.value.trim()));
   }
   function toggleOptions(input, open) {
@@ -172,16 +173,16 @@ export function createTools(dialog, host) {
   function duplicateCard({ key, people, reasons }) {
     const side = id => {
       const { origins, unions } = familyOverview(project(), id);
-      const names = ids => ids.map(other => person(other).name).join(' et ');
-      const lines = [host.lifespan(person(id)) || 'Dates inconnues', person(id).place,
-        origins.some(item => item.parents.length) && `Parents : ${names(origins.flatMap(item => item.parents))}`,
-        unions.some(item => item.partners.length) && `Avec : ${names(unions.flatMap(item => item.partners))}`].filter(Boolean);
+      const names = ids => listText(ids.map(other => person(other).name));
+      const lines = [host.lifespan(person(id)) || t`Dates inconnues`, person(id).place,
+        origins.some(item => item.parents.length) && t`Parents : ${names(origins.flatMap(item => item.parents))}`,
+        unions.some(item => item.partners.length) && t`Avec : ${names(unions.flatMap(item => item.partners))}`].filter(Boolean);
       return `<button type="button" class="twin" data-open="${html(id)}"><strong>${html(person(id).name)}</strong>${lines.map(line => `<small>${html(line)}</small>`).join('')}</button>`;
     };
     return `<li class="check-card"><div class="twins">${people.map(side).join('')}</div>
       <div class="check-foot"><p>${html(`${reasons.join(', ')}.`.replace(/^./, char => char.toUpperCase()))}</p>
-      <button type="button" class="section-edit is-quiet" data-ignore="${html(key)}">Deux personnes différentes</button>
-      ${host.canEdit() && !mergeError(project(), ...people) ? `<button type="button" class="secondary" data-merge="${html(key)}">${icon('merge')} Fusionner…</button>` : ''}</div></li>`;
+      <button type="button" class="section-edit is-quiet" data-ignore="${html(key)}">${t`Deux personnes différentes`}</button>
+      ${host.canEdit() && !mergeError(project(), ...people) ? `<button type="button" class="secondary" data-merge="${html(key)}">${icon('merge')} ${t`Fusionner…`}</button>` : ''}</div></li>`;
   }
 
   function issueCard({ key, level, title, detail, people, section }) {
@@ -189,19 +190,19 @@ export function createTools(dialog, host) {
       <div class="check-text"><strong>${html(title)}</strong><p>${html(detail)}</p>
         <p class="check-people">${[...new Set(people)].map(id => `<button type="button" class="inline-link" data-open="${html(id)}">${html(person(id).name)}</button>`).join(' ')}</p></div>
       <div class="check-actions">${host.canEdit() && people.length === 1 && section
-    ? `<button type="button" class="section-edit" data-fix="${html(people[0])}" data-section="${section}">${icon('pencil')} Corriger</button>` : ''}
-        <button type="button" class="section-edit is-quiet" data-ignore="${html(key)}">Ignorer</button></div></li>`;
+    ? `<button type="button" class="section-edit" data-fix="${html(people[0])}" data-section="${section}">${icon('pencil')} ${t`Corriger`}</button>` : ''}
+        <button type="button" class="section-edit is-quiet" data-ignore="${html(key)}">${t`Ignorer`}</button></div></li>`;
   }
 
   function checksMarkup() {
     const { duplicates, issues, ignored } = pending();
     const section = (title, text, items, render) => items.length ? `<h3 class="tool-heading">${title} (${items.length})</h3><p class="tool-note">${text}</p>
       <ul class="check-list">${items.slice(0, shown).map(render).join('')}</ul>${more(items.length)}` : '';
-    return `${notice ? `<p class="tool-notice" role="status">${html(notice)} <button type="button" class="link-button" data-tab="history">Voir l’historique pour annuler</button></p>` : ''}
-      ${duplicates.length + issues.length ? '' : empty('circle-check', 'Rien à signaler', 'Aucun doublon ni date impossible dans cet arbre.')}
-      ${section('Doublons possibles', 'La même personne semble avoir deux fiches. Compare-les, puis fusionne-les si c’est bien elle.', duplicates, duplicateCard)}
-      ${section('Incohérences', 'Dates ou liens impossibles, ou très improbables. Les dates approximatives sont prises avec leur marge.', issues, issueCard)}
-      ${ignored ? `<p class="tool-note">${ignored > 1 ? `${ignored} signalements ignorés` : '1 signalement ignoré'}. <button type="button" class="link-button" data-restore>Réafficher</button></p>` : ''}`;
+    return `${notice ? `<p class="tool-notice" role="status">${html(notice)} <button type="button" class="link-button" data-tab="history">${t`Voir l’historique pour annuler`}</button></p>` : ''}
+      ${duplicates.length + issues.length ? '' : empty('circle-check', t`Rien à signaler`, t`Aucun doublon ni date impossible dans cet arbre.`)}
+      ${section(t`Doublons possibles`, t`La même personne semble avoir deux fiches. Compare-les, puis fusionne-les si c’est bien elle.`, duplicates, duplicateCard)}
+      ${section(t`Incohérences`, t`Dates ou liens impossibles, ou très improbables. Les dates approximatives sont prises avec leur marge.`, issues, issueCard)}
+      ${ignored ? `<p class="tool-note">${tn(ignored, '{n} signalement ignoré', '{n} signalements ignorés')}. <button type="button" class="link-button" data-restore>${t`Réafficher`}</button></p>` : ''}`;
   }
 
   // --- Window -------------------------------------------------------------
@@ -345,6 +346,6 @@ export function createTools(dialog, host) {
     /** What to print when the window shows a list, or null. */
     printable: () => dialog.open && tab === 'lists' ? lists.listDocument() : null,
     /** Names celebrated today, for the button that opens the window. */
-    today: () => dates().filter(item => item.living && item.next.inDays === 0).map(item => item.people.map(id => person(id).name).join(' et ')),
+    today: () => dates().filter(item => item.living && item.next.inDays === 0).map(item => listText(item.people.map(id => person(id).name))),
   };
 }

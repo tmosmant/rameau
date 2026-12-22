@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { buildProject } from './gedcom.js';
 
 // Photos and documents of a profile. The GEDCOM only holds references (OBJE records whose FILE is
@@ -74,7 +75,7 @@ export const storedNames = project => new Set(files(project.roots).map(file => s
 function edit(project, personId, change) {
   const roots = structuredClone(project.roots);
   const person = roots.find(item => item.id === personId && item.tag === 'INDI');
-  if (!person) throw new Error('Cette personne n’existe plus.');
+  if (!person) throw new Error(t`Cette personne n’existe plus.`);
   change(person, roots);
   return buildProject(roots);
 }

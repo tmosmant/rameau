@@ -1,11 +1,13 @@
 // Keyboard shortcuts: the table shown by the help, and what each key does.
 
+import { t } from './i18n.js';
+
 /** Groups for the help window: [title, [[keys, what it does], …]]. */
 export const shortcutHelp = [
-  ['Partout', [[['/'], 'Rechercher une personne'], [['M'], 'Ouvrir le menu des arbres'], [['N'], 'Ajouter une personne'], [['Ctrl', 'P'], 'Imprimer ou créer un PDF'], [['?'], 'Afficher cette aide'], [['Échap'], 'Fermer la fenêtre']]],
-  ['Dans l’arbre', [[['←', '↑', '→', '↓'], 'Aller à la personne voisine'], [['Maj', '← ↑ → ↓'], 'Déplacer la vue'], [['Entrée'], 'Ouvrir sa fiche'], [['E'], 'Modifier sa fiche'], [['C'], 'Les proches'], [['A'], 'Vue des ancêtres'], [['T'], 'Tout l’arbre'], [['+', '−'], 'Zoomer, dézoomer'], [['0'], 'Recentrer'], [['X'], 'Plein écran']]],
-  ['Dans une fiche', [[['E'], 'Modifier'], [['F'], 'Frise'], [['C'], 'Centrer l’arbre sur la personne'], [['P'], 'Chercher un lien de parenté'], [['Ctrl', 'S'], 'Enregistrer les modifications']]],
-  ['Outils', [[['D'], 'Dates à fêter'], [['P'], 'Lien de parenté'], [['V'], 'Vérification'], [['L'], 'Listes'], [['S'], 'Statistiques'], [['H'], 'Historique']]],
+  [t`Partout`, [[['/'], t`Rechercher une personne`], [['M'], t`Ouvrir le menu des arbres`], [['N'], t`Ajouter une personne`], [['Ctrl', 'P'], t`Imprimer ou créer un PDF`], [['?'], t`Afficher cette aide`], [[t`Échap`], t`Fermer la fenêtre`]]],
+  [t`Dans l’arbre`, [[['←', '↑', '→', '↓'], t`Aller à la personne voisine`], [[t`Maj`, '← ↑ → ↓'], t`Déplacer la vue`], [[t`Entrée`], t`Ouvrir sa fiche`], [['E'], t`Modifier sa fiche`], [['C'], t`Les proches`], [['A'], t`Vue des ancêtres`], [['T'], t`Tout l’arbre`], [['+', '−'], t`Zoomer, dézoomer`], [['0'], t`Recentrer`], [['X'], t`Plein écran`]]],
+  [t`Dans une fiche`, [[['E'], t`Modifier`], [['F'], t`Frise`], [['C'], t`Centrer l’arbre sur la personne`], [['P'], t`Chercher un lien de parenté`], [['Ctrl', 'S'], t`Enregistrer les modifications`]]],
+  [t`Outils`, [[['D'], t`Dates à fêter`], [['P'], t`Lien de parenté`], [['V'], t`Vérification`], [['L'], t`Listes`], [['S'], t`Statistiques`], [['H'], t`Historique`]]],
 ];
 
 const toolKeys = { d: 'dates', p: 'kinship', v: 'checks', l: 'lists', s: 'stats', h: 'history' };

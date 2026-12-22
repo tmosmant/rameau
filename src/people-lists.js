@@ -1,3 +1,4 @@
+import { locale, t } from './i18n.js';
 import { fullYears, readDate } from './dates.js';
 import { eventChildren, eventField, eventLabel, familyEventLabel } from './events.js';
 import { formatPlace, nameKey } from './gedcom.js';
@@ -7,7 +8,7 @@ import { ancestorCoverage, ancestorSlots } from './sosa.js';
 // People grouped by surname, place or occupation, and figures about the whole tree.
 
 const key = text => nameKey(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-const byText = (a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base', numeric: true });
+const byText = (a, b) => a.localeCompare(b, locale, { sensitivity: 'base', numeric: true });
 
 /** The spelling used most often names the group. */
 function commonest(counts) {
@@ -150,10 +151,10 @@ export function treeStatistics(project, sosaRoot = null, year = new Date().getFu
     children: { ...summary(children), most: Math.max(0, ...children) },
     periods, givenNames: { men: givenNames('M'), women: givenNames('F') },
     complete: [
-      ['Date de naissance', known(person => person.birth)],
-      ['Lieu de naissance', known(person => person.place)],
-      ['Deux parents connus', known(person => [...person.families].some(family => family.children.has(person.id) && family.parents.size > 1))],
-      ['Profession', known(person => person.job)],
+      [t`Date de naissance`, known(person => person.birth)],
+      [t`Lieu de naissance`, known(person => person.place)],
+      [t`Deux parents connus`, known(person => [...person.families].some(family => family.children.has(person.id) && family.parents.size > 1))],
+      [t`Profession`, known(person => person.job)],
     ].map(([label, count]) => ({ label, count })),
     coverage: sosaRoot ? ancestorCoverage(ancestorSlots(project, sosaRoot)) : [],
   };

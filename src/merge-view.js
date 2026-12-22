@@ -1,3 +1,4 @@
+import { t, tn } from './i18n.js';
 import { familyOverview } from './kinship.js';
 import { mergeError, mergePeople, richerFirst } from './merge.js';
 
@@ -18,9 +19,9 @@ export function createMergeDialog(dialog, { icon, html, getProject, lifespan, av
     const { origins, unions } = familyOverview(project, id);
     const parents = origins.flatMap(item => item.parents);
     return [
-      parents.length ? ['Parents', names(project, parents)] : null,
-      ...unions.map(({ partners, children }) => [partners.length ? `Avec ${names(project, partners)}` : 'Partenaire inconnu',
-        children.length ? names(project, children) : 'Pas d’enfant renseigné']),
+      parents.length ? [t`Parents`, names(project, parents)] : null,
+      ...unions.map(({ partners, children }) => [partners.length ? t`Avec ${names(project, partners)}` : t`Partenaire inconnu`,
+        children.length ? names(project, children) : t`Pas d’enfant renseigné`]),
     ].filter(Boolean);
   }
 
@@ -37,22 +38,22 @@ export function createMergeDialog(dialog, { icon, html, getProject, lifespan, av
     const conflicts = result.rows.filter(row => row.conflict);
     const rows = [...conflicts, ...result.rows.filter(row => !row.conflict)];
     const head = (id, side) => `<div class="merge-person"><span class="avatar ${avatarTone(person(id))}" aria-hidden="true">${html(person(id).initials)}</span>
-      <span><strong>${html(person(id).name)}</strong><small>${html(lifespan(person(id)) || 'Dates inconnues')}</small></span>
-      ${conflicts.length > 1 ? `<button type="button" class="chip" data-side="${side}">Tout prendre ici</button>` : ''}</div>`;
+      <span><strong>${html(person(id).name)}</strong><small>${html(lifespan(person(id)) || t`Dates inconnues`)}</small></span>
+      ${conflicts.length > 1 ? `<button type="button" class="chip" data-side="${side}">${t`Tout prendre ici`}</button>` : ''}</div>`;
     body.innerHTML = `<p class="tool-note">${conflicts.length
-      ? 'Les deux fiches ne disent pas la même chose sur les lignes en couleur : choisis la bonne valeur. Tout le reste est gardé.'
-      : 'Les deux fiches ne se contredisent pas : tout ce qu’elles contiennent est gardé.'}</p>
+      ? t`Les deux fiches ne disent pas la même chose sur les lignes en couleur : choisis la bonne valeur. Tout le reste est gardé.`
+      : t`Les deux fiches ne se contredisent pas : tout ce qu’elles contiennent est gardé.`}</p>
       ${result.warnings.map(text => `<p class="merge-warning">${icon('triangle-alert')}<span>${html(text)}</span></p>`).join('')}
       <div class="merge-table">
         <div class="merge-row merge-head"><span></span>${head(keepId, 0)}${head(dropId, 1)}</div>
         ${rows.map(row => `<div class="merge-row${row.conflict ? ' is-conflict' : ''}"${row.conflict ? ` role="radiogroup" aria-label="${html(row.label)}"` : ''}>
           <span class="merge-label">${html(row.label)}</span>${choice(row, 0)}${choice(row, 1)}</div>`).join('')}
       </div>
-      <h3 class="tool-heading">Famille après la fusion</h3>
+      <h3 class="tool-heading">${t`Famille après la fusion`}</h3>
       <dl class="merge-family">${relatives(result.project, keepId).map(([label, text]) => `<div><dt>${html(label)}</dt><dd>${html(text)}</dd></div>`).join('')
-        || '<div><dt>Aucun proche relié</dt></div>'}</dl>
-      <p class="tool-note">Professions, notes, sources et autres événements des deux fiches sont réunis, sans répétition.</p>`;
-    $('#merge-status').textContent = conflicts.length ? `${conflicts.length} valeur${conflicts.length > 1 ? 's' : ''} à vérifier` : '';
+        || `<div><dt>${t`Aucun proche relié`}</dt></div>`}</dl>
+      <p class="tool-note">${t`Professions, notes, sources et autres événements des deux fiches sont réunis, sans répétition.`}</p>`;
+    $('#merge-status').textContent = conflicts.length ? tn(conflicts.length, '{n} valeur à vérifier', '{n} valeurs à vérifier') : '';
   }
 
   function compute() {
@@ -62,7 +63,7 @@ export function createMergeDialog(dialog, { icon, html, getProject, lifespan, av
   function setBusy(busy) {
     state.busy = busy;
     for (const control of dialog.querySelectorAll('button, input')) control.disabled = busy;
-    $('#merge-confirm').textContent = busy ? 'Fusion…' : 'Fusionner';
+    $('#merge-confirm').textContent = busy ? t`Fusion…` : t`Fusionner`;
   }
 
   body.addEventListener('change', event => {
@@ -91,7 +92,7 @@ export function createMergeDialog(dialog, { icon, html, getProject, lifespan, av
       dialog.close();
     } catch (error) {
       setBusy(false);
-      $('#merge-error').textContent = error.message || 'Impossible de fusionner ces fiches.';
+      $('#merge-error').textContent = error.message || t`Impossible de fusionner ces fiches.`;
     }
   });
   dialog.addEventListener('cancel', event => { if (state?.busy) event.preventDefault(); });

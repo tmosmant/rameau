@@ -1,15 +1,23 @@
+import { language, listText, locale, ordinal, t, tn } from './i18n.js';
+import { yearsText } from './dates.js';
 import { filterGroups, groupPeople, peopleGroups, treeStatistics } from './people-lists.js';
 import { setMarkup } from './markup.js';
+import { roman } from './republican.js';
 import { tableDocument } from './print.js';
 import { generationName } from './sosa.js';
 
 // The "Listes" and "Statistiques" tabs of the tools window.
 
-const kinds = { names: ['Noms', 'nom'], places: ['Lieux', 'lieu', 'lieux'], jobs: ['Métiers', 'métier'] };
-const eventKinds = { '': 'Tous', birth: 'Nés', wedding: 'Mariés', death: 'Décédés' };
+const kinds = { 
+  names: { title: t`Noms`, column: t`Nom|famille`, count: count => tn(count, '{n} nom', '{n} noms'), filter: count => tn(count, 'Filtrer {n} nom…', 'Filtrer {n} noms…') },
+  places: { title: t`Lieux`, column: t`Lieu`, count: count => tn(count, '{n} lieu', '{n} lieux'), filter: count => tn(count, 'Filtrer {n} lieu…', 'Filtrer {n} lieux…') },
+  jobs: { title: t`Métiers`, column: t`Métier`, count: count => tn(count, '{n} métier', '{n} métiers'), filter: count => tn(count, 'Filtrer {n} métier…', 'Filtrer {n} métiers…') },
+};
+const eventKinds = { '': t`Tous`, birth: t`Nés`, wedding: t`Mariés`, death: t`Décédés` };
 const pageSize = 80;
-const plural = (count, word, words = `${word}s`) => `${count.toLocaleString('fr-FR')} ${count > 1 ? words : word}`;
-const decimal = (value, digits = 0) => value.toLocaleString('fr-FR', { maximumFractionDigits: digits });
+const century = number => language === 'es' ? roman(number) : ordinal(number);
+const peopleCount = count => tn(count, '{n} personne', '{n} personnes');
+const decimal = (value, digits = 0) => value.toLocaleString(locale, { maximumFractionDigits: digits });
 const span = ({ from, to }) => !from ? '' : from === to ? String(from) : `${from} – ${to}`;
 
 /** host: { icon, html, getProject, lifespan, avatarTone, sosaRoot, treeName }; render redraws the tab, changed tells that another list is shown. */
@@ -22,25 +30,25 @@ export function createLists(body, host, render, changed) {
     if (cached.project !== project()) cached = { project: project() };
     return cached[kind] ??= peopleGroups(project(), kind);
   }
-  const label = group => group.name || 'Sans nom de famille';
+  const label = group => group.name || t`Sans nom de famille`;
   const openGroup = () => groups().find(group => group.key === openKey);
   const segmented = (name, options, value, aria) => `<div class="segmented" role="radiogroup" aria-label="${aria}">${Object.entries(options).map(([key, text]) =>
     `<label><input type="radio" name="${name}" value="${key}"${key === value ? ' checked' : ''}><span>${text}</span></label>`).join('')}</div>`;
-  const more = total => total > shown ? `<button type="button" class="add-button" data-list-more>Afficher la suite (${total - shown})</button>` : '';
+  const more = total => total > shown ? `<button type="button" class="add-button" data-list-more>${t`Afficher la suite (${total - shown})`}</button>` : '';
 
   function visibleGroups() {
     const found = filterGroups(groups(), query);
-    return order === 'count' ? found : [...found].sort((a, b) => !a.key - !b.key || a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }));
+    return order === 'count' ? found : [...found].sort((a, b) => !a.key - !b.key || a.name.localeCompare(b.name, locale, { sensitivity: 'base' }));
   }
   function rowsMarkup() {
     const list = visibleGroups();
     const most = Math.max(1, ...groups().map(group => group.people.size));
-    if (!list.length) return `<p class="link-hint">${query ? `Rien ne correspond à « ${html(query)} ».` : 'Rien à lister : cette information manque dans l’arbre.'}</p>`;
+    if (!list.length) return `<p class="link-hint">${query ? t`Rien ne correspond à « ${html(query)} ».` : t`Rien à lister : cette information manque dans l’arbre.`}</p>`;
     return `<ul class="group-list">${list.slice(0, shown).map(group => `<li><button type="button" class="group-row" data-group="${html(group.key)}">
         <span class="group-name"><strong>${html(label(group))}</strong>${group.regions.length ? `<small>${html(group.regions.join(' ; '))}</small>` : ''}</span>
         <span class="group-years">${span(group)}</span>
         <span class="group-bar" aria-hidden="true"><i data-style="width:${Math.max(2, group.people.size / most * 100)}%"></i></span>
-        <span class="group-count" title="${plural(group.people.size, 'personne')}">${group.people.size}</span></button></li>`).join('')}</ul>${more(list.length)}`;
+        <span class="group-count" title="${peopleCount(group.people.size)}">${group.people.size}</span></button></li>`).join('')}</ul>${more(list.length)}`;
   }
 
   const eventsText = events => [...new Set([...events].sort((a, b) => (a.year || 9999) - (b.year || 9999)).map(event => [event.label, event.year].filter(Boolean).join(' ')))].join(', ');
@@ -52,9 +60,9 @@ export function createLists(body, host, render, changed) {
   function detailMarkup(group) {
     const list = members();
     const present = Object.fromEntries(Object.entries(eventKinds).filter(([key]) => !key || [...group.people.values()].some(events => events.some(event => event.kind === key))));
-    return `<div class="list-tools"><button type="button" class="secondary" data-list-back aria-label="Revenir à la liste">${icon('arrow-left')}</button>
-        <h3 class="list-title">${html(label(group))} <small>${plural(list.length, 'personne')}</small></h3>
-        ${kind === 'places' && Object.keys(present).length > 2 ? segmented('event-kind', present, eventKind, 'Événements à ce lieu') : ''}</div>
+    return `<div class="list-tools"><button type="button" class="secondary" data-list-back aria-label="${t`Revenir à la liste`}">${icon('arrow-left')}</button>
+        <h3 class="list-title">${html(label(group))} <small>${peopleCount(list.length)}</small></h3>
+        ${kind === 'places' && Object.keys(present).length > 2 ? segmented('event-kind', present, eventKind, t`Événements à ce lieu`) : ''}</div>
       <ul class="group-list">${list.slice(0, shown).map(({ person, events }) => {
     const detail = kind === 'places' ? eventsText(events) : [person.place, kind === 'names' && person.job].filter(Boolean).join(' · ');
     return `<li><button type="button" class="group-row is-person" data-open="${html(person.id)}"><span class="avatar ${host.avatarTone(person)}" aria-hidden="true">${html(person.initials)}</span>
@@ -66,10 +74,9 @@ export function createLists(body, host, render, changed) {
     const group = openKey === null ? null : openGroup();
     if (group) return detailMarkup(group);
     openKey = null;
-    const [, one, many] = kinds[kind];
-    return `<div class="list-tools">${segmented('list-kind', Object.fromEntries(Object.entries(kinds).map(([key, [text]]) => [key, text])), kind, 'Liste à afficher')}
-        <label class="link-search">${icon('search')}<input type="search" data-list-filter aria-label="Filtrer la liste" placeholder="Filtrer ${plural(groups().filter(item => item.key).length, one, many)}…" autocomplete="off" value="${html(query)}"></label>
-        <button type="button" class="secondary" data-list-order title="Changer l’ordre">${icon('arrow-up-down')} <span>${order === 'count' ? 'Par nombre' : 'De A à Z'}</span></button></div>
+    return `<div class="list-tools">${segmented('list-kind', Object.fromEntries(Object.entries(kinds).map(([key, { title }]) => [key, title])), kind, t`Liste à afficher`)}
+        <label class="link-search">${icon('search')}<input type="search" data-list-filter aria-label="${t`Filtrer la liste`}" placeholder="${kinds[kind].filter(groups().filter(item => item.key).length)}" autocomplete="off" value="${html(query)}"></label>
+        <button type="button" class="secondary" data-list-order title="${t`Changer l’ordre`}">${icon('arrow-up-down')} <span>${order === 'count' ? t`Par nombre` : t`De A à Z`}</span></button></div>
       <div data-list-rows>${rowsMarkup()}</div>`;
   }
 
@@ -86,30 +93,30 @@ export function createLists(body, host, render, changed) {
     if (cached.project !== project()) cached = { project: project() };
     if (!cached.stats || cached.root !== root) Object.assign(cached, { root, stats: treeStatistics(project(), root) });
     const stats = cached.stats;
-    const known = ({ count }) => `sur ${plural(count, 'personne')}`;
+    const known = ({ count }) => tn(count, 'sur {n} personne', 'sur {n} personnes');
     const most = Math.max(1, ...stats.periods.map(item => item.count));
     // An average over a handful of lives says nothing.
     const lifespans = stats.lifespans.filter(item => item.count >= 5);
     const longest = Math.max(1, ...lifespans.map(item => item.value));
-    const names = list => list.length ? list.map(({ name, count }) => `${html(name)} <small>${count}</small>`).join(', ') : 'Aucun';
+    const names = list => list.length ? list.map(({ name, count }) => `${html(name)} <small>${count}</small>`).join(', ') : t`Aucun`;
     const oldest = stats.oldest && project().people.get(stats.oldest.id);
     return `<div class="stat-tiles">
-        ${tile(plural(stats.people, 'personne'), `${plural(stats.men, 'homme')}, ${plural(stats.women, 'femme')}`)}
-        ${tile(plural(stats.families, 'famille'), stats.children.count ? `${decimal(stats.children.value, 1)} enfants connus en moyenne` : 'Aucun enfant connu', stats.children.most > 1 ? `Jusqu’à ${stats.children.most}` : '')}
-        ${stats.weddingAge.men.count + stats.weddingAge.women.count ? tile(`${[stats.weddingAge.women.count && `${decimal(stats.weddingAge.women.value)} ans`, stats.weddingAge.men.count && `${decimal(stats.weddingAge.men.value)} ans`].filter(Boolean).join(' et ')}`,
-    `au premier mariage ${stats.weddingAge.women.count && stats.weddingAge.men.count ? '(femmes, hommes)' : ''}`, `Sur ${stats.weddingAge.women.count} et ${stats.weddingAge.men.count} personnes`) : ''}
-        ${oldest ? `<button type="button" class="stat-tile" data-open="${html(oldest.id)}"><strong>${stats.oldest.years} ans</strong><span>${html(oldest.name)}</span><small>La plus longue vie connue</small></button>` : ''}
+        ${tile(peopleCount(stats.people), `${tn(stats.men, '{n} homme', '{n} hommes')}, ${tn(stats.women, '{n} femme', '{n} femmes')}`)}
+        ${tile(tn(stats.families, '{n} famille', '{n} familles'), stats.children.count ? t`${decimal(stats.children.value, 1)} enfants connus en moyenne` : t`Aucun enfant connu`, stats.children.most > 1 ? t`Jusqu’à ${stats.children.most}` : '')}
+        ${stats.weddingAge.men.count + stats.weddingAge.women.count ? tile(listText([stats.weddingAge.women, stats.weddingAge.men].filter(age => age.count).map(age => yearsText(Math.round(age.value)))),
+    stats.weddingAge.women.count && stats.weddingAge.men.count ? t`au premier mariage (femmes, hommes)` : t`au premier mariage`, t`Sur ${stats.weddingAge.women.count} et ${stats.weddingAge.men.count} personnes`) : ''}
+        ${oldest ? `<button type="button" class="stat-tile" data-open="${html(oldest.id)}"><strong>${yearsText(stats.oldest.years)}</strong><span>${html(oldest.name)}</span><small>${t`La plus longue vie connue`}</small></button>` : ''}
       </div>
       <div class="stat-grid">
-        ${stats.periods.length ? block('Naissances par quart de siècle', bars(stats.periods.map(({ from, count }) => ({ label: `${from} – ${from + 24}`, share: count / most, value: String(count) })))) : ''}
+        ${stats.periods.length ? block(t`Naissances par quart de siècle`, bars(stats.periods.map(({ from, count }) => ({ label: `${from} – ${from + 24}`, share: count / most, value: String(count) })))) : ''}
         <div>
-          ${stats.coverage.length > 1 ? block(`Ancêtres trouvés de ${html(project().people.get(root).name)}`, bars(stats.coverage.slice(1).map(({ generation, found, possible }) => ({
-    label: generation <= 4 ? generationName(generation) : `Génération ${generation}`, share: found / possible, value: `${found} sur ${possible}`,
-  })))) : root ? '' : block('Ancêtres trouvés', '<p class="stat-names">Choisis la personne nº 1 dans la vue « Ancêtres » pour suivre tes recherches génération par génération.</p>')}
-          ${lifespans.length ? block('Âge moyen au décès, selon le siècle de naissance', bars(lifespans.map(item => ({ label: `${item.century}e siècle`, share: item.value / longest, value: `${decimal(item.value)} ans`, title: known(item) }))),
-    `En moyenne ${stats.lifespan.count ? decimal(stats.lifespan.value) : 0} ans, sur ${plural(stats.lifespan.count, 'personne')} aux deux dates connues. Les naissances trop récentes sont écartées.`) : ''}
-          ${block('Fiches renseignées', bars(stats.complete.map(({ label: text, count }) => ({ label: text, share: count / stats.people, value: `${Math.round(count / stats.people * 100)} %`, title: `${count} sur ${stats.people}` }))))}
-          ${block('Prénoms les plus donnés', `<p class="stat-names"><b>Femmes</b> ${names(stats.givenNames.women)}</p><p class="stat-names"><b>Hommes</b> ${names(stats.givenNames.men)}</p>`)}
+          ${stats.coverage.length > 1 ? block(t`Ancêtres trouvés de ${html(project().people.get(root).name)}`, bars(stats.coverage.slice(1).map(({ generation, found, possible }) => ({
+    label: generation <= 4 ? generationName(generation) : t`Génération ${generation}`, share: found / possible, value: t`${found} sur ${possible}`,
+  })))) : root ? '' : block(t`Ancêtres trouvés`, `<p class="stat-names">${t`Choisis la personne nº 1 dans la vue « Ancêtres » pour suivre tes recherches génération par génération.`}</p>`)}
+          ${lifespans.length ? block(t`Âge moyen au décès, selon le siècle de naissance`, bars(lifespans.map(item => ({ label: t`${century(item.century)} siècle`, share: item.value / longest, value: yearsText(Math.round(item.value)), title: known(item) }))),
+    `${tn(stats.lifespan.count, 'En moyenne {0}, sur {n} personne aux deux dates connues.', 'En moyenne {0}, sur {n} personnes aux deux dates connues.', yearsText(Math.round(stats.lifespan.value ?? 0)))} ${t`Les naissances trop récentes sont écartées.`}`) : ''}
+          ${block(t`Fiches renseignées`, bars(stats.complete.map(({ label: text, count }) => ({ label: text, share: count / stats.people, value: `${Math.round(count / stats.people * 100)} %`, title: t`${count} sur ${stats.people}` }))))}
+          ${block(t`Prénoms les plus donnés`, `<p class="stat-names"><b>${t`Femmes`}</b> ${names(stats.givenNames.women)}</p><p class="stat-names"><b>${t`Hommes`}</b> ${names(stats.givenNames.men)}</p>`)}
         </div>
       </div>`;
   }
@@ -120,14 +127,14 @@ export function createLists(body, host, render, changed) {
     const tree = host.treeName();
     if (!group) {
       const list = visibleGroups();
-      const title = `${kinds[kind][0]} · ${tree}`;
+      const title = `${kinds[kind].title} · ${tree}`;
       const wide = kind === 'places';
-      return { fileName: title, content: tableDocument(title, plural(list.length, kinds[kind][1], kinds[kind][2]), [kinds[kind][1].replace(/^./, char => char.toUpperCase()), ...wide ? ['Département ou région'] : [], 'Années', 'Personnes'],
+      return { fileName: title, content: tableDocument(title, kinds[kind].count(list.length), [kinds[kind].column, ...wide ? [t`Département ou région`] : [], t`Années`, t`Personnes`],
         list.map(item => [label(item), ...wide ? [item.regions.join(' ; ')] : [], span(item), item.people.size])) };
     }
     const list = members();
     const title = `${label(group)}${eventKind && kind === 'places' ? ` (${eventKinds[eventKind].toLowerCase()})` : ''} · ${tree}`;
-    return { fileName: title, content: tableDocument(title, plural(list.length, 'personne'), ['Nom', 'Naissance', 'Décès', kind === 'places' ? 'Événements' : 'Lieu de naissance', ...kind === 'names' ? ['Profession'] : []],
+    return { fileName: title, content: tableDocument(title, peopleCount(list.length), [t`Nom`, t`Naissance`, t`Décès`, kind === 'places' ? t`Événements` : t`Lieu de naissance`, ...kind === 'names' ? [t`Profession`] : []],
       list.map(({ person, events }) => [person.name, person.birth, person.death, kind === 'places' ? eventsText(events) : person.place, ...kind === 'names' ? [person.job] : []])) };
   }
 

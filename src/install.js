@@ -1,4 +1,7 @@
 // Installing Rameau as an application, and the service worker that makes it open offline.
+
+import { t } from './i18n.js';
+
 let installEvent = null;
 let changed = () => {};
 
@@ -17,12 +20,12 @@ window.addEventListener('appinstalled', () => {
 
 /** What to tell the visitor, since only some browsers let a page offer the installation itself. */
 export function installHint() {
-  const text = 'Installé, Rameau a son icône et sa propre fenêtre, et s’ouvre même sans internet.';
+  const text = t`Installé, Rameau a son icône et sa propre fenêtre, et s’ouvre même sans internet.`;
   if (installEvent) return { text, button: true };
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   return {
-    text: apple ? `${text} Pour l’installer : bouton Partager, puis « Sur l’écran d’accueil ».`
-      : `${text} Pour l’installer, cherche « Installer » dans le menu du navigateur (Chrome, Edge, Safari).`,
+    text: apple ? t`${text} Pour l’installer : bouton Partager, puis « Sur l’écran d’accueil ».`
+      : t`${text} Pour l’installer, cherche « Installer » dans le menu du navigateur (Chrome, Edge, Safari).`,
     button: false,
   };
 }

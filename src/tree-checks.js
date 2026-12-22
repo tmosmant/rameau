@@ -1,3 +1,4 @@
+import { locale, t } from './i18n.js';
 import { daysPerYear, dayNumber, calendarDay, readDate } from './dates.js';
 import { eventField } from './events.js';
 import { formatGedcomDate, nameKey } from './gedcom.js';
@@ -38,22 +39,22 @@ export function findInconsistencies(project, now = new Date()) {
   for (const person of project.people.values()) {
     const { id } = person;
     const { birth, death, baptism, burial, ownBirth, ownDeath } = known.get(id);
-    if (ownBirth && death && death.end < ownBirth.start) report('death-birth', 'error', 'Décès avant la naissance', `Naissance : ${ownBirth.text}. Décès : ${death.text}.`, [id]);
-    else if (ownBirth && baptism && baptism.end < ownBirth.start) report('baptism-birth', 'error', 'Baptême avant la naissance', `Naissance : ${ownBirth.text}. Baptême : ${baptism.text}.`, [id]);
-    if (ownDeath && burial && burial.end < ownDeath.start) report('burial-death', 'error', 'Inhumation avant le décès', `Décès : ${ownDeath.text}. Inhumation : ${burial.text}.`, [id]);
+    if (ownBirth && death && death.end < ownBirth.start) report('death-birth', 'error', t`Décès avant la naissance`, t`Naissance : ${ownBirth.text}. Décès : ${death.text}.`, [id]);
+    else if (ownBirth && baptism && baptism.end < ownBirth.start) report('baptism-birth', 'error', t`Baptême avant la naissance`, t`Naissance : ${ownBirth.text}. Baptême : ${baptism.text}.`, [id]);
+    if (ownDeath && burial && burial.end < ownDeath.start) report('burial-death', 'error', t`Inhumation avant le décès`, t`Décès : ${ownDeath.text}. Inhumation : ${burial.text}.`, [id]);
     if (birth && death && death.start - birth.end > years(110)) {
-      report('too-old', 'warning', 'Âge au décès très élevé', `${gapYears(death.start - birth.end)} ans au moins au moment du décès.`, [id]);
+      report('too-old', 'warning', t`Âge au décès très élevé`, t`${gapYears(death.start - birth.end)} ans au moins au moment du décès.`, [id]);
     }
     for (const node of person.node.children) {
       const value = eventField(node, 'DATE');
       const date = value && readDate(value);
       if (value && !date && !/^@#|\bB\.?C\b/i.test(value)) {
-        report(`unreadable-${node.tag}`, 'warning', 'Date non reconnue', `« ${formatGedcomDate(value)} » ne peut pas être placée dans le temps.`, [id]);
-      } else if (date && date.start > todayNumber) report(`future-${node.tag}`, 'error', 'Date dans le futur', `Une date de ${date.year} est indiquée.`, [id]);
+        report(`unreadable-${node.tag}`, 'warning', t`Date non reconnue`, t`« ${formatGedcomDate(value)} » ne peut pas être placée dans le temps.`, [id]);
+      } else if (date && date.start > todayNumber) report(`future-${node.tag}`, 'error', t`Date dans le futur`, t`Une date de ${date.year} est indiquée.`, [id]);
     }
     const { origins } = familyOverview(project, id);
     if (origins.filter(item => item.parents.length).length > 1) {
-      report('two-origins', 'warning', 'Deux familles d’origine', 'Cette personne est enfant de deux couples différents.', [id], '');
+      report('two-origins', 'warning', t`Deux familles d’origine`, t`Cette personne est enfant de deux couples différents.`, [id], '');
     }
   }
 
@@ -69,9 +70,9 @@ export function findInconsistencies(project, now = new Date()) {
       const { birth, death } = known.get(id);
       const marriage = marriages[0];
       if (!marriage) continue;
-      if (birth && marriage.end < birth.start) report('marriage-birth', 'error', 'Mariage avant la naissance', `Naissance de ${name(id)} : ${birth.text}. Mariage : ${marriage.text}.`, [id], 'unions');
-      else if (birth && marriage.end - birth.start < years(13)) report('marriage-young', 'warning', 'Mariage très jeune', `${name(id)} aurait eu moins de 13 ans au mariage (${marriage.text}).`, [id], 'unions');
-      if (death && marriage.start > death.end) report('marriage-death', 'error', 'Mariage après le décès', `Décès de ${name(id)} : ${death.text}. Mariage : ${marriage.text}.`, [id], 'unions');
+      if (birth && marriage.end < birth.start) report('marriage-birth', 'error', t`Mariage avant la naissance`, t`Naissance de ${name(id)} : ${birth.text}. Mariage : ${marriage.text}.`, [id], 'unions');
+      else if (birth && marriage.end - birth.start < years(13)) report('marriage-young', 'warning', t`Mariage très jeune`, t`${name(id)} aurait eu moins de 13 ans au mariage (${marriage.text}).`, [id], 'unions');
+      if (death && marriage.start > death.end) report('marriage-death', 'error', t`Mariage après le décès`, t`Décès de ${name(id)} : ${death.text}. Mariage : ${marriage.text}.`, [id], 'unions');
     }
     const children = [...family.children];
     for (const childId of children) {
@@ -82,25 +83,25 @@ export function findInconsistencies(project, now = new Date()) {
         const { birth, death } = known.get(parentId);
         const mother = project.people.get(parentId).sex === 'F';
         const pair = [parentId, childId];
-        if (birth && child.end < birth.start) report('parent-younger', 'error', 'Parent né après son enfant', `Naissance de ${name(parentId)} : ${birth.text}. Naissance de ${name(childId)} : ${child.text}.`, pair);
-        else if (birth && child.end - birth.start < years(13)) report('parent-young', 'warning', 'Parent très jeune', `${name(parentId)} aurait eu moins de 13 ans à la naissance de ${name(childId)}.`, pair);
-        else if (birth && child.start - birth.end > years(mother ? 55 : 80)) report('parent-old', 'warning', 'Parent très âgé', `${name(parentId)} aurait eu ${gapYears(child.start - birth.end)} ans à la naissance de ${name(childId)}.`, pair);
+        if (birth && child.end < birth.start) report('parent-younger', 'error', t`Parent né après son enfant`, t`Naissance de ${name(parentId)} : ${birth.text}. Naissance de ${name(childId)} : ${child.text}.`, pair);
+        else if (birth && child.end - birth.start < years(13)) report('parent-young', 'warning', t`Parent très jeune`, t`${name(parentId)} aurait eu moins de 13 ans à la naissance de ${name(childId)}.`, pair);
+        else if (birth && child.start - birth.end > years(mother ? 55 : 80)) report('parent-old', 'warning', t`Parent très âgé`, t`${name(parentId)} aurait eu ${gapYears(child.start - birth.end)} ans à la naissance de ${name(childId)}.`, pair);
         // A father can die during the pregnancy.
-        if (death && child.start > death.end + (mother ? 0 : 300)) report('born-after-death', 'error', 'Naissance après le décès d’un parent', `Décès de ${name(parentId)} : ${death.text}. Naissance de ${name(childId)} : ${child.text}.`, pair);
+        if (death && child.start > death.end + (mother ? 0 : 300)) report('born-after-death', 'error', t`Naissance après le décès d’un parent`, t`Décès de ${name(parentId)} : ${death.text}. Naissance de ${name(childId)} : ${child.text}.`, pair);
       }
     }
     const born = children.map(id => [id, known.get(id).ownBirth]).filter(([, date]) => date?.exact).sort((x, y) => x[1].start - y[1].start);
     for (let index = 1; index < born.length; index++) {
       const gap = born[index][1].start - born[index - 1][1].start;
       // Twins may be born on two days in a row.
-      if (gap > 2 && gap < 210) report('close-siblings', 'warning', 'Naissances trop rapprochées', `${name(born[index - 1][0])} et ${name(born[index][0])} seraient nés à ${gap} jours d’écart.`, [born[index - 1][0], born[index][0]]);
+      if (gap > 2 && gap < 210) report('close-siblings', 'warning', t`Naissances trop rapprochées`, t`${name(born[index - 1][0])} et ${name(born[index][0])} seraient nés à ${gap} jours d’écart.`, [born[index - 1][0], born[index][0]]);
     }
   }
 
   for (const loop of loops(project)) {
-    report('loop', 'error', 'Boucle dans la filiation', `${loop.map(name).join(', ')} : quelqu’un serait son propre ancêtre.`, loop, '');
+    report('loop', 'error', t`Boucle dans la filiation`, t`${loop.map(name).join(', ')} : quelqu’un serait son propre ancêtre.`, loop, '');
   }
-  return issues.sort((a, b) => (a.level === 'warning') - (b.level === 'warning') || a.title.localeCompare(b.title, 'fr'));
+  return issues.sort((a, b) => (a.level === 'warning') - (b.level === 'warning') || a.title.localeCompare(b.title, locale));
 }
 
 // People who are their own ancestor, one list per loop. Iterative, since lines can be long.
@@ -194,7 +195,7 @@ function compare(a, b, nameOf) {
   if (short.length > 1 && !short.slice(1).every(part => long.some(other => nearlySame(part, other)))) return null;
   const siblings = a.siblings.includes(second.id);
   const sameName = nameKey(first.name) === nameKey(second.name);
-  const reasons = [sameName ? 'même nom' : 'noms très proches'];
+  const reasons = [sameName ? t`même nom` : t`noms très proches`];
   let score = sameName ? 2 : 1;
   const compareDates = (x, y, exact, sameYear) => {
     if (!x || !y) return;
@@ -207,14 +208,14 @@ function compare(a, b, nameOf) {
       reasons.push(sameYear);
     }
   };
-  compareDates(a.ownBirth, b.ownBirth, 'même date de naissance', 'même année de naissance');
-  compareDates(a.ownDeath, b.ownDeath, 'même date de décès', 'même année de décès');
+  compareDates(a.ownBirth, b.ownBirth, t`même date de naissance`, t`même année de naissance`);
+  compareDates(a.ownDeath, b.ownDeath, t`même date de décès`, t`même année de décès`);
   if (first.place && nameKey(first.place) === nameKey(second.place)) {
     score += 1;
-    reasons.push('même lieu de naissance');
+    reasons.push(t`même lieu de naissance`);
   }
   const shared = (x, y) => x.some(id => y.includes(id) || y.some(other => nameOf(id) === nameOf(other)));
-  for (const [field, reason] of [['parents', 'mêmes parents'], ['partners', 'même partenaire'], ['children', 'enfant en commun']]) {
+  for (const [field, reason] of [['parents', t`mêmes parents`], ['partners', t`même partenaire`], ['children', t`enfant en commun`]]) {
     if (shared(a[field], b[field])) {
       score += siblings && field === 'parents' ? 1 : 2;
       reasons.push(reason);

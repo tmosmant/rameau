@@ -1,5 +1,6 @@
 // Client de l'API Rameau : compte, arbres en ligne et partages.
 // Les arbres en ligne ont un identifiant « cloud:<uuid> » côté navigateur.
+import { t, translateMessage } from './i18n.js';
 import { parseGedcom } from './gedcom.js';
 import { exportGedcom } from './person-editor.js';
 import { cloudPrefix, isCloudId } from './cloud-id.js';
@@ -27,18 +28,18 @@ async function request(path, { method = 'GET', body, form, file, signal } = {}) 
     response = await fetch(path, { method, headers, body: payload, credentials: 'same-origin', redirect: 'manual', signal });
   } catch (cause) {
     if (cause.name === 'AbortError') throw cause;
-    const error = new Error('Connexion au serveur impossible. Vérifie ta connexion internet.');
+    const error = new Error(t`Connexion au serveur impossible. Vérifie ta connexion internet.`);
     error.offline = true;
     throw error;
   }
   if (response.type === 'opaqueredirect' || response.status === 401) {
-    const error = new Error('Ta connexion a expiré. Reconnecte-toi pour continuer.');
+    const error = new Error(t`Ta connexion a expiré. Reconnecte-toi pour continuer.`);
     error.status = 401;
     throw error;
   }
   if (response.ok) return response;
-  let message = 'Le serveur n’a pas pu traiter la demande.';
-  try { message = (await response.json()).error || message; } catch { /* Not JSON. */ }
+  let message = t`Le serveur n’a pas pu traiter la demande.`;
+  try { message = translateMessage((await response.json()).error) || message; } catch { /* Not JSON. */ }
   const error = response.status === 409 ? new ConflictError(message) : new Error(message);
   error.status = response.status;
   throw error;

@@ -1,17 +1,14 @@
 import { lifeMap } from '../home.js';
 import { gedcomTool, kinshipTable, kinshipTool, printTool, republicanTables, republicanTool } from './widgets.js';
 
-const notice = '<p class="note">Las herramientas de este sitio están en español. Rameau, donde editas tu árbol, solo está en francés por ahora.</p>';
-
 export default {
   home: {
     title: 'Rameau: árbol genealógico gratis en línea y lector GEDCOM',
-    description: 'Crea tu árbol genealógico o abre un archivo GEDCOM en el navegador. Gratis, sin cuenta y con tus datos en tu dispositivo. En francés.',
+    description: 'Crea tu árbol genealógico o abre un archivo GEDCOM en el navegador. Gratis, sin cuenta y con tus datos en tu dispositivo. En español.',
     heading: 'Tu árbol genealógico, sencillo y gratis',
     lead: 'Añade a tus padres, abuelos y primos, con sus fotos y sus historias. Empieza ahora mismo, incluso sin cuenta.',
     tool: `<div class="actions"><a class="home-main" href="/?creer">Crear mi árbol</a><a class="home-second" href="/es/abrir-archivo-gedcom">Abrir un archivo GEDCOM</a><a class="home-second" href="/arbre/exemple">Ver un ejemplo</a></div>`,
-    body: `${notice}
-      ${lifeMap({ open: name => `Abrir la ficha de ${name}, en el árbol de ejemplo`, wedding: 'Boda', map: 'Tres generaciones del árbol de ejemplo, de 1928 a hoy' })}
+    body: `${lifeMap({ open: name => `Abrir la ficha de ${name}, en el árbol de ejemplo`, wedding: 'Boda', map: 'Tres generaciones del árbol de ejemplo, de 1928 a hoy' })}
       <h2>Qué puedes hacer</h2>
       <ul><li>Ver a todos tus antepasados de un vistazo, en árbol o en <a href="/arbre/exemple/ancetres/I8?forme=eventail">abanico</a>.</li>
         <li>Saber qué parentesco hay entre dos personas y el camino que las une.</li>
@@ -30,8 +27,7 @@ export default {
     heading: 'Abrir un archivo GEDCOM en línea',
     lead: 'Elige tu archivo .ged y el árbol aparece enseguida. Sin cuenta, no se instala nada y el archivo no se envía a internet.',
     tool: gedcomTool('es'),
-    body: `${notice}
-      <p class="note">Si has iniciado sesión en Rameau, el árbol también se guarda en tu cuenta.</p>
+    body: `<p class="note">Si has iniciado sesión en Rameau, el árbol también se guarda en tu cuenta.</p>
       <h2>¿Qué es un archivo GEDCOM?</h2>
       <p>Es el formato de intercambio de la genealogía. Un archivo .ged contiene personas, fechas, lugares, vínculos familiares, notas y fuentes en forma de texto. Casi todos los programas y sitios de genealogía saben crearlo, así que puedes cambiar de herramienta sin volver a escribirlo todo.</p>
       <h2>Qué sabe leer Rameau</h2>
@@ -61,7 +57,7 @@ export default {
       <h2>Los grados de parentesco</h2>
       <p>En <strong>derecho civil</strong> se cuentan las generaciones desde ti hasta el antepasado común y luego hasta la otra persona: los primos hermanos están en 4.º grado. El <strong>derecho canónico</strong> antiguo solo contaba el lado más largo: los primos hermanos estaban en 2.º grado. Es la cuenta que aparece en las dispensas matrimoniales de los registros parroquiales.</p>
       <h2>En un árbol de verdad, es automático</h2>
-      <p>Rameau encuentra el vínculo entre dos personas de tu árbol, por sangre o por matrimonio. <a href="/arbre/exemple/outils/parente?qui=I2&amp;pour=I8">Pruébalo con el árbol de ejemplo</a> (en francés).</p>`,
+      <p>Rameau encuentra el vínculo entre dos personas de tu árbol, por sangre o por matrimonio. <a href="/arbre/exemple/outils/parente?qui=I2&amp;pour=I8">Pruébalo con el árbol de ejemplo</a>.</p>`,
   },
   republican: {
     title: 'Conversor del calendario republicano francés',
@@ -96,6 +92,6 @@ export default {
         <tr><th scope="row">Bisabuelos</th><td>8 a 15</td><td>8</td></tr><tr><th scope="row">Tatarabuelos</th><td>16 a 31</td><td>16</td></tr>
         <tr><th scope="row">6.ª generación</th><td>32 a 63</td><td>32</td></tr></tbody></table>
       <h2>Imprimir un árbol ya relleno</h2>
-      <p>Introduce tu familia una vez en Rameau, o <a href="/es/abrir-archivo-gedcom">abre un archivo GEDCOM</a>, y el abanico se rellena solo, hasta 8 generaciones. <a href="/arbre/exemple/ancetres/I8?forme=eventail">Mira un ejemplo</a> (en francés).</p>`,
+      <p>Introduce tu familia una vez en Rameau, o <a href="/es/abrir-archivo-gedcom">abre un archivo GEDCOM</a>, y el abanico se rellena solo, hasta 8 generaciones. <a href="/arbre/exemple/ancetres/I8?forme=eventail">Mira un ejemplo</a>.</p>`,
   },
 };

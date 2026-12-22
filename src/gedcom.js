@@ -1,51 +1,49 @@
+import { dateWords, linkDate } from './date-words.js';
+import { formatCount, t } from './i18n.js';
 import { describeCalendars, gregorianYears } from './calendars.js';
 
 export const fieldLabels = {
-  NAME: 'Nom', GIVN: 'Prénoms', SURN: 'Nom de famille', SEX: 'Sexe',
-  BIRT: 'Naissance', DEAT: 'Décès', BURI: 'Inhumation', CHR: 'Baptême', BAPM: 'Baptême',
-  OCCU: 'Profession', RESI: 'Résidence', DATE: 'Date', PLAC: 'Lieu',
-  ADDR: 'Adresse', NOTE: 'Note', SNOTE: 'Note', SOUR: 'Source', TITL: 'Titre',
-  TEXT: 'Texte', PAGE: 'Page', DATA: 'Données', OBJE: 'Document', FILE: 'Fichier',
-  FORM: 'Format', MARR: 'Mariage', DIV: 'Divorce', EVEN: 'Événement', TYPE: 'Type',
-  ADOP: 'Adoption', EDUC: 'Études', RELI: 'Religion', NATI: 'Nationalité', NICK: 'Surnom',
-  FAMC: 'Famille d’origine', FAMS: 'Famille fondée', HUSB: 'Partenaire', WIFE: 'Partenaire',
-  ASSO: 'Personne associée', ROLE: 'Rôle', RELA: 'Lien', PHRASE: 'Expression originale',
-  AGE: 'Âge', CAUS: 'Cause', CEME: 'Cimetière', CENS: 'Recensement',
-  MARNM: 'Nom marital', NPFX: 'Préfixe du nom', NSFX: 'Suffixe du nom', SPFX: 'Particule',
-  _WT1: 'Témoin', _WT2: 'Témoin', WITN: 'Témoin', _WITN: 'Témoin',
-  _GDD: 'Parrain', _GMM: 'Marraine', _GODP: 'Parrain ou marraine', GODP: 'Parrain ou marraine',
-  _GODF: 'Parrain', _GODM: 'Marraine', AGNC: 'Organisme responsable',
-  MARC: 'Contrat de mariage', MARB: 'Publication des bans', MARL: 'Autorisation de mariage',
-  MARS: 'Convention de mariage', ENGA: 'Fiançailles', ANUL: 'Annulation', DIVF: 'Demande de divorce',
-  CONF: 'Confirmation', FCOM: 'Première communion', BARM: 'Bar mitzvah', BASM: 'Bat mitzvah',
-  BLES: 'Bénédiction', ORDN: 'Ordination', CREM: 'Crémation', GRAD: 'Diplôme', RETI: 'Retraite',
-  NATU: 'Naturalisation', EMIG: 'Émigration', IMMI: 'Immigration', PROB: 'Homologation du testament',
-  WILL: 'Testament', DSCR: 'Description physique', PROP: 'Biens', FACT: 'Fait', IDNO: 'Numéro d’identification',
-  NCHI: 'Nombre d’enfants', NMR: 'Nombre de mariages', CAST: 'Rang social', SSN: 'Numéro de sécurité sociale',
-  ADR1: 'Adresse', ADR2: 'Adresse (suite)', CITY: 'Ville', POST: 'Code postal', STAE: 'Région', CTRY: 'Pays',
-  PHON: 'Téléphone', EMAIL: 'Courriel', WWW: 'Site web', MAP: 'Coordonnées', LATI: 'Latitude', LONG: 'Longitude',
-  ROMN: 'Forme romanisée', FONE: 'Forme phonétique', LANG: 'Langue', CALN: 'Cote', MEDI: 'Support',
-  AUTH: 'Auteur', PUBL: 'Publication', ABBR: 'Abréviation', REFN: 'Référence', RIN: 'Identifiant',
-  RESN: 'Restriction', SUBM: 'Auteur du fichier', ALIA: 'Autre identité', ANCI: 'Recherche d’ascendants',
-  DESI: 'Recherche de descendants', _UID: 'Identifiant unique', UID: 'Identifiant unique',
-  STAT: 'Statut', QUAY: 'Qualité de la source', REPO: 'Dépôt d’archives',
-  CHIL: 'Enfant', PEDI: 'Lien de filiation', CHAN: 'Modification', TIME: 'Heure',
-  NO: 'N’a pas eu lieu', SDATE: 'Date de tri', TRAN: 'Autre version', EXID: 'Identifiant externe', CREA: 'Création',
-  CHRA: 'Baptême adulte', FAX: 'Télécopie', CROP: 'Cadrage', TOP: 'Haut', LEFT: 'Gauche', HEIGHT: 'Hauteur', WIDTH: 'Largeur',
-  BAPL: 'Baptême mormon', CONL: 'Confirmation mormone', INIL: 'Initiation mormone', ENDL: 'Dotation mormone',
-  SLGC: 'Scellement aux parents', SLGS: 'Scellement des époux', TEMP: 'Temple',
+  NAME: t`Nom`, GIVN: t`Prénoms`, SURN: t`Nom de famille`, SEX: t`Sexe`,
+  BIRT: t`Naissance`, DEAT: t`Décès`, BURI: t`Inhumation`, CHR: t`Baptême`, BAPM: t`Baptême`,
+  OCCU: t`Profession`, RESI: t`Résidence`, DATE: t`Date`, PLAC: t`Lieu`,
+  ADDR: t`Adresse`, NOTE: t`Note`, SNOTE: t`Note`, SOUR: t`Source`, TITL: t`Titre`,
+  TEXT: t`Texte`, PAGE: t`Page`, DATA: t`Données`, OBJE: t`Document`, FILE: t`Fichier`,
+  FORM: t`Format`, MARR: t`Mariage`, DIV: t`Divorce`, EVEN: t`Événement`, TYPE: t`Type`,
+  ADOP: t`Adoption`, EDUC: t`Études`, RELI: t`Religion`, NATI: t`Nationalité`, NICK: t`Surnom`,
+  FAMC: t`Famille d’origine`, FAMS: t`Famille fondée`, HUSB: t`Partenaire`, WIFE: t`Partenaire`,
+  ASSO: t`Personne associée`, ROLE: t`Rôle`, RELA: t`Lien`, PHRASE: t`Expression originale`,
+  AGE: t`Âge`, CAUS: t`Cause`, CEME: t`Cimetière`, CENS: t`Recensement`,
+  MARNM: t`Nom marital`, NPFX: t`Préfixe du nom`, NSFX: t`Suffixe du nom`, SPFX: t`Particule`,
+  _WT1: t`Témoin`, _WT2: t`Témoin`, WITN: t`Témoin`, _WITN: t`Témoin`,
+  _GDD: t`Parrain`, _GMM: t`Marraine`, _GODP: t`Parrain ou marraine`, GODP: t`Parrain ou marraine`,
+  _GODF: t`Parrain`, _GODM: t`Marraine`, AGNC: t`Organisme responsable`,
+  MARC: t`Contrat de mariage`, MARB: t`Publication des bans`, MARL: t`Autorisation de mariage`,
+  MARS: t`Convention de mariage`, ENGA: t`Fiançailles`, ANUL: t`Annulation`, DIVF: t`Demande de divorce`,
+  CONF: t`Confirmation`, FCOM: t`Première communion`, BARM: t`Bar mitzvah`, BASM: t`Bat mitzvah`,
+  BLES: t`Bénédiction`, ORDN: t`Ordination`, CREM: t`Crémation`, GRAD: t`Diplôme`, RETI: t`Retraite`,
+  NATU: t`Naturalisation`, EMIG: t`Émigration`, IMMI: t`Immigration`, PROB: t`Homologation du testament`,
+  WILL: t`Testament`, DSCR: t`Description physique`, PROP: t`Biens`, FACT: t`Fait`, IDNO: t`Numéro d’identification`,
+  NCHI: t`Nombre d’enfants`, NMR: t`Nombre de mariages`, CAST: t`Rang social`, SSN: t`Numéro de sécurité sociale`,
+  ADR1: t`Adresse`, ADR2: t`Adresse (suite)`, CITY: t`Ville`, POST: t`Code postal`, STAE: t`Région`, CTRY: t`Pays`,
+  PHON: t`Téléphone`, EMAIL: t`Courriel`, WWW: t`Site web`, MAP: t`Coordonnées`, LATI: t`Latitude`, LONG: t`Longitude`,
+  ROMN: t`Forme romanisée`, FONE: t`Forme phonétique`, LANG: t`Langue`, CALN: t`Cote`, MEDI: t`Support`,
+  AUTH: t`Auteur`, PUBL: t`Publication`, ABBR: t`Abréviation`, REFN: t`Référence`, RIN: t`Identifiant`,
+  RESN: t`Restriction`, SUBM: t`Auteur du fichier`, ALIA: t`Autre identité`, ANCI: t`Recherche d’ascendants`,
+  DESI: t`Recherche de descendants`, _UID: t`Identifiant unique`, UID: t`Identifiant unique`,
+  STAT: t`Statut`, QUAY: t`Qualité de la source`, REPO: t`Dépôt d’archives`,
+  CHIL: t`Enfant`, PEDI: t`Lien de filiation`, CHAN: t`Modification`, TIME: t`Heure`,
+  NO: t`N’a pas eu lieu`, SDATE: t`Date de tri`, TRAN: t`Autre version`, EXID: t`Identifiant externe`, CREA: t`Création`,
+  CHRA: t`Baptême adulte`, FAX: t`Télécopie`, CROP: t`Cadrage`, TOP: t`Haut`, LEFT: t`Gauche`, HEIGHT: t`Hauteur`, WIDTH: t`Largeur`,
+  BAPL: t`Baptême mormon`, CONL: t`Confirmation mormone`, INIL: t`Initiation mormone`, ENDL: t`Dotation mormone`,
+  SLGC: t`Scellement aux parents`, SLGS: t`Scellement des époux`, TEMP: t`Temple`,
 };
 
-const dateTerms = {
-  JAN: 'janvier', FEB: 'février', MAR: 'mars', APR: 'avril', MAY: 'mai', JUN: 'juin',
-  JUL: 'juillet', AUG: 'août', SEP: 'septembre', OCT: 'octobre', NOV: 'novembre', DEC: 'décembre',
-  ABT: 'vers', BEF: 'avant', AFT: 'après', BET: 'entre', AND: 'et', FROM: 'de', TO: 'à',
-  EST: 'estimé', CAL: 'calculé', BCE: 'av. J.-C.',
-};
+const gedcomMonths = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const dateTerms = { ...Object.fromEntries(gedcomMonths.map((code, index) => [code, dateWords.months[index]])), ...dateWords.terms };
 
 export function formatGedcomDate(value) {
-  return describeCalendars(value).replace(/\([^)]*\)|@[^@]+@|\b[A-Z]{2,4}\b|\b0(\d)(?= [A-Z]{3}\b)/g,
-    (term, day) => day ?? dateTerms[term] ?? term);
+  return linkDate(describeCalendars(value).replace(/\([^)]*\)|@[^@]+@|\b[A-Z]{2,4}\b|\b0(\d)(?= [A-Z]{3}\b)/g,
+    (term, day) => day ?? dateTerms[term] ?? term));
 }
 
 // Some exporters (Cent Familles, for instance) store the place hierarchy from the
@@ -64,29 +62,29 @@ export function formatPlace(value, reversed = false) {
 }
 
 const measures = {
-  _HOR: ['Heure', /^(?:[01]?\d|2[0-3])\s*(?::|h)\s*[0-5]\d(?::[0-5]\d(?:[.,]\d+)?)?$/i],
-  _WGT: ['Poids', /^\d+(?:[.,]\d+)?\s*(?:kg|g|lbs?|livres?)\b/i],
-  _SIZ: ['Taille', /^\d+(?:[.,]\d+)?\s*(?:cm|m|mm|in|pouces?)\b/i],
+  _HOR: [t`Heure`, /^(?:[01]?\d|2[0-3])\s*(?::|h)\s*[0-5]\d(?::[0-5]\d(?:[.,]\d+)?)?$/i],
+  _WGT: [t`Poids`, /^\d+(?:[.,]\d+)?\s*(?:kg|g|lbs?|livres?)\b/i],
+  _SIZ: [t`Taille`, /^\d+(?:[.,]\d+)?\s*(?:cm|m|mm|in|pouces?)\b/i],
 };
 
 export function gedcomFieldLabel({ tag, value }, parentTag = '') {
   // Vendor extensions do not have a standard meaning. Interpret them only when the value fits.
   if (Object.hasOwn(measures, tag)) {
     const [label, pattern] = measures[tag];
-    return pattern.test(value.trim()) ? label : `Champ GEDCOM (${tag})`;
+    return pattern.test(value.trim()) ? label : t`Champ GEDCOM (${tag})`;
   }
   // Cent Familles stores the cause or circumstances of a death in AGNC.
-  if (tag === 'AGNC' && parentTag === 'DEAT') return 'Circonstances';
-  return Object.hasOwn(fieldLabels, tag) ? fieldLabels[tag] : `Champ GEDCOM (${tag})`;
+  if (tag === 'AGNC' && parentTag === 'DEAT') return t`Circonstances`;
+  return Object.hasOwn(fieldLabels, tag) ? fieldLabels[tag] : t`Champ GEDCOM (${tag})`;
 }
 
 const associationRoles = {
-  godfather: 'Parrain', godmother: 'Marraine', godparent: 'Parrain ou marraine', godp: 'Parrain ou marraine',
-  parrain: 'Parrain', marraine: 'Marraine', witness: 'Témoin', witn: 'Témoin', temoin: 'Témoin',
-  friend: 'Ami(e)', fath: 'Père', moth: 'Mère', father: 'Père', mother: 'Mère', spou: 'Conjoint(e)',
-  husb: 'Époux', wife: 'Épouse', chil: 'Enfant', clergy: 'Membre du clergé', officiator: 'Officiant',
-  nghbr: 'Voisin(e)', neighbor: 'Voisin(e)', informant: 'Déclarant', informer: 'Déclarant',
-  parent: 'Parent', other: 'Autre', guardian: 'Tuteur', godchild: 'Filleul(e)', multiple: 'Jumeau ou jumelle',
+  godfather: t`Parrain`, godmother: t`Marraine`, godparent: t`Parrain ou marraine`, godp: t`Parrain ou marraine`,
+  parrain: t`Parrain`, marraine: t`Marraine`, witness: t`Témoin`, witn: t`Témoin`, temoin: t`Témoin`,
+  friend: t`Ami(e)`, fath: t`Père`, moth: t`Mère`, father: t`Père`, mother: t`Mère`, spou: t`Conjoint(e)`,
+  husb: t`Époux`, wife: t`Épouse`, chil: t`Enfant`, clergy: t`Membre du clergé`, officiator: t`Officiant`,
+  nghbr: t`Voisin(e)`, neighbor: t`Voisin(e)`, informant: t`Déclarant`, informer: t`Déclarant`,
+  parent: t`Parent`, other: t`Autre`, guardian: t`Tuteur`, godchild: t`Filleul(e)`, multiple: t`Jumeau ou jumelle`,
 };
 
 export function associationRole(value) {
@@ -95,14 +93,14 @@ export function associationRole(value) {
 }
 
 // Codes that GEDCOM uses in place of words, by the field that holds them.
-const nameTypes = { birth: 'Nom de naissance', maiden: 'Nom de jeune fille', married: 'Nom marital', aka: 'Autre nom', immigrant: 'Nom d’immigration', professional: 'Nom professionnel', other: 'Autre' };
+const nameTypes = { birth: t`Nom de naissance`, maiden: t`Nom de jeune fille`, married: t`Nom marital`, aka: t`Autre nom`, immigrant: t`Nom d’immigration`, professional: t`Nom professionnel`, other: t`Autre` };
 const codes = {
-  PEDI: { birth: 'Naissance', adopted: 'Adoption', foster: 'Famille d’accueil', sealing: 'Scellement', other: 'Autre' },
-  STAT: { proven: 'Prouvée', challenged: 'Contestée', disproven: 'Réfutée' },
-  ADOP: { husb: 'Par le premier partenaire', wife: 'Par le second partenaire', both: 'Par les deux partenaires' },
+  PEDI: { birth: t`Naissance`, adopted: t`Adoption`, foster: t`Famille d’accueil`, sealing: t`Scellement`, other: t`Autre` },
+  STAT: { proven: t`Prouvée`, challenged: t`Contestée`, disproven: t`Réfutée` },
+  ADOP: { husb: t`Par le premier partenaire`, wife: t`Par le second partenaire`, both: t`Par les deux partenaires` },
   MEDI: {
-    audio: 'Enregistrement sonore', book: 'Livre', card: 'Carte ou fiche', electronic: 'Numérique', fiche: 'Microfiche', film: 'Microfilm',
-    magazine: 'Revue', manuscript: 'Manuscrit', map: 'Plan ou carte', newspaper: 'Journal', photo: 'Photo', tombstone: 'Pierre tombale', video: 'Vidéo', other: 'Autre',
+    audio: t`Enregistrement sonore`, book: t`Livre`, card: t`Carte ou fiche`, electronic: t`Numérique`, fiche: t`Microfiche`, film: t`Microfilm`,
+    magazine: t`Revue`, manuscript: t`Manuscrit`, map: t`Plan ou carte`, newspaper: t`Journal`, photo: t`Photo`, tombstone: t`Pierre tombale`, video: t`Vidéo`, other: t`Autre`,
   },
 };
 
@@ -213,14 +211,14 @@ export function parseGedcom(source, { maxFields = Infinity } = {}) {
       parent.value += (tag === 'CONT' ? '\n' : '') + content;
       continue;
     }
-    if (++fieldCount > maxFields) throw new Error(`Ce fichier contient plus de ${maxFields.toLocaleString('fr-FR')} champs GEDCOM.`);
+    if (++fieldCount > maxFields) throw new Error(t`Ce fichier contient plus de ${formatCount(maxFields)} champs GEDCOM.`);
     const node = { id, tag, value: content, children: [] };
     if (tag === 'VERS' && parent?.tag === 'GEDC') gedcom7 = content.trim().startsWith('7.');
     (parent ? parent.children : roots).push(node);
     stack[level] = node;
   }
   const project = buildProject(roots);
-  if (!project.people.size) throw new Error('Ce fichier ne contient aucune fiche individuelle GEDCOM.');
+  if (!project.people.size) throw new Error(t`Ce fichier ne contient aucune fiche individuelle GEDCOM.`);
   return Object.assign(project, { skipped });
 }
 
@@ -243,7 +241,7 @@ export function buildProject(roots) {
     // Some exporters join given names with underscores ("Jean_Pierre/Dupont/").
     const given = (value(name, 'GIVN') || before).replaceAll('_', ' ').trim();
     const last = surnameOf(name);
-    const display = [given, last, after.replaceAll('_', ' ').trim()].filter(Boolean).join(' ') || 'Personne sans nom';
+    const display = [given, last, after.replaceAll('_', ' ').trim()].filter(Boolean).join(' ') || t`Personne sans nom`;
     const aliases = node.children.filter(item => item.tag === 'NAME').flatMap(item =>
       [item.value.replace(/[/_]/g, ' '), value(item, 'GIVN'), value(item, 'SURN')]);
     people.set(node.id, {
@@ -294,7 +292,7 @@ export function buildProject(roots) {
 }
 
 export async function readGedcom(file) {
-  if (file.size > maxGedcomBytes) throw new Error('Le fichier GEDCOM dépasse 32 Mio.');
+  if (file.size > maxGedcomBytes) throw new Error(t`Le fichier GEDCOM dépasse 32 Mio.`);
   const parse = source => parseGedcom(source, { maxFields: maxImportFields });
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (bytes[0] === 255 && bytes[1] === 254 || bytes[1] === 0) {
@@ -310,7 +308,7 @@ export async function readGedcom(file) {
     source = new TextDecoder('windows-1252').decode(bytes);
   }
   if (/^1 CHAR ANSEL\s*$/im.test(source)) {
-    throw new Error('Ce fichier utilise ANSEL. Réexportez-le en GEDCOM UTF-8 pour préserver les caractères.');
+    throw new Error(t`Ce fichier utilise ANSEL. Réexportez-le en GEDCOM UTF-8 pour préserver les caractères.`);
   }
   return parse(source);
 }

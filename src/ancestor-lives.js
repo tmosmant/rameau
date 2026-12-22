@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { lifeYears } from './ancestor-chart.js';
 import { readDate } from './dates.js';
 import { eventField } from './events.js';
@@ -87,20 +88,20 @@ export function ancestorLives(project, rootId, generations, now = new Date().get
       path += `H${bend}C${middle} ${y} ${middle} ${finalY} ${joined} ${finalY}`;
       if (end > joined) path += `H${end}`;
     } else path += `H${end}`;
-    const years = lifeYears(person) || 'dates inconnues';
-    const note = item.first ? `${years} · déjà au nº ${formatNumber(item.first)}` : years;
+    const years = lifeYears(person) || t`dates inconnues`;
+    const note = item.first ? t`${years} · déjà au nº ${formatNumber(item.first)}` : years;
     const nameWidth = textWidth(person.name, nameSize) + 6;
     const labelWidth = nameWidth + textWidth(note, yearsSize);
     width = Math.max(width, start + labelWidth + margin);
     const stop = item.open || item.end === now && !Number(person.death) ? '' : `<path class="life-end" d="M${Math.max(end, item.joins !== undefined ? at(item.joins) : end)} ${finalY - 7}v14"/>`;
     lines.push(`<g class="life${number === 1 ? ' is-root' : ''}${unsure(item) ? ' is-unsure' : ''}"><path d="${path}"/>${stop}<circle cx="${start}" cy="${y}" r="5.5"/></g>`);
-    names.push(`<g class="chart-person life-name" data-chart-person="${xml(id)}" tabindex="0" role="button" aria-label="${xml(`Ouvrir la fiche de ${person.name}`)}"><title>${xml([`${formatNumber(number)}. ${person.name}`, years, person.place].filter(Boolean).join(' · '))}</title>
+    names.push(`<g class="chart-person life-name" data-chart-person="${xml(id)}" tabindex="0" role="button" aria-label="${xml(t`Ouvrir la fiche de ${person.name}`)}"><title>${xml([`${formatNumber(number)}. ${person.name}`, years, person.place].filter(Boolean).join(' · '))}</title>
       <path class="life-touch" d="${path}"/><rect class="life-box" x="${start - 8}" y="${y - 26}" width="${Math.ceil(labelWidth) + 16}" height="36" rx="7"/>
       <text x="${start - 2}" y="${y - 10}"><tspan class="life-who">${xml(person.name)}</tspan><tspan dx="6">${xml(note)}</tspan></text></g>`);
     if (item.couple) {
       const x = at(item.wedding ?? item.joined);
       if (item.wedding && item.wedding >= item.joined) {
-        stations.push(`<g class="life-wedding"><rect x="${x - 7}" y="${y - apart - 7}" width="14" height="${2 * apart + 14}" rx="7"/><text x="${x + 13}" y="${y + apart + 17}">Mariage, ${item.wedding}</text></g>`);
+        stations.push(`<g class="life-wedding"><rect x="${x - 7}" y="${y - apart - 7}" width="14" height="${2 * apart + 14}" rx="7"/><text x="${x + 13}" y="${y + apart + 17}">${t`Mariage, ${item.wedding}`}</text></g>`);
       }
     }
     // An ancestor met again keeps the place of the smallest number, which comes last here.
@@ -115,6 +116,6 @@ export function ancestorLives(project, rootId, generations, now = new Date().get
   return {
     width: Math.ceil(width), height, positions, count: positions.size, generations: Math.max(...drawn.map(item => item.generation)),
     // The names come last: a line must not cross them, nor take the click meant for them.
-    svg: `<g class="life-years">${ticks.join('')}${height > drawnHeight ? `<text class="life-note" x="${margin}" y="${height - 6}">En pointillés : il manque une date, ou la personne est déjà dessinée ailleurs.</text>` : ''}</g>${lines.join('')}${stations.join('')}${names.join('')}`,
+    svg: `<g class="life-years">${ticks.join('')}${height > drawnHeight ? `<text class="life-note" x="${margin}" y="${height - 6}">${t`En pointillés : il manque une date, ou la personne est déjà dessinée ailleurs.`}</text>` : ''}</g>${lines.join('')}${stations.join('')}${names.join('')}`,
   };
 }

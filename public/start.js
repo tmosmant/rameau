@@ -4,6 +4,8 @@
   var fresh = /^\/(?:bienvenue)?$/.test(location.pathname) && !location.search && !location.hash;
   try {
     if (localStorage.getItem('rameau-active-tree') || localStorage.getItem('rameau-account')) fresh = false;
+    // The text of index.html is in French.
+    if (/^(en|es)$/.test(localStorage.getItem('rameau-language'))) fresh = false;
   } catch (error) { /* Browser storage is optional. */ }
   if (location.hostname === 'rameau.mosmant.fr') fresh = false;
   document.documentElement.className = fresh ? 'fresh' : 'app';

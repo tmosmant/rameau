@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { calendarDay, dayNumber, readDate } from './dates.js';
 import { eventField } from './events.js';
 
@@ -7,13 +8,11 @@ const deathTags = new Set(['DEAT', 'BURI', 'CREM', 'PROB']);
 const longestLife = 110;
 
 const weddingNames = {
-  1: 'coton', 5: 'bois', 10: 'étain', 15: 'cristal', 20: 'porcelaine', 25: 'argent', 30: 'perle', 35: 'rubis',
-  40: 'émeraude', 45: 'vermeil', 50: 'or', 55: 'orchidée', 60: 'diamant', 65: 'palissandre', 70: 'platine', 75: 'albâtre', 80: 'chêne',
+  1: t`noces de coton`, 5: t`noces de bois`, 10: t`noces d’étain`, 15: t`noces de cristal`, 20: t`noces de porcelaine`, 25: t`noces d’argent`,
+  30: t`noces de perle`, 35: t`noces de rubis`, 40: t`noces d’émeraude`, 45: t`noces de vermeil`, 50: t`noces d’or`, 55: t`noces d’orchidée`,
+  60: t`noces de diamant`, 65: t`noces de palissandre`, 70: t`noces de platine`, 75: t`noces d’albâtre`, 80: t`noces de chêne`,
 };
-export const weddingName = years => {
-  const name = weddingNames[years];
-  return name ? `noces ${/^[aeéo]/.test(name) ? 'd’' : 'de '}${name}` : '';
-};
+export const weddingName = years => weddingNames[years] ?? '';
 
 /** Any trace of a death counts, even undated; without one, nobody is presumed alive past 110. */
 export function presumedLiving(person, year, latestBirth = null) {

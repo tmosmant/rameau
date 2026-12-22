@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { gedcomFieldLabel } from './gedcom.js';
 
 // Reading the events of a person or a family, shared by the profile, the timeline and the key dates.
@@ -36,5 +37,5 @@ export function visibleEvents(nodes) {
 export function familyEventLabel(project, family, node) {
   const marriages = family.node.children.filter(child => child.tag === 'MARR');
   if (node.tag !== 'MARR' || marriages.length !== 2 || !/^CENT FAMILLES\b/i.test(project.software)) return eventLabel(node);
-  return node === marriages[0] ? 'Mariage civil' : 'Mariage religieux';
+  return node === marriages[0] ? t`Mariage civil` : t`Mariage religieux`;
 }

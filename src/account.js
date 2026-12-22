@@ -1,6 +1,7 @@
 // Client des comptes : inscription, connexion, double authentification, passkeys.
 // Le mot de passe ne quitte jamais le navigateur en clair : il est d'abord étiré (PBKDF2,
 // 600 000 tours, sel tiré de l'adresse), puis le serveur ajoute son propre sel.
+import { t, translateMessage } from './i18n.js';
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser';
 
 export const passwordIterations = 600_000;
@@ -35,11 +36,11 @@ async function call(path, { method = 'POST', body } = {}) {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new AuthError('Connexion au serveur impossible. Vérifie ta connexion internet.', 0);
+    throw new AuthError(t`Connexion au serveur impossible. Vérifie ta connexion internet.`, 0);
   }
   let data = {};
   try { data = await response.json(); } catch { /* Not JSON. */ }
-  if (!response.ok) throw new AuthError(data.error || 'Le serveur n’a pas pu traiter la demande.', response.status, data.reason);
+  if (!response.ok) throw new AuthError(translateMessage(data.error) || t`Le serveur n’a pas pu traiter la demande.`, response.status, data.reason);
   return data;
 }
 
@@ -69,9 +70,9 @@ export async function signInWithPasskey() {
 }
 
 function passkeyCancelled(error) {
-  if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') return new AuthError('Passkey annulée.', 0, 'cancelled');
-  if (error?.name === 'InvalidStateError') return new AuthError('Cet appareil a déjà une passkey pour ton compte.', 0);
-  return new AuthError('Ce navigateur n’a pas pu utiliser de passkey.', 0);
+  if (error?.name === 'NotAllowedError' || error?.name === 'AbortError') return new AuthError(t`Passkey annulée.`, 0, 'cancelled');
+  if (error?.name === 'InvalidStateError') return new AuthError(t`Cet appareil a déjà une passkey pour ton compte.`, 0);
+  return new AuthError(t`Ce navigateur n’a pas pu utiliser de passkey.`, 0);
 }
 
 /** Link to receive a code by email (Cloudflare Access), then come back to `back`. */
