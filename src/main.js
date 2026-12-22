@@ -1,6 +1,7 @@
 import './theme.css';
 import './style.css';
 import './home.css';
+import './pages/footer.css';
 import { demo } from './demo.js';
 import { branchNeighbors, initialBranch, visibleBranch } from './branch.js';
 import { associationRole, buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel, isDisproven, nameKey, namedRoles, parseGedcom, readableCode } from './gedcom.js';
@@ -33,6 +34,7 @@ import { addLocalChange, listLocalChanges, loadLocalChange } from './local-histo
 import { createMergeDialog } from './merge-view.js';
 import { createTools } from './tools-view.js';
 import { settleAddress } from './move.js';
+import { takeFile } from './handoff.js';
 import { createNavigation } from './navigation.js';
 import { draftTree, exampleTree, formatRoute } from './router.js';
 import { findRelationship } from './relationship.js';
@@ -2645,6 +2647,9 @@ async function signOut() {
 // Without an account or a tree on this device, Rameau starts by explaining the two ways to use it.
 // waiting: the route it stands in front of, whose address stays, so that signing in leads there.
 let waitingRoute = null;
+const pageRoot = document.documentElement;
+// On a first visit the home page is already on screen, from index.html: it stays while the account is looked up.
+if (pageRoot.classList.contains('fresh')) $('#welcome').hidden = false;
 const homeMap = createHomeMap($('.home-map-wrap'), homeMapYear);
 
 function showWelcome(notice = '', waiting = null) {
@@ -2654,6 +2659,7 @@ function showWelcome(notice = '', waiting = null) {
   renderWelcome();
   $('#welcome').hidden = false;
   if (!document.body.classList.contains('welcoming')) homeMap.show();
+  pageRoot.classList.remove('fresh');
   document.body.classList.add('welcoming');
   closeWindows();
   navigation.sync();
@@ -2976,7 +2982,7 @@ const navigation = createNavigation({
   title(route) {
     const top = route.windows?.at(-1);
     const screen = top && opened.at(-1);
-    if (!screen && (route.welcome || waitingRoute)) return 'Rameau — Arbre généalogique simple et gratuit';
+    if (!screen && (route.welcome || waitingRoute)) return 'Rameau : arbre généalogique gratuit et simple, en ligne';
     return `${screen ? screen.title(top) : data.people.get(activePersonId())?.name ?? sourceName} · Rameau`;
   },
 });
@@ -2985,7 +2991,13 @@ async function start() {
   await settleAddress(icon);
   const signedOut = new URLSearchParams(location.search).has('deconnecte');
   const accountStep = auth.readReturn();
+  // Asked by a link of the other pages of the site (src/pages): a new tree, or the file chosen there.
+  const request = location.pathname === '/' && ['creer', 'ouvrir'].find(name => new URLSearchParams(location.search).has(name));
+  if (request) history.replaceState(history.state, '', '/');
   const asked = navigation.initial();
+  // Only the home page and the pages of src/pages are for search engines.
+  if (!asked.home && !asked.welcome) document.head.append(Object.assign(document.createElement('meta'), { name: 'robots', content: 'noindex' }));
+  const lost = asked.unknown && !asked.tree;
   loadDemo();
   renderAccount();
   let remembered = null;
@@ -2993,7 +3005,7 @@ async function start() {
   // Without a tree in the address, the last one comes back.
   const tree = asked.tree ?? remembered;
   const route = { ...asked, tree: tree ?? exampleTree };
-  const undecided = asked.home || asked.welcome || isCloudId(tree);
+  const undecided = asked.home || asked.welcome || lost || isCloudId(tree);
   // Hide the example tree for the instant it takes to know whether to welcome the visitor.
   if (undecided && (!tree || isCloudId(tree))) document.body.classList.add('starting');
   // What is on this device opens at once; the rest once the account is known.
@@ -3013,10 +3025,31 @@ async function start() {
     const welcome = asked.welcome || signedOut && !account || !tree && !account && !hasLocalTree;
     await navigation.start(welcome ? { ...route, welcome: true } : route);
     if (signedOut && !account) showWelcome('Tu es déconnecté. Tes arbres en ligne t’attendent : reconnecte-toi quand tu veux.');
+    else if (welcome && lost) showWelcome('Cette page n’existe pas. Voici l’accueil de Rameau.');
   }
   accountStep?.();
+  if (request) await answerRequest(request);
 }
-start().finally(() => document.body.classList.remove('starting'));
+
+async function answerRequest(request) {
+  const welcoming = document.body.classList.contains('welcoming');
+  if (request === 'creer') {
+    // With a tree of their own open, visitors keep it: they choose in its menu.
+    if (!demoActive) return;
+    if (welcoming) hideWelcome();
+    return openEditor();
+  }
+  const file = await takeFile().catch(() => null);
+  if (!file) return;
+  if (welcoming) hideWelcome();
+  await importFile(file);
+}
+
+start().finally(() => {
+  document.body.classList.remove('starting');
+  pageRoot.classList.remove('fresh');
+  if (!document.body.classList.contains('welcoming')) $('#welcome').hidden = true;
+});
 
 let viewportWidth = viewport.clientWidth;
 let viewportHeight = viewport.clientHeight;

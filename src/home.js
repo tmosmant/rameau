@@ -1,6 +1,8 @@
 // The home page, at /bienvenue: what Rameau is, and the ways in.
 // Its picture is the example tree drawn as a map of lines: one line for each life, from left to right along the years.
 
+import { siteFooter } from './pages/footer.js';
+
 export const at = year => Math.round(70 + (year - 1925) * 12.1);
 const edge = 1400;
 const bend = (x1, y1, x2, y2) => `C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}`;
@@ -23,7 +25,12 @@ const weddings = [
   { year: 1984, top: 180, bottom: 194, label: 215, after: true },
 ];
 
-function lifeMap() {
+const french = {
+  open: name => `Ouvrir la fiche de ${name}, dans l’arbre d’exemple`, wedding: 'Mariage',
+  map: 'Trois générations de l’arbre d’exemple, de 1928 à aujourd’hui',
+};
+
+export function lifeMap(words = french) {
   const years = Array.from({ length: 10 }, (_, index) => 1930 + index * 10).map(year =>
     `<g class="map-year"><path d="M${at(year)} 24V352"/><text x="${at(year)}" y="374">${year}</text></g>`).join('');
   const lines = lives.map(({ id, name, tone, birth, death, from, y, wedding, after }) => {
@@ -32,15 +39,15 @@ function lifeMap() {
     const path = [`M${start} ${from ?? y}`, from === undefined ? '' : bend(start, from, settled, y),
       wedding ? `H${at(wedding) - 60}${bend(at(wedding) - 60, y, at(wedding) - 8, after)}` : '', `H${end}`].join('');
     const finalY = after ?? y;
-    return `<a class="map-life is-${tone}" href="/arbre/exemple/personne/${id}" aria-label="Ouvrir la fiche de ${name}, dans l’arbre d’exemple">
+    return `<a class="map-life is-${tone}" href="/arbre/exemple/personne/${id}" aria-label="${words.open(name)}">
       <path class="map-touch" d="${path}"/><path class="map-line" d="${path}"/>
       ${death ? `<path class="map-end" d="M${end} ${finalY - 9}V${finalY + 9}"/>` : ''}
       <circle cx="${start}" cy="${from ?? y}" r="6"/>
       <text x="${from === undefined ? start - 6 : settled + 8}" y="${y - 13}"><tspan>${name}</tspan> ${death ? `${birth} – ${death}` : birth}</text></a>`;
   }).join('');
   const stations = weddings.map(({ year, top, bottom, label, after }) => `<g class="map-wedding"><rect x="${at(year) - 9}" y="${top - 9}" width="18" height="${bottom - top + 18}" rx="9"/>
-    <text x="${at(year) + (after ? -12 : 9)}" y="${label}"${after ? ' class="is-after"' : ''}>Mariage, ${year}</text></g>`).join('');
-  return `<div class="home-map-wrap"><div class="home-map" tabindex="0" role="group" aria-label="Trois générations de l’arbre d’exemple, de 1928 à aujourd’hui">
+    <text x="${at(year) + (after ? -12 : 9)}" y="${label}"${after ? ' class="is-after"' : ''}>${words.wedding}, ${year}</text></g>`).join('');
+  return `<div class="home-map-wrap"><div class="home-map" tabindex="0" role="group" aria-label="${words.map}">
     <svg viewBox="0 0 1366 384"><defs><clipPath id="map-time"><rect y="-20" width="1366" height="424"/></clipPath></defs>
       ${years}<g clip-path="url(#map-time)">${lines}${stations}</g>
       <g class="map-now" aria-hidden="true"><path d="M0 24V352"/><rect x="-27" y="0" width="54" height="25" rx="12.5"/><text y="17.5"></text></g></svg></div></div>`;
@@ -106,5 +113,6 @@ export function homeMarkup(icon) {
       </div>
       <p class="home-format">C’est gratuit dans les deux cas. Tu importes et tu exportes tes fichiers GEDCOM, le format que lisent tous les logiciels de généalogie.</p>
     </div>
+    ${siteFooter('fr')}
   </section>`;
 }

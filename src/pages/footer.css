@@ -1,0 +1,13 @@
+/* The links at the bottom of the home page and of the pages of the site. */
+.site-footer { display: grid; grid-template-columns: 2fr 1fr; gap: 24px 48px; padding: 36px max(40px, calc((100% - 1040px) / 2)); border-top: 1px solid var(--edge); background: var(--surface); }
+.site-footer h2 { margin: 0 0 8px; font: 600 16px/1.3 var(--display); letter-spacing: 0; color: var(--title); }
+.site-footer ul { margin: 0; padding: 0; list-style: none; font-size: 16px; line-height: 1.4; }
+.site-footer nav:first-child ul { columns: 2; column-gap: 32px; }
+.site-footer li { margin: 0; break-inside: avoid; }
+.site-footer li > * { display: inline-block; padding: 6px 0; }
+.site-footer a { color: var(--link); text-underline-offset: 4px; }
+.site-footer [aria-current] { color: var(--muted); }
+@media (max-width: 720px) {
+  .site-footer { grid-template-columns: minmax(0, 1fr); padding: 28px 20px; }
+  .site-footer nav:first-child ul { columns: 1; }
+}

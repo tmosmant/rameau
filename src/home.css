@@ -1,5 +1,8 @@
 /* The home page. */
 body.starting #app > :not(.home) { visibility: hidden; }
+/* The text of index.html (.is-written) only shows on a first visit, until the application takes over. See public/start.js. */
+.app .is-written { visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) { .fresh .home-map g[clip-path] { opacity: 0; } }
 body.welcoming { overflow: hidden; }
 .home {
   position: fixed; inset: 0; z-index: 50; overflow: auto; background: var(--surface);
