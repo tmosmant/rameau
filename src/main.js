@@ -7,12 +7,13 @@ import { exportCsv } from './csv-export.js';
 import { hasConfidential, shareableCopy } from './share-export.js';
 import { ancestorLives } from './ancestor-lives.js';
 import { cardDetailZoom, cardWidth, layoutTree, paintTree } from './tree.js';
-import { emptyTree, exportGedcom, readPersonFields } from './person-editor.js';
-import { dateInputText, savePersonForm } from './person-form.js';
+import { emptyTree, exportGedcom } from './person-editor.js';
+import { dateInputText } from './person-form.js';
 import { createPersonEditor } from './person-editor-view.js';
 import { eventChildren, eventLabel, familyEventLabel, hasContent, visibleEvents } from './events.js';
 import { profileSections } from './profile-sections.js';
-import { familyOverview, linkPeople, planLink, unlinkPerson } from './kinship.js';
+import { familyOverview, planLink } from './kinship.js';
+import { relativePrefill, saveEditedPerson } from './family-draft.js';
 import { deleteLocalTree, listLocalTrees, loadLocalTree, renameLocalTree, saveLocalTree } from './local-trees.js';
 import { ConflictError, addCloudRelative, createCloudTree, currentAccount, deleteCloudTree, downloadFile, extractAct, forgetAccount, grantPerson, isCloudId, listCloudChanges, listCloudTrees, listShares, loadCloudChange, loadCloudTree, removeFile, renameCloudTree, revokePerson, saveCloudTree, shareTree, signInUrl, transcribeAct, unshareTree, uploadFile } from './cloud.js';
 import { createActReader } from './act-view.js';
@@ -260,22 +261,6 @@ document.querySelector('#app').innerHTML = `
   </dialog>
   <dialog id="media-dialog" aria-label="${t`Photo ou document`}"></dialog>
   <dialog id="portrait-dialog" class="small-sheet" aria-labelledby="portrait-title"></dialog>
-  <dialog id="link-dialog" class="small-sheet" aria-labelledby="link-title">
-    <header class="editor-head">
-      <div class="editor-heading"><h2 id="link-title"></h2><p id="link-context" class="sheet-meta"></p></div>
-      <button id="close-link" class="icon-button" type="button" aria-label="${t`Fermer`}">${icon('x')}</button>
-    </header>
-    <div class="sheet-body">
-      <label class="link-search">${icon('search')}<input id="link-search" type="search" aria-label="${t`Rechercher une personne de l’arbre`}" aria-controls="link-results" placeholder="${t`Rechercher une personne de l’arbre…`}" autocomplete="off"></label>
-      <div id="link-results"></div>
-      <div id="link-warning" role="alert" hidden><p></p><button id="link-confirm" type="button" class="import">${t`Relier quand même`}</button></div>
-      <p id="link-error" class="form-error" role="alert"></p>
-    </div>
-    <footer class="editor-foot"><div class="editor-buttons">
-      <button id="cancel-link" class="secondary" type="button">${t`Annuler`}</button>
-      <button id="create-relative" class="import" type="button">${icon('user-plus')} ${t`Créer une nouvelle personne`}</button>
-    </div></footer>
-  </dialog>
   <dialog id="rename-dialog" class="small-sheet" aria-labelledby="rename-title">
     <header class="editor-head">
       <div class="editor-heading"><h2 id="rename-title">${t`Modifier l’arbre`}</h2></div>
@@ -765,11 +750,13 @@ function profile(person, sections) {
     const date = children.find(isPlainDate);
     const time = children.find(child => (child.tag === 'TIME' || child.tag === '_HOR' && isClockTime(child.value)) && !child.children.length);
     const place = children.find(child => child.tag === 'PLAC' && child.value.trim() && !child.children.length);
+    // « Mariage · Civil »: the kind of marriage goes with its name.
+    const ceremony = node.tag === 'MARR' && children.find(child => child.tag === 'TYPE' && child.value.trim() && !child.children.length);
     const extra = children.filter(child => child !== date && child !== time && child !== place &&
-      !(node.tag === 'EVEN' && child.tag === 'TYPE' && child.value.trim() === eventLabel(node)));
+      child !== ceremony && !(node.tag === 'EVEN' && child.tag === 'TYPE' && child.value.trim() === eventLabel(node)));
     const when = dateText(date, time?.value.trim());
     return `<li class="life-event">
-      <div class="life-heading"><strong>${html(label)}</strong>${when ? `<span>${html(when)}</span>` : ''}</div>
+      <div class="life-heading"><strong>${html(ceremony ? `${label} · ${readableValue(ceremony.value.trim())}` : label)}</strong>${when ? `<span>${html(when)}</span>` : ''}</div>
       ${place ? `<div class="life-place datum-value">${html(formatPlace(place.value, data.placesReversed))}</div>` : ''}
       ${node.value.trim() && node.value.trim() !== 'Y' ? `<div class="life-place datum-value">${html(readableValue(node.value))}</div>` : ''}
       ${extra.some(hasContent) ? `<dl>${details(extra, node)}</dl>` : ''}
@@ -815,23 +802,22 @@ function profile(person, sections) {
     return `${occasions.length ? `<ol class="life-events family-events">${occasions.map(node => lifeEvent(node, familyEventLabel(data, family, node))).join('')}</ol>` : ''}
       ${extra.length ? `<dl>${details(extra)}</dl>` : ''}`;
   };
-  const member = (id, role, family) => {
-    const relative = data.people.get(id);
-    return `<div class="kin-row">${personLink(relative, role)}${canEdit() ? `<button type="button" class="kin-detach" data-unlink="${html(family.id)}"
-      data-member="${html(id)}" aria-label="${html(t`Détacher ${relative.name} de cette famille`)}" title="${t`Détacher de cette famille`}">${icon('unlink')}</button>` : ''}</div>`;
-  };
-  const slot = (role, family, label) => canAddRelative(person.id, role)
+  const member = (id, role) => `<div class="kin-row">${personLink(data.people.get(id), role)}</div>`;
+  // Reading a profile changes nothing: links are made in « Modifier ». Guests who may only complete
+  // this profile have no such mode, and find here what they can add.
+  const slot = (role, family, label) => !canEdit() && canAddRelative(person.id, role)
     ? `<button type="button" class="kin-add" data-link="${role}" data-family="${html(family?.id ?? '')}">${icon('plus')} ${label}</button>` : '';
   const gendered = (id, female, male, other) => ({ F: female, M: male })[data.people.get(id).sex] ?? other;
   const { origins, unions } = familyOverview(data, person.id);
-  const originGroups = (origins.length ? origins : [{ family: null, parents: [], siblings: [] }]).map(({ family, parents, siblings }, index) => `
+  const mayAdd = !canEdit() && canAddRelative(person.id, 'parent');
+  const originGroups = (origins.length || !mayAdd ? origins : [{ family: null, parents: [], siblings: [] }]).map(({ family, parents, siblings }, index) => `
     <div class="family-group">
       <h4>${origins.length > 1 ? t`Famille d’origine ${index + 1}` : t`Parents et fratrie`}</h4>
-      ${parents.map(id => member(id, gendered(id, t`Mère`, t`Père`, t`Parent`), family)).join('')}
+      ${parents.length || mayAdd ? '' : `<p class="profile-empty">${t`Parents non renseignés`}</p>`}
+      ${parents.map(id => member(id, gendered(id, t`Mère`, t`Père`, t`Parent`))).join('')}
       ${parents.length < 2 ? slot('parent', family, parents.length ? t`Ajouter l’autre parent` : t`Ajouter un parent`) : ''}
       ${familyExtra(family, false)}
-      ${siblings.map(id => member(id, gendered(id, t`Sœur`, t`Frère`, t`Fratrie`), family)).join('')}
-      ${slot('sibling', family, t`Ajouter un frère ou une sœur`)}
+      ${siblings.map(id => member(id, gendered(id, t`Sœur`, t`Frère`, t`Fratrie`))).join('')}
     </div>`).join('');
   // The file keeps these links to say that they are wrong: they are told, and drawn nowhere.
   const refutedGroups = person.node.children.filter(node => isDisproven(node) && data.families.get(node.value)?.refuted.has(person.id)).map(node => `
@@ -844,15 +830,14 @@ function profile(person, sections) {
   const unionGroups = unions.map(({ family, partners, children }) => `
     <div class="family-group">
       <h4>${partners.length ? t`Union avec ${html(listText(partners.map(id => data.people.get(id).name)))}` : t`Union, partenaire non renseigné`}</h4>
-      ${partners.map(id => member(id, t`Partenaire`, family)).join('')}
-      ${partners.length ? '' : slot('partner', family, t`Ajouter le partenaire`)}
+      ${partners.map(id => member(id, t`Partenaire`)).join('')}
       ${familyExtra(family, true)}
-      ${children.map(id => member(id, gendered(id, t`Fille`, t`Fils`, t`Enfant`), family)).join('')}
+      ${children.map(id => member(id, gendered(id, t`Fille`, t`Fils`, t`Enfant`))).join('')}
       ${slot('child', family, t`Ajouter un enfant`)}
     </div>`).join('');
-  const familyActions = unions.length ? slot('partner', null, t`Nouvelle union`) :
-    slot('partner', null, t`Ajouter un partenaire`) + slot('child', null, t`Ajouter un enfant`);
-  const familyDetails = `${originGroups}${refutedGroups}${unionGroups}${familyActions ? `<div class="family-group family-actions">${familyActions}</div>` : ''}`;
+  const familyActions = unions.length ? '' : slot('child', null, t`Ajouter un enfant`);
+  const familyDetails = `${originGroups}${refutedGroups}${unionGroups}${!originGroups && !refutedGroups && !unionGroups && !familyActions
+    ? `<p class="profile-empty">${t`Aucun parent, partenaire ni enfant pour l’instant.`}</p>` : ''}${familyActions ? `<div class="family-group family-actions">${familyActions}</div>` : ''}`;
   const section = (title, iconName, content, target, action = t`Modifier`) => `<section class="profile-section">
       <div class="section-title">${icon(iconName)}<h3>${title}</h3>${target && canEdit()
         ? `<button type="button" class="section-edit" data-edit-section="${target}" aria-label="${html(`${action} : ${title}`)}">${icon(action === t`Ajouter` ? 'plus' : 'pencil')} ${action}</button>` : ''}</div>
@@ -861,7 +846,7 @@ function profile(person, sections) {
   const list = (nodes, render) => `<ol class="life-events">${nodes.map(node => render(node)).join('')}</ol>`;
   return `      ${events.length ? section(t`Événements`, 'calendar', list(events, node => lifeEvent(node)), 'life')
         : section(t`Événements`, 'calendar', `<p class="profile-empty">${t`Aucune date connue pour l’instant.`}</p>`, 'life', t`Ajouter`)}
-      ${section(t`Famille`, 'users', familyDetails, unions.length ? 'unions' : '', t`Modifier les mariages`)}
+      ${section(t`Famille`, 'users', familyDetails, 'family', origins.length || unions.length ? t`Modifier` : t`Ajouter`)}
       ${media.markup(person.id)}
       ${sections.facts.length ? section(t`Profession et parcours`, 'briefcase', list(sections.facts, fact), 'facts') : ''}
       ${sections.notes.length ? section(t`Notes`, 'sticky-note', `<dl class="profile-notes">${details(sections.notes)}</dl>`, 'notes') : ''}
@@ -1166,7 +1151,7 @@ function zoom(multiplier, x = viewport.clientWidth / 2, y = viewport.clientHeigh
 }
 
 $('#fit').onclick = () => fit();
-$('#chart-add').onclick = () => openPerson(rootId, true, false);
+$('#chart-add').onclick = () => openEditor(rootId, null, {}, 'family', { role: 'parent' });
 
 const fullscreenButton = $('#fullscreen');
 const outsideTree = document.querySelectorAll('.topbar, .tree-header');
@@ -1331,15 +1316,12 @@ profileDialog.addEventListener('click', event => {
   const link = event.target.closest('[data-link]');
   if (link) {
     const anchorId = selected;
-    if (canEdit()) return openLinkDialog(anchorId, link.dataset.link, link.dataset.family);
     // On a shared profile, only new people can be added: linking existing ones would change other profiles.
     const request = { anchorId, role: link.dataset.link, familyId: link.dataset.family };
     const { error } = planLink(data, request);
     if (error) return void ($('#profile-status').textContent = error);
-    return openEditor(null, request, relativePrefill(request));
+    return openEditor(null, request, relativePrefill(data, request));
   }
-  const unlink = event.target.closest('[data-unlink]');
-  if (unlink) return detachMember(unlink);
   const point = event.target.closest('[data-entries]');
   if (point) {
     for (const row of profileBody.querySelectorAll('.moment.is-found')) row.classList.remove('is-found');
@@ -1913,7 +1895,7 @@ const editorSuggestions = attachEditorSuggestions(editor, (pool, input) =>
     pool === 'date' ? { value: dateInputText(value), label }
       : pool === 'place' ? { value: formatPlace(value, data.placesReversed), label: formatPlace(value, data.placesReversed) }
         : { value, label }));
-const personEditor = createPersonEditor(editor, { icon, html, onSave: savePersonFromEditor, onClose: leaveEditor, onSection: () => navigation.sync(), showPortrait: (avatar, id) => media.showPortrait(avatar, id) });
+const personEditor = createPersonEditor(editor, { icon, html, onSave: savePersonFromEditor, onClose: leaveEditor, onSection: () => navigation.sync(), lifespan: fields.dates[1], findPeople, showPortrait: (avatar, id) => media.showPortrait(avatar, id) });
 
 function invalidateEditorSuggestions() {
   suggestionBuild?.abort();
@@ -1946,7 +1928,7 @@ function leaveEditor(closeAll) {
   else if (profileDialog.open) profileBody.focus({ preventScroll: true });
 }
 
-function openEditor(id = null, link = null, prefill = {}, section = '') {
+function openEditor(id = null, link = null, prefill = {}, section = '', adding = null) {
   if (storingImport) return;
   importVersion++;
   stopImportRead();
@@ -1955,8 +1937,8 @@ function openEditor(id = null, link = null, prefill = {}, section = '') {
   const person = data.people.get(id);
   if (person && selected !== id) openPerson(id, true, false);
   personEditor.show({
-    project: data, id: person ? id : null, prefill,
-    section, existing: Boolean(person), canHide: canEdit(),
+    project: editing.newTree ? emptyTree() : data, id: person ? id : null, prefill,
+    canLink: canEdit() && !link, adding, section, existing: Boolean(person), canHide: canEdit(),
     eyebrow: person ? '' : link ? linkTitle(link) : t`Ajouter une personne`,
     context: person ? personMeta(person, profileSections(person)) : link ? linkContext(link) : editing.newTree ? t`Cette fiche commencera un nouvel arbre local.` : '',
   });
@@ -1975,7 +1957,7 @@ async function savePersonFromEditor(form, initial) {
   const shared = !canEdit();
   if (shared && (id || !link)) throw new Error(t`Cet arbre est partagé en lecture seule.`);
   // Check the form locally first, so mistakes show without a round trip.
-  let saved = savePersonForm(base, form, initial, link);
+  let saved = saveEditedPerson(base, form, initial, link);
   savingPerson = true;
   try {
     if (shared) saved = { id: await addSharedRelative(link, sharedFields(form)) };
@@ -1989,7 +1971,7 @@ async function savePersonFromEditor(form, initial) {
   editing = null;
   if (newTree || (!id && !link)) setBranchRoot(saved.id);
   else {
-    if (!id && mode === 'branch') visible.add(saved.id);
+    if (mode === 'branch') for (const person of [...id ? [] : [saved.id], ...saved.linked ?? []]) visible.add(person);
     rebuild();
   }
   if (link) openPerson(link.anchorId, true, false);
@@ -2272,163 +2254,25 @@ async function addSharedRelative(link, fields) {
   return person;
 }
 
-const linkDialog = $('#link-dialog');
-const linkSearch = $('#link-search');
-let linking = null;
-
-function linkTitle({ anchorId, role, familyId }) {
-  const unions = familyOverview(data, anchorId).unions.length;
-  return {
-    parent: t`Ajouter un parent`, sibling: t`Ajouter un frère ou une sœur`,
-    partner: familyId ? t`Ajouter le partenaire` : unions ? t`Nouvelle union` : t`Ajouter un partenaire`, child: t`Ajouter un enfant`,
-  }[role];
-}
+// Someone completing a shared profile adds a parent or a child to it, with a form of their own.
+const linkTitle = ({ role }) => role === 'parent' ? t`Ajouter un parent` : t`Ajouter un enfant`;
 
 function linkContext({ anchorId, role, familyId }) {
-  const family = data.families.get(familyId);
-  if (role === 'child' && family?.parents.size) {
-    return t`Enfant de ${listText([...family.parents].map(id => data.people.get(id).name))}`;
-  }
   const { name } = data.people.get(anchorId);
-  return { parent: t`Parent de ${name}`, sibling: t`Frère ou sœur de ${name}`, partner: t`Partenaire de ${name}`, child: t`Enfant de ${name}` }[role];
-}
-
-function relativePrefill({ anchorId, role, familyId }) {
-  const anchor = readPersonFields(data.people.get(anchorId).node);
+  if (role === 'parent') return t`Parent de ${name}`;
   const family = data.families.get(familyId);
-  if (role === 'sibling') return { surname: anchor.surname };
-  if (role === 'child') {
-    const father = [...(family?.parents ?? [anchorId])].find(id => data.people.get(id).sex === 'M');
-    return { surname: father ? readPersonFields(data.people.get(father).node).surname : anchor.surname };
-  }
-  if (role === 'parent') {
-    const other = [...(family?.parents ?? [])].map(id => data.people.get(id).sex)[0];
-    return other === 'M' ? { sex: 'F' } : other === 'F' ? { sex: 'M', surname: anchor.surname } : {};
-  }
-  return {};
+  return t`Enfant de ${family?.parents.size ? listText([...family.parents].map(id => data.people.get(id).name)) : name}`;
 }
 
-function openLinkDialog(anchorId, role, familyId = '') {
-  if (savingPerson) return;
-  linking = { anchorId, role, familyId, pending: null };
-  $('#link-title').textContent = linkTitle(linking);
-  $('#link-context').textContent = linkContext(linking);
-  linkSearch.value = '';
-  $('#link-error').textContent = planLink(data, linking).error ?? '';
-  renderLinkResults();
-  linkDialog.showModal();
-  linkSearch.focus();
-}
-
-function renderLinkResults() {
-  $('#link-warning').hidden = true;
-  linking.pending = null;
-  const query = normalize(linkSearch.value).trim().split(/\s+/).filter(Boolean);
-  const results = $('#link-results');
-  if (!query.length) {
-    results.innerHTML = `<p class="link-hint">${t`Cherche la personne si elle est déjà dans l’arbre, sinon crée-la.`}</p>`;
-    return;
-  }
+/** The first people of a tree whose names hold every word typed. */
+function findPeople(project, text, except) {
+  const query = normalize(text).trim().split(/\s+/).filter(Boolean);
   const matches = [];
-  for (const person of data.people.values()) {
-    if (person.id !== linking.anchorId && query.every(term => normalize(person.aliases).includes(term))) matches.push(person);
+  for (const person of project.people.values()) {
+    if (person.id !== except && query.every(term => normalize(person.aliases).includes(term))) matches.push(person);
     if (matches.length === 8) break;
   }
-  results.innerHTML = matches.length ? matches.map(person => {
-    const { error } = planLink(data, { ...linking, personId: person.id });
-    return `<button type="button" class="link-result" data-candidate="${html(person.id)}"${error ? ' disabled' : ''}>
-      <strong>${html(person.name)}</strong><small>${html(error || fields.dates[1](person) || t`Dates inconnues`)}</small></button>`;
-  }).join('') : `<p class="link-hint">${t`Personne de ce nom dans l’arbre.`}</p>`;
-}
-
-async function applyLink(personId) {
-  if (savingPerson) return;
-  const request = { anchorId: linking.anchorId, role: linking.role, familyId: linking.familyId, personId };
-  $('#link-error').textContent = '';
-  try {
-    const project = linkPeople(data, request);
-    savingPerson = true;
-    await storeProject(project, sourceName, { action: 'link', subject: listText([request.anchorId, personId].map(id => data.people.get(id).name)) });
-    linkDialog.close();
-    if (mode === 'branch') visible.add(personId);
-    rebuild();
-    openPerson(request.anchorId, true, false);
-  } catch (error) {
-    reportError(error, 'link');
-    $('#link-error').textContent = error.message || t`Impossible de relier ces personnes.`;
-  } finally {
-    savingPerson = false;
-  }
-}
-
-linkSearch.addEventListener('input', renderLinkResults);
-linkSearch.addEventListener('keydown', event => {
-  if (event.key !== 'Enter' || event.isComposing) return;
-  event.preventDefault();
-  $('#link-results .link-result:not(:disabled)')?.click();
-});
-$('#link-results').addEventListener('click', event => {
-  const candidate = event.target.closest('[data-candidate]');
-  if (!candidate || candidate.disabled) return;
-  const id = candidate.dataset.candidate;
-  const { warnings = [] } = planLink(data, { ...linking, personId: id });
-  if (!warnings.length) return applyLink(id);
-  linking.pending = id;
-  for (const item of $('#link-results').querySelectorAll('.link-result')) item.classList.toggle('chosen', item === candidate);
-  $('#link-warning p').textContent = warnings.join(' ');
-  $('#link-warning').hidden = false;
-  $('#link-confirm').focus();
-});
-$('#link-confirm').onclick = () => { if (linking?.pending) applyLink(linking.pending); };
-$('#create-relative').onclick = () => {
-  if (savingPerson) return;
-  const { anchorId, role, familyId } = linking;
-  const link = { anchorId, role, familyId };
-  const { error } = planLink(data, link);
-  if (error) return void ($('#link-error').textContent = error);
-  const prefill = { ...relativePrefill(link) };
-  const typed = linkSearch.value.trim().split(/\s+/).filter(Boolean);
-  if (typed.length) prefill.given = typed.join(' ');
-  linkDialog.close();
-  openEditor(null, link, prefill);
-};
-for (const id of ['#close-link', '#cancel-link']) {
-  $(id).onclick = () => { if (!savingPerson) linkDialog.close(); };
-}
-linkDialog.addEventListener('cancel', event => {
-  if (savingPerson) event.preventDefault();
-});
-
-async function detachMember(button) {
-  if (savingPerson) return;
-  const anchorId = selected;
-  const { unlink: familyId, member } = button.dataset;
-  if (!button.classList.contains('armed')) {
-    // Ask for a second click rather than a browser dialog.
-    const [label, content] = [button.getAttribute('aria-label'), button.innerHTML];
-    button.classList.add('armed');
-    button.insertAdjacentHTML('beforeend', `<span>${t`Détacher ?`}</span>`);
-    button.setAttribute('aria-label', t`Confirmer : détacher ${data.people.get(member).name}`);
-    button.addEventListener('blur', () => {
-      if (savingPerson) return;
-      button.classList.remove('armed');
-      button.innerHTML = content;
-      button.setAttribute('aria-label', label);
-    }, { once: true });
-    return;
-  }
-  try {
-    const project = unlinkPerson(data, familyId, member);
-    savingPerson = true;
-    await storeProject(project, sourceName, { action: 'unlink', subject: data.people.get(member).name });
-    rebuild();
-    openPerson(data.people.has(anchorId) ? anchorId : member, true, false);
-  } catch (error) {
-    reportError(error, 'link');
-    $('#profile-status').textContent = error.message || t`Impossible de détacher cette personne.`;
-  } finally {
-    savingPerson = false;
-  }
+  return matches;
 }
 
 // Warnings set aside in the checks, remembered per tree on this device.
@@ -2655,7 +2499,7 @@ for (const plain of [dialog, shortcutsDialog, exportDialog]) {
   plain.addEventListener('click', event => { if (event.target.closest('[data-close]')) plain.close(); });
 }
 // A click beside a window closes it, as long as nothing typed can be lost.
-for (const light of [dialog, shortcutsDialog, shareDialog, linkDialog, renameDialog, exportDialog]) {
+for (const light of [dialog, shortcutsDialog, shareDialog, renameDialog, exportDialog]) {
   light.addEventListener('pointerdown', event => {
     if (event.target !== light || savingPerson || renaming) return;
     const box = light.getBoundingClientRect();
@@ -2880,10 +2724,6 @@ const screens = {
     element: $('#portrait-dialog'), title: () => t`Photo de profil`, route: () => ({ name: 'portrait', id: selected }),
     open: ({ id }) => canChoosePortrait(data.people.get(id)) && portrait.open(), close: () => $('#portrait-dialog').close(),
   },
-  link: {
-    element: linkDialog, title: () => linkTitle(linking), route: () => ({ name: 'link', id: linking.anchorId, role: linking.role, familyId: linking.familyId }),
-    open: ({ id, role, familyId }) => canEdit() && data.people.has(id) && openLinkDialog(id, role, familyId), close: () => linkDialog.close(),
-  },
   act: { element: $('#act-dialog'), title: () => t`Lire un acte`, route: () => ({ name: 'act' }), open: () => actReader.open(), close: () => actReader.close() },
   print: { element: $('#print-dialog'), title: () => t`Imprimer`, route: () => printing.route(), open: item => printing.open(item), close: () => printing.close() },
   rename: {
@@ -2914,12 +2754,15 @@ const screens = {
 screens.signup = { ...screens.signin, open: () => account ? undefined : auth.open('signup') };
 // One form serves three screens.
 screens.new = { ...screens.edit, open: () => canEdit() && openEditor() };
+screens.link = { ...screens.edit, open: ({ id, role, familyId }) => canEdit() && data.people.has(id) && openEditor(id, null, {}, 'family', { role, familyId }) };
 screens.relative = {
   ...screens.edit,
   open({ id, role, familyId }) {
     const link = { anchorId: id, role, familyId };
+    // Whoever can edit the profile adds relatives there.
+    if (canEdit()) return screens.link.open({ id, role, familyId });
     if (!data.people.has(id) || !canAddRelative(id, role) || planLink(data, link).error) return false;
-    openEditor(null, link, relativePrefill(link));
+    openEditor(null, link, relativePrefill(data, link));
   },
 };
 const toolTitles = { dates: t`Dates à fêter`, kinship: t`Lien de parenté`, checks: t`Vérification`, lists: t`Listes`, stats: t`Statistiques`, history: t`Historique` };
