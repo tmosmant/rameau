@@ -120,7 +120,8 @@ export async function loadCloudTree(id) {
   try {
     response = await request(`/api/trees/${serverId(id)}/gedcom`);
   } catch (error) {
-    if (error.status === 404) await forgetTree(id).catch(() => {});
+    // Unshared, deleted, or now entirely confidential: the copy on this device goes too.
+    if (error.status === 404 || error.status === 403) await forgetTree(id).catch(() => {});
     const copy = error.offline && await readTreeCopy(id).catch(() => null);
     if (!copy) throw error;
     return { tree: { ...copy.tree, offline: true }, project: parseGedcom(copy.gedcom) };

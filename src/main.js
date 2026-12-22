@@ -316,6 +316,7 @@ document.querySelector('#app').innerHTML = `
       <section class="sheet-section">
         <div class="section-title">${icon('eye')}<h3>${t`Lecture seule`}</h3></div>
         <p>${t`Ces personnes voient l’arbre et peuvent l’exporter, sans le modifier. Elles se connectent avec l’adresse indiquée.`}</p>
+        <p id="share-confidential" hidden>${t`Les données marquées confidentielles dans cet arbre leur sont cachées.`}</p>
         <form id="share-form" class="share-form">
           <input name="email" type="email" autocomplete="off" placeholder="${t`adresse@exemple.fr`}" aria-label="${t`Adresse email à ajouter`}" required>
           <button class="import" type="submit">${t`Partager`}</button>
@@ -2607,6 +2608,7 @@ async function updateShares(action) {
 async function openShares() {
   if (!activeTree?.cloud || !canEdit()) return;
   shares = { readers: [], grants: [] };
+  $('#share-confidential').hidden = !hasConfidential(data);
   renderShares();
   shareDialog.showModal();
   await updateShares(() => listShares(activeTree.id));

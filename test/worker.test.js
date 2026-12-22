@@ -575,3 +575,72 @@ test('when the model does not answer, the reason is given in plain words', async
   env.AI = undefined;
   assert.equal((await facts()).status, 503);
 });
+
+test('guests never receive what the tree marks as confidential, and writing keeps it', async () => {
+  const MEDIA = createBucket();
+  const { env, call, login } = setup({ MEDIA });
+  const [owner, guest] = await Promise.all(['owner', 'guest'].map(name => login(`${name}@example.org`)));
+  const photo = digit => `${String(digit).repeat(8)}-1111-4111-8111-111111111111.jpg`;
+  const secret = [
+    '0 HEAD', '1 GEDC', '2 VERS 5.5.1', '1 CHAR UTF-8',
+    '0 @I1@ INDI', '1 NAME Paul /Rivet/', '1 FAMS @F1@', '1 FAMC @F2@', '1 OBJE @O1@', '1 DEAT', '2 CAUS maladie cachée', '2 RESN confidential',
+    '0 @I2@ INDI', '1 NAME Rose /Secret/', '1 RESN confidential', '1 FAMS @F1@', '1 OBJE @O2@',
+    '0 @I3@ INDI', '1 NAME Ancien /Secret/', '1 RESN CONF', '2 CONC IDENTIAL', '1 FAMS @F2@',
+    '0 @I4@ INDI', '1 NAME Mère /Secret/', '1 RESN privacy', '1 FAMS @F2@',
+    '0 @F1@ FAM', '1 HUSB @I1@', '1 WIFE @I2@', '1 MARR', '2 PLAC Annecy',
+    '0 @F2@ FAM', '1 HUSB @I3@', '1 WIFE @I4@', '1 CHIL @I1@',
+    `0 @O1@ OBJE`, `1 FILE medias/${photo(1)}`, '2 FORM jpg', '0 @O2@ OBJE', `1 FILE medias/${photo(2)}`, '2 FORM jpg', '0 TRLR', '',
+  ].join('\r\n');
+  const tree = await (await call('/api/trees?name=X&people=4', { method: 'POST', cookie: owner, raw: await gzip(secret) })).json();
+  const path = `/api/trees/${tree.id}`;
+  for (const digit of [1, 2]) await call(`${path}/files/${photo(digit)}`, { method: 'PUT', cookie: owner, raw: Uint8Array.of(0xff, 0xd8, 0xff, 0xe0, digit) });
+  const grant = person => call(`${path}/grants`, { method: 'POST', cookie: owner, body: { email: 'guest@example.org', person } });
+  assert.equal((await grant('@I1@')).status, 200);
+  assert.equal((await grant('@I2@')).status, 400);
+  // A grant made before the profile became confidential.
+  env.DB.raw.prepare('INSERT INTO node_grants (tree_id, email, person_id, created_at) VALUES (?, ?, ?, 1)').run(tree.id, 'guest@example.org', '@I2@');
+
+  const read = async cookie => {
+    const response = await call(`${path}/gedcom`, { cookie });
+    return { meta: JSON.parse(decodeURIComponent(response.headers.get('X-Tree'))), text: await gunzip(new Uint8Array(await response.arrayBuffer())) };
+  };
+  const hidden = /Secret|cachée|Annecy|@I2@|@O2@|22222222/;
+  const seen = await read(guest);
+  assert.match(seen.text, /Paul/);
+  assert.doesNotMatch(seen.text, hidden);
+  assert.deepEqual(seen.meta.nodes, ['@I1@']);
+  assert.ok(!('people' in seen.meta));
+  assert.ok(!('people' in (await (await call('/api/trees', { cookie: guest })).json()).shared[0]));
+  assert.equal((await read(owner)).text, secret);
+  assert.equal((await call(`${path}/files/${photo(1)}`, { cookie: guest })).status, 200);
+  assert.equal((await call(`${path}/files/${photo(2)}`, { cookie: guest })).status, 404);
+  assert.equal((await call(`${path}/files/${photo(2)}`, { cookie: owner })).status, 200);
+  assert.equal((await call(`${path}/changes`, { cookie: guest })).status, 404);
+
+  // A child goes to a new union, not silently to the hidden one; hidden families cannot be named.
+  const add = body => call(`${path}/relatives`, { method: 'POST', cookie: guest, body });
+  const added = await add({ anchorId: '@I1@', role: 'child', fields: { given: 'Léa', surname: 'Rivet' } });
+  assert.equal(added.status, 201);
+  const { person } = await added.json();
+  const whole = await read(owner);
+  for (const line of secret.split('\r\n').filter(line => !/^\d (RESN CONF|CONC)/.test(line))) assert.ok(whole.text.includes(line), line);
+  const project = parseGedcom(whole.text);
+  assert.deepEqual([...[...project.people.get(person).families][0].parents], ['@I1@']);
+  const again = await read(guest);
+  assert.match(again.text, /Léa/);
+  assert.doesNotMatch(again.text, hidden);
+  assert.equal((await add({ anchorId: '@I1@', role: 'child', familyId: '@F1@', fields: { given: 'Luc' } })).status, 400);
+  assert.equal((await add({ anchorId: '@I2@', role: 'child', fields: { given: 'Luc' } })).status, 403);
+  const parent = await add({ anchorId: '@I1@', role: 'parent', fields: { given: 'Jean' } });
+  assert.equal(parent.status, 400);
+  assert.match((await parent.json()).error, /ne peut pas être complétée ainsi/);
+});
+
+test('a tree whose every profile is confidential stays closed to guests', async () => {
+  const { call, login } = setup();
+  const [owner, guest] = await Promise.all(['owner', 'guest'].map(name => login(`${name}@example.org`)));
+  const only = ['0 HEAD', '0 @I1@ INDI', '1 NAME Rose /Secret/', '1 RESN confidential', '0 TRLR'].join('\n');
+  const tree = await (await call('/api/trees?name=X', { method: 'POST', cookie: owner, raw: await gzip(only) })).json();
+  await call(`/api/trees/${tree.id}/shares`, { method: 'POST', cookie: owner, body: { email: 'guest@example.org' } });
+  assert.equal((await call(`/api/trees/${tree.id}/gedcom`, { cookie: guest })).status, 403);
+});

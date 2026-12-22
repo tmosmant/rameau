@@ -62,10 +62,11 @@ function ageWarning(project, parentId, childId) {
 
 /**
  * Works out where a link goes without changing anything.
- * request: { anchorId, role, familyId?, personId? } — personId is omitted for a person not created yet.
+ * request: { anchorId, role, familyId?, personId?, newFamily? } — personId is omitted for a person not created yet;
+ * newFamily starts a new union for a child even when there is one already.
  * Returns { error } or { familyId, merge, warnings }, familyId null meaning a new family.
  */
-export function planLink(project, { anchorId, role, familyId = '', personId = null }) {
+export function planLink(project, { anchorId, role, familyId = '', personId = null, newFamily = false }) {
   const anchor = project.people.get(anchorId);
   if (!anchor) return { error: t`La personne à relier n’est plus disponible.` };
   if (!Object.hasOwn(linkRoles, role)) return { error: t`Ce lien n’est pas reconnu.` };
@@ -100,8 +101,8 @@ export function planLink(project, { anchorId, role, familyId = '', personId = nu
     const own = unions(project, anchorId);
     target = pick(own, null, t`Cette union n’est plus disponible.`);
     if (target.error) return target;
-    if (!familyId && own.length > 1) return { error: t`Choisis l’union dans laquelle ajouter cet enfant.` };
-    if (!familyId && own.length === 1) target = { family: own[0] };
+    if (!familyId && !newFamily && own.length > 1) return { error: t`Choisis l’union dans laquelle ajouter cet enfant.` };
+    if (!familyId && !newFamily && own.length === 1) target = { family: own[0] };
     if (personId) {
       const coParents = [...(target.family?.parents ?? [anchorId])];
       if (ancestors.has(personId) || coParents.some(id => id !== anchorId && lineage(project, id, 'up').has(personId))) {
