@@ -70,9 +70,13 @@ const list = rows => `<dl class="home-list">${rows.map(([when, what, tone]) => `
 const lifePicture = list([['1928', t`Naissance à Tours`, 'a'], ['1954', t`Mariage avec Lucie`, 'b'], ['1958', t`Naissance de Philippe`, 'c'], ['2005', t`Décès, à 77 ans`, 'a']]);
 const dayPicture = list([[t`19 janv.`, t`Anniversaire de Philippe`, 'a'], [t`6 juin`, t`Anniversaire de Catherine`, 'c'], [t`23 juin`, t`Noces de Philippe et Catherine`, 'b']]);
 
+// The record stays in French whatever the language: it is a French one, and its marked words are the ones found below.
+const actPicture = icon => `<div class="home-act"><blockquote lang="fr">Le <mark>douze mars mil neuf cent vingt-huit</mark> est né à <mark>Tours</mark> André, de <mark>Gustave Moreau</mark>, charron, et de <mark>Berthe Lefèvre</mark>, couturière, son épouse…</blockquote>
+  <ul>${[t`Naissance : 12 mars 1928, à Tours`, t`Père : Gustave Moreau, charron`, t`Mère : Berthe Lefèvre, couturière`].map(found => `<li>${icon('check')} ${found}</li>`).join('')}</ul></div>`;
+
 export function homeMarkup(icon) {
-  const stop = (href, picture, title, text, link) => `<section class="home-stop">
-      <div class="home-stop-words"><h2>${title}</h2><p>${text}</p><a href="${href}">${link} ${icon('arrow-right')}</a></div>
+  const stop = (href, picture, title, text, link, note = '') => `<section class="home-stop">
+      <div class="home-stop-words"><h2>${title}</h2><p>${text}</p>${note && `<p class="home-note">${note}</p>`}<a href="${href}">${link} ${icon('arrow-right')}</a></div>
       <div class="home-picture">${picture}</div>
     </section>`;
   return `<section id="welcome" class="home" aria-labelledby="welcome-title" hidden>
@@ -100,6 +104,7 @@ export function homeMarkup(icon) {
       ${lifeMap()}
     </div>
     <div class="home-stops">
+      ${stop('/arbre/exemple/acte', actPicture(icon), t`Un acte en photo, et l’arbre se complète`, t`Dépose la photo ou le PDF d’un acte : une IA le lit, et Rameau te propose les noms, les dates et les liens à ajouter. Tu corriges ce qu’il faut, et rien ne s’ajoute sans ton accord.`, t`Lire un acte`, t`Avec un compte gratuit. Un acte tapé se lit bien ; sur une écriture ancienne, vérifie chaque nom. L’image est envoyée à l’IA de Cloudflare.`)}
       ${stop('/arbre/exemple/ancetres/I8?forme=eventail', fanPicture(), t`Tous tes ancêtres d’un coup d’œil`, t`L’éventail donne une couleur à chaque grand-parent. Les cases vides montrent où chercher, et il s’imprime en grand.`, t`Voir l’éventail`)}
       ${stop('/arbre/exemple/outils/parente?qui=I2&pour=I8', kinPicture, t`Qui est qui, au juste ?`, t`Choisis deux personnes : Rameau trouve leur lien de parenté et montre le chemin de l’une à l’autre.`, t`Chercher un lien`)}
       ${stop('/arbre/exemple/personne/I1/frise', lifePicture, t`Une vie, dans l’ordre`, t`Naissance, mariage, enfants : la frise d’André se lit d’un trait, avec l’histoire de France en regard.`, t`Lire la frise d’André`)}

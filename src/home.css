@@ -68,6 +68,7 @@ body.welcoming { overflow: hidden; }
 .home-stop::after { content: ""; position: absolute; top: 50%; left: 6px; width: 17px; height: 17px; border: 3px solid var(--primary); border-radius: 50%; background: var(--surface); transform: translateY(-50%); }
 .home-stop h2, .home-own h2 { margin: 0; font: 600 clamp(26px, 2.7vw, 36px)/1.08 var(--display); letter-spacing: -.03em; color: var(--title); }
 .home-stop-words p { max-width: 34em; margin: 12px 0 16px; color: var(--soft); font-size: 18px; line-height: 1.55; text-wrap: pretty; }
+.home-stop-words .home-note { margin-top: -4px; color: var(--muted); font-size: 16px; }
 .home-stop-words a { display: inline-flex; align-items: center; gap: 7px; min-height: 32px; color: var(--link); font-size: 16px; font-weight: 700; text-underline-offset: 4px; }
 .home-picture { display: grid; align-items: center; min-height: 230px; padding: 26px 30px; border-radius: 12px; background: var(--page); }
 .home-picture svg { width: 100%; height: auto; max-height: 230px; }
@@ -77,6 +78,11 @@ body.welcoming { overflow: hidden; }
 .home-picture path.is-b { fill: #a3ae9f; }
 .home-picture path.is-c { fill: #c2b48e; }
 .home-picture path.is-d { fill: #c3a59d; }
+.home-act blockquote { margin: 0; padding: 18px 22px; border-radius: 4px; background: var(--sand); color: var(--sand-ink); font: italic 18px/1.7 Georgia, "Times New Roman", serif; box-shadow: var(--shadow-s); }
+.home-act mark { padding: 1px 3px; border-radius: 3px; background: var(--tint-strong); color: var(--ink); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.home-act ul { display: grid; gap: 10px; margin: 20px 0 0; padding: 0; list-style: none; }
+.home-act li { display: flex; align-items: flex-start; gap: 10px; color: var(--ink); font-size: 17px; font-weight: 600; line-height: 1.35; }
+.home-act li svg { flex: none; width: 22px; height: 22px; max-height: none; color: var(--link); }
 .home-kin p { margin: 0 0 22px; font: 600 clamp(22px, 2.3vw, 30px)/1.2 var(--display); letter-spacing: -.02em; color: var(--title); }
 .home-kin strong { font-weight: 600; white-space: nowrap; color: var(--link); }
 .home-kin ol { display: flex; margin: 0; padding: 0; list-style: none; }
