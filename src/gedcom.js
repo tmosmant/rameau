@@ -31,7 +31,7 @@ export const fieldLabels = {
   STAT: 'Statut', QUAY: 'Qualité de la source', REPO: 'Dépôt d’archives',
   CHIL: 'Enfant', PEDI: 'Lien de filiation', CHAN: 'Modification', TIME: 'Heure',
   NO: 'N’a pas eu lieu', SDATE: 'Date de tri', TRAN: 'Autre version', EXID: 'Identifiant externe', CREA: 'Création',
-  CHRA: 'Baptême adulte', FAX: 'Télécopie', CROP: 'Cadrage', TOP: 'Haut', LEFT: 'Gauche', HEIGHT: 'Hauteur', WIDTH: 'Largeur',
+  CHRA: 'Baptême adulte', FAX: 'Télécopie', CROP: 'Cadrage', _CROP: 'Cadrage', _PRIM: 'Photo de profil', TOP: 'Haut', LEFT: 'Gauche', HEIGHT: 'Hauteur', WIDTH: 'Largeur',
   BAPL: 'Baptême mormon', CONL: 'Confirmation mormone', INIL: 'Initiation mormone', ENDL: 'Dotation mormone',
   SLGC: 'Scellement aux parents', SLGS: 'Scellement des époux', TEMP: 'Temple',
 };

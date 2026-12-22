@@ -26,7 +26,7 @@ const printKinds = { tree: 'arbre', ancestorTree: 'ancetres', fan: 'eventail', a
 /** Screens that make sense whatever the tree: /reglages opens over the last tree used. */
 const anywhere = new Set(['settings', 'trees', 'account', 'shortcuts', 'signin', 'signup', 'security']);
 /** Forms: once left, going back does not return to them. */
-const passing = new Set(['new', 'relative', 'link', 'act', 'merge', 'rename', 'export', 'trees', 'account', 'edit', 'print', 'photo', 'signin', 'signup', 'security']);
+const passing = new Set(['new', 'relative', 'link', 'act', 'merge', 'rename', 'export', 'trees', 'account', 'edit', 'print', 'photo', 'portrait', 'signin', 'signup', 'security']);
 
 const keyOf = (words, word) => Object.keys(words).find(key => words[key] === word);
 const pointer = /^@([^@]+)@$/;
@@ -58,6 +58,7 @@ function windowAddress(base, item) {
     case 'person': return address(item.timeline ? [...person, 'frise'] : person);
     case 'edit': return address([...person, 'modifier', ...item.section ? [sections[item.section]] : []]);
     case 'photo': return address([...person, 'photo', item.index + 1]);
+    case 'portrait': return address([...person, 'photo-de-profil']);
     case 'link': return address([...person, 'ajouter', roles[item.role]], { famille: item.familyId && item.familyId.replaceAll('@', '') });
     case 'relative': return address([...person, 'ajouter', roles[item.role], 'nouveau'], { famille: item.familyId && item.familyId.replaceAll('@', '') });
     case 'merge': return address([...base, 'fusion', ...item.people.map(personPart)]);
@@ -106,6 +107,7 @@ function readScreen(parts, params, fragment) {
     if (!second || second === 'frise' && !third) return found([person]);
     if (second === 'modifier' && (!third || keyOf(sections, third))) return found([person, { name: 'edit', id, section: keyOf(sections, third) ?? '' }]);
     if (second === 'photo' && /^[1-9]\d*$/.test(third)) return found([person, { name: 'photo', id, index: Number(third) - 1 }]);
+    if (second === 'photo-de-profil' && !third) return found([person, { name: 'portrait', id }]);
     return null;
   }
   if (head === 'outils') {

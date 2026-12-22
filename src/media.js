@@ -12,7 +12,7 @@ const node = (tag, value = '', children = [], id) => ({ tag, value, children, id
 const child = (parent, tag) => parent.children.find(item => item.tag === tag);
 const childValue = (parent, tag) => child(parent, tag)?.value.trim() ?? '';
 const reference = /^@[^@]+@$/;
-const shownTags = new Set(['FILE', 'FORM', 'TITL', 'MEDI', 'TYPE', 'CHAN', 'RIN']);
+const shownTags = new Set(['FILE', 'FORM', 'TITL', 'MEDI', 'TYPE', 'CHAN', 'RIN', '_PRIM', 'CROP', '_CROP']);
 const extensionOf = path => path.match(/\.([a-z0-9]+)$/i)?.[1].toLowerCase() ?? '';
 
 /** Extension matching the first bytes of a file, or null when Rameau does not keep that kind of file. */
@@ -34,6 +34,20 @@ export function storedName(path) {
 
 const baseName = path => path.split(/[\\/]/).at(-1);
 
+// What a file shows, when the GEDCOM says so: these are papers or places, not a face.
+const paperKinds = new Set(['book', 'card', 'fiche', 'film', 'magazine', 'manuscript', 'map', 'newspaper', 'tombstone']);
+const paperTitle = /\b(?:actes?|documents?|registres?|livret|extrait|certificat|contrat|recensement|matricule|releve)\b/;
+
+/** Whether a picture is a scanned paper: as told by the file, or else by its title. */
+function isPaper(file, record, link, title) {
+  const form = child(file, 'FORM') ?? child(record, 'FORM') ?? child(link, 'FORM');
+  const kind = [form && childValue(form, 'MEDI'), form && childValue(form, 'TYPE'), childValue(record, 'MEDI'), childValue(link, 'MEDI'), childValue(record, 'TYPE')]
+    .find(Boolean)?.toLowerCase();
+  if (paperKinds.has(kind)) return true;
+  if (kind === 'photo') return false;
+  return paperTitle.test(title.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' '));
+}
+
 /** The photos and documents attached to a person, in the order of the file. */
 export function mediaItems(project, person) {
   const items = [];
@@ -50,12 +64,34 @@ export function mediaItems(project, person) {
         title: childValue(file, 'TITL') || childValue(record, 'TITL') || childValue(link, 'TITL'),
         label: childValue(file, 'TITL') || childValue(record, 'TITL') || childValue(link, 'TITL') || (storedName(path) ? '' : baseName(path)),
         image: Boolean(mediaTypes[extension]?.startsWith('image/')),
+        paper: isPaper(file, record, link, childValue(file, 'TITL') || childValue(record, 'TITL') || childValue(link, 'TITL')),
         // Notes and other details are not part of the gallery: the profile keeps listing them.
         complete: [...link.children, ...(record === link ? [] : record.children)].every(item => shownTags.has(item.tag)),
       });
     });
   });
   return items;
+}
+
+/** The pictures a person's portrait can be made from: one per link, since a link carries one framing. */
+export function portraitChoices(project, person) {
+  const seen = new Set();
+  return mediaItems(project, person).filter(item => item.image && item.name && !seen.has(item.link) && seen.add(item.link));
+}
+
+/** The picture that stands for a person: the one chosen (_PRIM Y), or else the first photo that nobody set aside (_PRIM N). */
+export function portraitOf(project, person) {
+  const choices = portraitChoices(project, person);
+  const mark = item => childValue(item.link, '_PRIM').toUpperCase();
+  return choices.find(item => mark(item) === 'Y') ?? choices.find(item => mark(item) !== 'N' && !item.paper) ?? null;
+}
+
+/** The part of a picture kept for the portrait, in pixels: { left, top, width, height }, each one maybe missing. Null for all of it. */
+export function cropOfLink(link) {
+  const crop = child(link, 'CROP') ?? child(link, '_CROP');
+  if (!crop) return null;
+  const pixels = tag => /^\d+$/.test(childValue(crop, tag)) ? Number(childValue(crop, tag)) : undefined;
+  return { left: pixels('LEFT'), top: pixels('TOP'), width: pixels('WIDTH') || undefined, height: pixels('HEIGHT') || undefined };
 }
 
 function files(roots) {
@@ -83,18 +119,21 @@ function recordOf(roots, link) {
   return reference.test(link.value.trim()) ? roots.find(item => item.id === link.value.trim()) : link;
 }
 
-/** Attaches files, given as [{ name, title }], to a person. */
+const isVersion7 = roots => childValue(child(roots.find(item => item.tag === 'HEAD') ?? node('HEAD'), 'GEDC') ?? node('GEDC'), 'VERS').startsWith('7.');
+
+/** Attaches files, given as [{ name, title, paper }], to a person. A paper, such as an act, never becomes the portrait by itself. */
 export function addMedia(project, personId, added) {
   return edit(project, personId, (person, roots) => {
-    const version = childValue(child(roots.find(item => item.tag === 'HEAD') ?? node('HEAD'), 'GEDC') ?? node('GEDC'), 'VERS');
+    const recent = isVersion7(roots);
     const ids = new Set(roots.map(item => item.id));
     let number = 1;
-    for (const { name, title } of added) {
+    for (const { name, title, paper } of added) {
       while (ids.has(`@O${number}@`)) number++;
       const id = `@O${number}@`;
       ids.add(id);
       const extension = extensionOf(name);
-      const file = node('FILE', mediaFolder + name, [node('FORM', version.startsWith('7.') ? mediaTypes[extension] : extension)]);
+      const kind = paper ? [recent ? node('MEDI', 'MANUSCRIPT') : node('TYPE', 'manuscript')] : [];
+      const file = node('FILE', mediaFolder + name, [node('FORM', recent ? mediaTypes[extension] : extension, kind)]);
       if (title) file.children.push(node('TITL', title));
       const end = roots.findIndex(item => item.tag === 'TRLR');
       roots.splice(end < 0 ? roots.length : end, 0, node('OBJE', '', [file], id));
@@ -117,12 +156,28 @@ export function renameMedia(project, personId, { index, at }, title) {
   });
 }
 
-/** Moves a photo ahead of the others: the first one is the portrait. */
-export function putMediaFirst(project, personId, { index }) {
+const without = (link, ...tags) => { link.children = link.children.filter(item => !tags.includes(item.tag)); };
+
+/** Makes a picture the portrait of a person, framed by crop: { left, top, width, height } in pixels. The file itself is not touched. */
+export function setPortrait(project, personId, { index }, crop) {
+  return edit(project, personId, (person, roots) => {
+    for (const link of person.children) if (link.tag === 'OBJE' && childValue(link, '_PRIM').toUpperCase() === 'Y') without(link, '_PRIM');
+    const link = person.children[index];
+    without(link, '_PRIM', 'CROP', '_CROP');
+    // CROP belongs to GEDCOM 7: before it, this is a tag of our own.
+    link.children.push(node('_PRIM', 'Y'), node(isVersion7(roots) ? 'CROP' : '_CROP', '',
+      ['top', 'left', 'height', 'width'].map(key => node(key.toUpperCase(), String(crop[key])))));
+  });
+}
+
+/** Leaves a person without a portrait. The pictures stay on the profile, and a photo added later can become the portrait. */
+export function clearPortrait(project, personId) {
+  const indexes = new Set(portraitChoices(project, project.people.get(personId)).map(item => item.index));
   return edit(project, personId, person => {
-    const [link] = person.children.splice(index, 1);
-    const first = person.children.findIndex(item => item.tag === 'OBJE');
-    person.children.splice(first < 0 ? person.children.length : first, 0, link);
+    for (const index of indexes) {
+      without(person.children[index], '_PRIM');
+      person.children[index].children.push(node('_PRIM', 'N'));
+    }
   });
 }
 
