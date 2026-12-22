@@ -1,0 +1,10 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "rameau-alertes",
+  "main": "index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["alerte@rameau.org"] }]
+}

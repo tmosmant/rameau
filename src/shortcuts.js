@@ -21,6 +21,8 @@ const arrows = { arrowleft: 'left', arrowright: 'right', arrowup: 'up', arrowdow
  * On a French keyboard the digits need Shift, so 0 is also read from the position of its key.
  */
 export function shortcutFor({ key, code = '', ctrlKey, metaKey, altKey, shiftKey }, place, typing) {
+  // The browser sends key presses without a key when it fills in a field by itself.
+  if (!key) return null;
   const letter = key.toLowerCase();
   if ((ctrlKey || metaKey) && !altKey) return place === 'edit' && letter === 's' && !shiftKey ? { name: 'save' } : null;
   if (altKey || typing) return null;

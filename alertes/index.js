@@ -1,0 +1,41 @@
+// Worker « rameau-alertes » : reçoit les alertes de Cloudflare (webhook) et les envoie par email depuis alerte@rameau.org.
+// Les emails d'alerte de Cloudflare n'arrivaient pas. Il est séparé de Rameau pour prévenir même quand Rameau ne démarre plus.
+// Secrets : SECRET (partagé avec le webhook) et TO (adresse vérifiée dans Email Routing). Voir « Alertes » dans le README.
+
+async function sameText(given, expected) {
+  const digest = text => crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)).then(bytes => new Uint8Array(bytes));
+  const [a, b] = await Promise.all([digest(given), digest(expected)]);
+  return a.reduce((different, byte, index) => different | byte ^ b[index], 0) === 0;
+}
+
+const time = value => new Date(value).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'long', timeStyle: 'short' });
+
+/** L'email d'une alerte : { subject, text }, ou null pour le message d'essai que Cloudflare envoie en créant le webhook. */
+export function alertEmail(alert) {
+  const issue = alert?.data?.issue;
+  if (!issue) return null;
+  const title = String(issue.title).replace(/ \{"at":.*$/, '').replace(/\s+/g, ' ').slice(0, 200);
+  return {
+    subject: `Rameau : ${title}`.slice(0, 150),
+    text: `Rameau a rencontré un problème nouveau, ou revenu après 7 jours de calme.
+
+${title}
+Dernière fois : ${time(issue.last_observed)}
+Nombre de fois : ${issue.count}
+
+Pour le faire corriger, transmets ce message à Claude.
+Détails : https://dash.cloudflare.com/?to=/:account/workers/services/view/rameau/production, onglet Observability.
+Numéro du problème : ${issue.id}
+`,
+  };
+}
+
+export default {
+  async fetch(request, env) {
+    if (request.method !== 'POST' || !await sameText(request.headers.get('cf-webhook-auth') ?? '', env.SECRET)) return new Response(null, { status: 404 });
+    const email = alertEmail(await request.json());
+    // Un échec répond 500 : Cloudflare voit que l'alerte n'est pas partie.
+    if (email) await env.EMAIL.send({ from: { email: 'alerte@rameau.org', name: 'Rameau' }, to: env.TO, ...email });
+    return new Response('ok');
+  },
+};
