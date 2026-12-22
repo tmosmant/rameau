@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
-import { addMedia, fileExtension, maxFileBytes, mediaItems, putMediaFirst, removeMedia, renameMedia } from './media.js';
+import { addMedia, cropOfLink, fileExtension, maxFileBytes, mediaItems, portraitOf, removeMedia, renameMedia } from './media.js';
+import { frameOf } from './portrait-crop.js';
 
 const longestSide = 2600;
 // Sharp enough for a card zoomed in on a dense screen.
@@ -36,14 +37,16 @@ export async function prepareFile(file) {
 
 /**
  * The gallery of a profile and its viewer.
- * host: { icon, html, getProject, treeId, personId, canAdd, canEdit, load(name), save(change), refresh, changed }
+ * host: { icon, html, getProject, treeId, personId, canAdd, canEdit, load(name), save(change), refresh, changed, choosePortrait(index) }
  * save({ files, change }) keeps the files, applies change(project) → { project, orphans } and stores the tree.
  */
 export function createMedia(dialog, input, host) {
   const { icon, html } = host;
   const urls = new Map();
-  // Small portraits for the cards of the tree: file → address, or a promise of it.
+  // Small framed portraits: file and framing → address, or a promise of it.
   const portraits = new Map();
+  // What each avatar on screen is meant to show: a picture that comes too late is dropped.
+  const wanted = new WeakMap();
   let shown = 0;
   let busy = false;
   let target = null;
@@ -51,6 +54,11 @@ export function createMedia(dialog, input, host) {
   const items = (id = host.personId()) => {
     const person = host.getProject().people.get(id);
     return person ? mediaItems(host.getProject(), person) : [];
+  };
+  const isPortrait = item => {
+    const project = host.getProject();
+    const current = portraitOf(project, project.people.get(host.personId()));
+    return current?.index === item.index && current.at === item.at;
   };
   const fallbackLabel = item => item.label || (item.image ? t`Photo` : t`Document`);
 
@@ -115,56 +123,52 @@ export function createMedia(dialog, input, host) {
   /** Loads the pictures of a printed gallery; resolves once they can be drawn. */
   const loadPictures = root => Promise.all([...root.querySelectorAll('[data-file]')].map(frame => fill(frame, frame.dataset.file)));
 
-  /** Loads the pictures of the gallery, and the first one as the portrait. */
-  function hydrate(root, avatar) {
+  /** Loads the pictures of the gallery. */
+  function hydrate(root) {
     for (const frame of root.querySelectorAll('[data-file]')) fill(frame, frame.dataset.file);
     for (const link of root.querySelectorAll('[data-open-file]')) url(link.dataset.openFile).then(source => { link.href = source; }, () => {});
-    const portrait = items().find(item => item.image && item.name);
-    if (!portrait) return;
-    const person = host.personId();
-    url(portrait.name).then(source => {
-      if (host.personId() !== person) return;
-      const image = document.createElement('img');
-      image.src = source;
-      image.alt = '';
-      avatar.replaceChildren(image);
-    }, () => { /* The initials stay. */ });
   }
 
-  async function shrink(source) {
+  async function shrink(source, crop) {
     const picture = new Image();
     picture.src = source;
     await picture.decode();
-    const { naturalWidth: width, naturalHeight: height } = picture;
-    const scale = Math.min(1, portraitSide / Math.min(width, height));
+    const { left, top, side } = frameOf({ width: picture.naturalWidth, height: picture.naturalHeight }, crop);
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(width * scale));
-    canvas.height = Math.max(1, Math.round(height * scale));
+    canvas.width = canvas.height = Math.max(1, Math.round(Math.min(portraitSide, side)));
     const context = canvas.getContext('2d');
     context.imageSmoothingQuality = 'high';
-    context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    context.drawImage(picture, left, top, side, side, 0, 0, canvas.width, canvas.height);
     return URL.createObjectURL(await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85)));
   }
 
-  /** Shows the portrait of a person in place of the initials, at once when it is already known. */
+  /** Shows the portrait of a person in place of the initials, at once when it is already known. Tells whether there is one. */
   function showPortrait(avatar, id) {
-    const file = items(id).find(item => item.image && item.name);
-    if (!file || !host.treeId()) return;
-    const key = `${host.treeId()}/${file.name}`;
+    const person = host.getProject().people.get(id);
+    const item = person && host.treeId() ? portraitOf(host.getProject(), person) : null;
+    if (!item) {
+      wanted.delete(avatar);
+      return false;
+    }
+    const crop = cropOfLink(item.link);
+    const key = [host.treeId(), item.name, crop?.left, crop?.top, crop?.width, crop?.height].join('/');
+    wanted.set(avatar, key);
     const show = source => {
+      if (wanted.get(avatar) !== key) return;
       const image = document.createElement('img');
       image.src = source;
       image.alt = '';
       avatar.replaceChildren(image);
     };
     if (!portraits.has(key)) {
-      const pending = url(file.name).then(shrink);
+      const pending = url(item.name).then(source => shrink(source, crop));
       portraits.set(key, pending);
       pending.then(source => { if (portraits.get(key) === pending) portraits.set(key, source); }, () => portraits.delete(key));
     }
     const known = portraits.get(key);
     if (typeof known === 'string') show(known);
-    else known.then(source => { if (avatar.isConnected) show(source); }, () => { /* The initials stay. */ });
+    else known.then(show, () => { /* The initials stay. */ });
+    return true;
   }
 
   async function add(files) {
@@ -184,6 +188,11 @@ export function createMedia(dialog, input, host) {
     } finally {
       busy = false;
     }
+  }
+
+  /** Opens the viewer on the portrait of the person. */
+  function openPortrait() {
+    return open(items().findIndex(isPortrait));
   }
 
   function choose() {
@@ -220,8 +229,8 @@ export function createMedia(dialog, input, host) {
       <p class="media-error" role="alert"></p>
       <footer class="editor-foot media-foot">
         <span>${list.length > 1 ? t`${shown + 1} sur ${list.length}` : ''}</span>
-        ${editable && item.image && list.findIndex(other => other.image) !== shown
-          ? `<button type="button" class="secondary" data-first>${icon('star')} <span>${t`Utiliser comme portrait`}</span></button>` : ''}
+        ${editable && item.image && item.name
+          ? `<button type="button" class="secondary" data-portrait>${icon('crop')} <span>${isPortrait(item) ? t`Recadrer` : t`Photo de profil`}</span></button>` : ''}
         <a class="secondary" data-download hidden>${icon('download')} <span>${t`Télécharger`}</span></a>
         ${editable ? `<button type="button" class="danger" data-remove>${icon('trash-2')} <span>${t`Supprimer`}</span></button>` : ''}
       </footer>`;
@@ -295,9 +304,11 @@ export function createMedia(dialog, input, host) {
     const stepper = event.target.closest('[data-step]');
     if (stepper) return step(Number(stepper.dataset.step));
     const person = host.personId();
-    if (event.target.closest('[data-first]') && await saveTitle()) {
-      const item = items()[shown];
-      return update(project => ({ project: putMediaFirst(project, person, item), orphans: [] }), () => { shown = 0; });
+    if (event.target.closest('[data-portrait]')) {
+      if (busy || !await saveTitle()) return;
+      const { index } = items()[shown];
+      dialog.close();
+      return host.choosePortrait(index);
     }
     const remove = event.target.closest('[data-remove]');
     if (!remove) return;
@@ -326,5 +337,5 @@ export function createMedia(dialog, input, host) {
     if (event.key === 'ArrowRight') step(1);
   });
 
-  return { markup, fileLink, hydrate, showPortrait, loadPictures, open, choose, reset, index: () => shown };
+  return { markup, fileLink, hydrate, showPortrait, loadPictures, url, open, openPortrait, choose, reset, index: () => shown };
 }

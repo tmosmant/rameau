@@ -26,6 +26,7 @@ test('every screen has an address that leads back to it', () => {
     '/personne/I1/modifier': [person('@I1@'), { name: 'edit', id: '@I1@', section: '' }],
     '/personne/I1/modifier/evenements': [person('@I1@'), { name: 'edit', id: '@I1@', section: 'life' }],
     '/personne/I1/photo/2': [person('@I1@'), { name: 'photo', id: '@I1@', index: 1 }],
+    '/personne/I1/photo-de-profil': [person('@I1@'), { name: 'portrait', id: '@I1@' }],
     '/personne/I1/ajouter/enfant?famille=F3': [person('@I1@'), { name: 'link', id: '@I1@', role: 'child', familyId: '@F3@' }],
     '/personne/I1/ajouter/parent/nouveau': [person('@I1@'), { name: 'relative', id: '@I1@', role: 'parent', familyId: '' }],
     '/nouvelle-personne': [{ name: 'new' }],

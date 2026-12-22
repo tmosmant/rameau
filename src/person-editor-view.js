@@ -11,7 +11,7 @@ const suggestPools = { date: 'date', place: 'place', person: 'person' };
  * The person editor: identity, life events, facts, unions, notes and every other
  * field of the record, grouped in sections. Saving is delegated to onSave(form, initial).
  */
-export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSection = () => {} }) {
+export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSection = () => {}, showPortrait = () => {} }) {
   const $ = selector => dialog.querySelector(selector);
   const body = $('.editor-body');
   const tabs = $('.editor-tabs');
@@ -211,6 +211,7 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
     const avatar = $('#editor-avatar');
     avatar.textContent = initials || '?';
     avatar.className = `avatar ${state.form.sex === 'F' ? 'rose' : state.form.sex === 'M' ? 'sage' : 'neutral'}`;
+    showPortrait(avatar, state.form.id);
   }
 
   function renderStatus() {

@@ -18,13 +18,14 @@ import { ConflictError, addCloudRelative, createCloudTree, currentAccount, delet
 import { createActReader } from './act-view.js';
 import { createAuth } from './auth-view.js';
 import { emailCodeUrl, signOutAccount } from './account.js';
-import { addMedia, mediaFolder, mediaItems, storedName, storedNames } from './media.js';
+import { addMedia, mediaFolder, mediaItems, portraitChoices, portraitOf, storedName, storedNames } from './media.js';
 import { deleteFile, forgetTree, readFile, writeFile } from './media-store.js';
 import { at as homeMapYear, homeMarkup } from './home.js';
 import { createHomeMap } from './home-map.js';
 import { neighbour, shortcutFor, shortcutHelp } from './shortcuts.js';
 import { setMarkup } from './markup.js';
 import { createMedia } from './media-view.js';
+import { createPortrait } from './portrait-view.js';
 import { createMenu } from './menu.js';
 import { appInstalled, installHint, onInstallChange, promptInstall, startServiceWorker } from './install.js';
 import { writeZip } from './zip.js';
@@ -45,7 +46,7 @@ import { bindTouchNavigation } from './touch-navigation.js';
 import { matchRanges, searchPeople, searchTerms } from './person-search.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
-const icons = import.meta.glob('/node_modules/lucide-static/icons/{languages,sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,chart-no-axes-gantt,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,file-spreadsheet,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down,merge,link,undo-2,redo-2,scan-text,arrow-right,keyboard,key-round,fingerprint,shield-check,smartphone,eye-off,copy,lock-keyhole,mail-check,badge-check}.svg', { eager: true, query: '?raw', import: 'default' });
+const icons = import.meta.glob('/node_modules/lucide-static/icons/{languages,sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,chart-no-axes-gantt,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,file-spreadsheet,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down,merge,link,undo-2,redo-2,scan-text,arrow-right,keyboard,key-round,fingerprint,shield-check,smartphone,eye-off,copy,lock-keyhole,mail-check,badge-check,crop,camera,image-plus}.svg', { eager: true, query: '?raw', import: 'default' });
 const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '';
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -167,7 +168,7 @@ document.querySelector('#app').innerHTML = `
   </dialog>
   <dialog id="person-profile" class="person-sheet" aria-labelledby="profile-title">
     <header class="editor-head">
-      <span id="profile-avatar" class="avatar neutral" aria-hidden="true"></span>
+      <button id="profile-photo" type="button"><span id="profile-avatar" class="avatar neutral" aria-hidden="true"></span><span class="photo-mark" aria-hidden="true">${icon('camera')}</span></button>
       <div class="editor-heading">
         <h2 id="profile-title"></h2>
         <p id="profile-meta" class="sheet-meta"></p>
@@ -256,6 +257,7 @@ document.querySelector('#app').innerHTML = `
     </footer>
   </dialog>
   <dialog id="media-dialog" aria-label="${t`Photo ou document`}"></dialog>
+  <dialog id="portrait-dialog" class="small-sheet" aria-labelledby="portrait-title"></dialog>
   <dialog id="link-dialog" class="small-sheet" aria-labelledby="link-title">
     <header class="editor-head">
       <div class="editor-heading"><h2 id="link-title"></h2><p id="link-context" class="sheet-meta"></p></div>
@@ -908,11 +910,20 @@ function syncProfile() {
   setMarkup(profileBody, showTimeline
     ? timelineMarkup(data, person, { icon, html, ...timelineOptions, width: timelineWidth(), canEdit: canEdit() })
     : profile(person, sections));
-  media.hydrate(profileBody, $('#profile-avatar'));
+  media.hydrate(profileBody);
+  const pictured = media.showPortrait($('#profile-avatar'), person.id);
+  const choosable = canChoosePortrait(person);
+  const photo = $('#profile-photo');
+  photo.disabled = !choosable && !pictured;
+  photo.classList.toggle('can-choose', choosable);
+  photo.title = !choosable ? pictured ? t`Voir la photo` : '' : pictured ? t`Changer ou recadrer la photo de profil` : t`Ajouter une photo de profil`;
+  photo.setAttribute('aria-label', photo.title || t`Photo de profil`);
   if (!profileDialog.open) profileDialog.showModal();
   profileBody.scrollTop = scroll;
   if (!editor.open) profileBody.focus({ preventScroll: true });
 }
+
+const canChoosePortrait = person => canEdit() && (canStoreFiles() || portraitChoices(data, person).length > 0);
 
 function closeProfile() {
   showTimeline = false;
@@ -1333,6 +1344,7 @@ profileDialog.addEventListener('click', event => {
     moments[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
     return;
   }
+  if (event.target.closest('#profile-photo')) return canChoosePortrait(data.people.get(selected)) ? portrait.open() : media.openPortrait();
   if (event.target.closest('[data-media-add]')) return media.choose();
   const thumb = event.target.closest('[data-media]');
   if (thumb) return media.open(Number(thumb.dataset.media));
@@ -1414,6 +1426,7 @@ function renderSearch() {
   results.innerHTML = matches.length
     ? `<ul role="listbox" aria-label="${t`Personnes trouvées`}">${rows}</ul>${more > 0 ? `<p class="results-more">${tn(more, '{n} autre personne · précise ta recherche', '{n} autres personnes · précise ta recherche')}</p>` : ''}`
     : `<p class="results-empty">${t`Aucune personne ne correspond à « ${html(query.trim())} ».`}</p>`;
+  for (const row of results.querySelectorAll('[data-result]')) media.showPortrait(row.querySelector('.avatar'), row.dataset.result);
   showResults(true);
   setActiveResult(matches.length ? 0 : -1);
 }
@@ -1891,7 +1904,7 @@ const editorSuggestions = attachEditorSuggestions(editor, (pool, input) =>
     pool === 'date' ? { value: dateInputText(value), label }
       : pool === 'place' ? { value: formatPlace(value, data.placesReversed), label: formatPlace(value, data.placesReversed) }
         : { value, label }));
-const personEditor = createPersonEditor(editor, { icon, html, onSave: savePersonFromEditor, onClose: leaveEditor, onSection: () => navigation.sync() });
+const personEditor = createPersonEditor(editor, { icon, html, onSave: savePersonFromEditor, onClose: leaveEditor, onSection: () => navigation.sync(), showPortrait: (avatar, id) => media.showPortrait(avatar, id) });
 
 function invalidateEditorSuggestions() {
   suggestionBuild?.abort();
@@ -2102,19 +2115,26 @@ async function saveMedia({ files, change }) {
   }
 }
 
+function refreshMedia() {
+  rebuild();
+  draw();
+  syncProfile();
+}
+
 const media = createMedia($('#media-dialog'), $('#media-file'), {
   icon, html, canEdit, load: loadFile, save: saveMedia,
   getProject: () => data, personId: () => selected, treeId: () => activeTree?.id ?? null, changed: () => navigation.sync(),
   canAdd: () => canEdit() && canStoreFiles(),
-  refresh: () => {
-    rebuild();
-    draw();
-    syncProfile();
-  },
+  refresh: refreshMedia, choosePortrait: index => portrait.open(index),
   status: (message, failed) => {
     $('#profile-status').textContent = message;
     $('#profile-status').classList.toggle('is-progress', !failed);
   },
+});
+
+const portrait = createPortrait($('#portrait-dialog'), {
+  icon, html, getProject: () => data, personId: () => selected, canAdd: () => canEdit() && canStoreFiles(),
+  url: media.url, save: saveMedia, refresh: refreshMedia,
 });
 
 // --- Reading acts ---------------------------------------------------------------
@@ -2123,10 +2143,11 @@ const media = createMedia($('#media-dialog'), $('#media-file'), {
 let blankTree = null;
 const actProject = () => demoActive ? blankTree ??= emptyTree() : data;
 
-async function saveAct({ files, subject, change }) {
+async function saveAct({ files: given, subject, change }) {
   if (savingPerson) throw new Error(t`Un enregistrement est déjà en cours.`);
   if (!canEdit()) throw new Error(t`Cet arbre est en lecture seule.`);
   savingPerson = true;
+  const files = given.map(file => ({ ...file, paper: true }));
   const added = [];
   const base = actProject();
   const { project, subject: id } = change(base);
@@ -2841,6 +2862,10 @@ const screens = {
     },
   },
   photo: { element: $('#media-dialog'), title: () => t`Photos et documents`, route: () => ({ name: 'photo', id: selected, index: media.index() }), open: ({ index }) => media.open(index), close: () => $('#media-dialog').close() },
+  portrait: {
+    element: $('#portrait-dialog'), title: () => t`Photo de profil`, route: () => ({ name: 'portrait', id: selected }),
+    open: ({ id }) => canChoosePortrait(data.people.get(id)) && portrait.open(), close: () => $('#portrait-dialog').close(),
+  },
   link: {
     element: linkDialog, title: () => linkTitle(linking), route: () => ({ name: 'link', id: linking.anchorId, role: linking.role, familyId: linking.familyId }),
     open: ({ id, role, familyId }) => canEdit() && data.people.has(id) && openLinkDialog(id, role, familyId), close: () => linkDialog.close(),
