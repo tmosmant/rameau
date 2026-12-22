@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import worker, { gunzip, gzip } from '../worker/index.js';
 import { backUpTrees, treesPerRun, versionsPerTree } from '../worker/backups.js';
-import { maxBackupBytes, maxTotalFileBytes } from '../worker/limits.js';
+import { maxBackupBytes, maxPreviewFileBytes, maxTotalFileBytes } from '../worker/limits.js';
 import { createD1 } from './helpers/d1.js';
 
 const day = 24 * 60 * 60 * 1000;
@@ -98,7 +98,7 @@ test('un échec est noté, n’empêche pas les autres copies et sera retenté',
 });
 
 test('les photos et les sauvegardes tiennent dans les 10 Go gratuits de R2', async t => {
-  assert.ok(maxTotalFileBytes + maxBackupBytes < 10_000_000_000);
+  assert.ok(maxTotalFileBytes + maxBackupBytes + maxPreviewFileBytes < 10_000_000_000);
   const { env, objects, addTree } = await setup(t);
   t.mock.method(console, 'error', () => {});
   await addTree('a1');

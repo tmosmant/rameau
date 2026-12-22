@@ -10,7 +10,7 @@ import { hasConfidential, isConfidential, shareableCopy } from '../src/share-exp
 import { authRoute, currentUser, requireUser, withSession } from './auth.js';
 import { HttpError, json, normalizeEmail, readJson, secure } from './http.js';
 import { backUpTrees } from './backups.js';
-import { maxTotalFileBytes } from './limits.js';
+import { maxPreviewFileBytes, maxTotalFileBytes } from './limits.js';
 import { explainFailure, extract, extractionInput, readingInput, transcribe } from './acts.js';
 
 // D1 refuse une valeur de plus de 2 Mo : on garde de la marge.
@@ -337,7 +337,7 @@ async function putFile(request, env, user, id, name) {
     SELECT ?1, ?2, ?3, ?4, ?5 FROM (SELECT coalesce(sum(f.size), 0) AS total, coalesce(sum(CASE WHEN t.owner_id = ?6 THEN f.size END), 0) AS account
       FROM tree_files f JOIN trees t ON t.id = f.tree_id)
     WHERE account + ?4 <= ?7 AND total + ?4 <= ?8 ON CONFLICT DO NOTHING`)
-    .bind(id, name, uploading, bytes.length, now, user.id, maxAccountFileBytes, maxTotalFileBytes).run();
+    .bind(id, name, uploading, bytes.length, now, user.id, maxAccountFileBytes, env.PREVIEW ? maxPreviewFileBytes : maxTotalFileBytes).run();
   if (!reserved.meta.changes) {
     if (await fileRow(env, id, name)) throw new HttpError(400, 'Ce fichier existe déjà.');
     const account = await env.DB.prepare('SELECT coalesce(sum(f.size), 0) AS size FROM tree_files f JOIN trees t ON t.id = f.tree_id WHERE t.owner_id = ?').bind(user.id).first();
