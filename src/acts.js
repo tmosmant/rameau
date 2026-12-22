@@ -39,6 +39,27 @@ export function checkDate(text) {
   }
 }
 
+/**
+ * A document may hold several acts: each starts with a title line, « ## Naissance de … ».
+ * Returns [{ title, text }], with one part without a title when nothing separates them.
+ */
+export function splitActs(text) {
+  const parts = [{ title: '', lines: [] }];
+  for (const line of text.split('\n')) {
+    const title = line.match(/^\s*#{1,4}\s+(.+)/)?.[1].replace(/\*\*/g, '').trim();
+    if (title) parts.push({ title, lines: [] });
+    else parts.at(-1).lines.push(line);
+  }
+  const [start, ...acts] = parts.map(({ title, lines }) => ({ title, text: lines.join('\n').trim() }));
+  if (!acts.length) return start.text ? [start] : [];
+  // A few words above the first title are a page number or a heading; more is the end of an act begun earlier.
+  if (start.text.length > 80) acts.unshift({ title: 'Début du document', text: start.text });
+  else if (start.text) acts[0].text = `${start.text}\n${acts[0].text}`;
+  return acts.filter(act => act.text || act.title);
+}
+
+export const joinActs = acts => acts.map(({ title, text }) => title ? `## ${title}\n${text}` : text).join('\n\n');
+
 const yearOf = text => readDate(checkDate(text).value)?.year ?? null;
 
 /** Turns the answer of the model into an act: texts are the ones shown and typed in Rameau. */

@@ -267,13 +267,13 @@ test('a GEDZIP import retains its attachments when exported again', async ({ pag
 });
 
 // The reading is done by the server: here it answers with a made-up act.
-async function readAct(page, { saved = true } = {}) {
+async function readAct(page, { saved = true, text = 'Acte de Luc Rivet', file } = {}) {
   const person = more => ({ role: 'père', sexe: 'M', age: '', metier: '', residence: '', naissance_date: '', naissance_lieu: '', deces_date: '', deces_lieu: '', feu: false, pere: '', mere: '', ...more });
   const tree = { id: 'a1', name: 'Acte', role: 'owner', revision: 1, people: 2, nodes: [] };
   await page.route('**/api/me', route => route.fulfill({ json: { user: { email: 'test@example.org', files: false, acts: true } } }));
   await page.route('**/api/trees*', route => route.request().method() !== 'POST' ? route.fulfill({ json: { trees: [] } })
     : saved ? route.fulfill({ status: 201, json: tree }) : route.fulfill({ status: 507, json: { error: 'Plus de place pour cet arbre.' } }));
-  await page.route('**/api/acts/text', route => route.fulfill({ contentType: 'text/event-stream', body: 'data: {"choices":[{"delta":{"content":"Acte de Luc Rivet"}}]}\n\n' }));
+  await page.route('**/api/acts/text', route => route.fulfill({ contentType: 'text/event-stream', body: `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\n` }));
   await page.route('**/api/acts/facts', route => route.fulfill({ json: {
     type: 'naissance', date: '02/01/1925', lieu: 'Annecy', mariages: [],
     personnes: [person({ id: 'p1', role: 'sujet', prenoms: 'Luc', nom: 'RIVET', naissance_date: '01/01/1925', pere: 'p2' }), person({ id: 'p2', prenoms: 'Paul', nom: 'RIVET' })],
@@ -282,8 +282,8 @@ async function readAct(page, { saved = true } = {}) {
   const dialog = page.locator('#act-dialog');
   await expect(dialog.getByRole('button', { name: 'Choisir une photo ou un PDF' })).toBeVisible();
   const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
-  await page.locator('#act-file').setInputFiles({ name: 'acte.png', mimeType: 'image/png', buffer: Buffer.from(pixel, 'base64') });
-  await expect(dialog.getByRole('heading', { name: 'Acte de naissance' })).toBeVisible();
+  await page.locator('#act-file').setInputFiles(file ?? { name: 'acte.png', mimeType: 'image/png', buffer: Buffer.from(pixel, 'base64') });
+  await expect(dialog.getByRole('heading', { name: file ? '2 actes dans ce document' : 'Acte de naissance' })).toBeVisible();
   return dialog;
 }
 
@@ -294,7 +294,7 @@ test('an act is compared with its document, then its people join the tree', asyn
   await expect(dialog.getByRole('textbox', { name: /Corrige le texte/ })).toHaveValue('Acte de Luc Rivet');
   await expect(dialog.getByRole('heading', { name: 'Paul Rivet' })).toBeVisible();
   // Leaving asks first, and staying keeps everything.
-  await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Fermer' }).click();
   await dialog.getByRole('button', { name: 'Continuer' }).click();
   await dialog.getByRole('button', { name: /Ajouter à l’arbre/ }).click();
   await expect(dialog).toBeHidden();
@@ -349,4 +349,62 @@ test('a GEDCOM 7 archive shows its dates, its people without a record and the ph
   const opened = page.waitForEvent('popup');
   await profile.locator('.media-link').click();
   expect((await opened).url()).toMatch(/^blob:/);
+});
+
+// Two pages of a made-up register, photographed side by side.
+async function openRegister(page) {
+  const urls = await Promise.all(['gauche', 'droite'].map(async side => `data:image/jpeg;base64,${await readFile(new URL(`fixtures/registre-${side}.jpg`, import.meta.url), 'base64')}`));
+  await page.goto('about:blank');
+  const book = await page.evaluate(async sources => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 2000, height: 1400 });
+    for (const [index, src] of sources.entries()) {
+      const image = Object.assign(new Image(), { src });
+      await image.decode();
+      canvas.getContext('2d').drawImage(image, index * 1000, 0);
+    }
+    return canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
+  }, urls);
+  return { name: 'registre.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(book, 'base64') };
+}
+
+test('both pages of an open book are read, and each of its acts can be added', async ({ page }) => {
+  const file = await openRegister(page);
+  const sent = page.waitForRequest('**/api/acts/text');
+  const dialog = await readAct(page, { file, text: '## Naissance de Luc Rivet\nLe premier janvier…\n\n## Mariage de Paul Rivet\nLe deux avril…' });
+  expect((await sent).postDataJSON().images).toHaveLength(2);
+  await expect(dialog.getByAltText('Page de gauche du document')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Page de droite' }).click();
+  await expect(dialog.getByAltText('Page de droite du document')).toBeVisible();
+  await dialog.getByRole('button', { name: /Naissance de Luc Rivet/ }).click();
+  await dialog.getByRole('button', { name: /Ajouter à l’arbre/ }).click();
+  // The other act waits in the page, under the profile just added.
+  await expect(page.locator('#profile-title')).toHaveText('Luc Rivet');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#act-strip')).toContainText('Encore 1 acte à lire');
+  await page.getByRole('button', { name: 'Choisir un acte' }).click();
+  await expect(dialog.getByRole('button', { name: /Naissance de Luc Rivet/ })).toContainText('Ajouté à l’arbre');
+  await dialog.getByRole('button', { name: 'Fermer' }).click();
+  await expect(page.locator('#act-strip')).toBeHidden();
+});
+
+test('a reading put aside keeps its corrections, and the tab does not close without asking', async ({ page }) => {
+  const dialog = await readAct(page);
+  await dialog.getByRole('textbox', { name: 'Prénoms' }).first().fill('Lucien');
+  await dialog.getByRole('button', { name: 'Réduire', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page).not.toHaveURL(/acte/);
+  await page.getByRole('button', { name: 'Ancêtres' }).click();
+  const strip = page.locator('#act-strip');
+  await expect(strip).toContainText('Acte de naissance à vérifier');
+  const asked = page.waitForEvent('dialog');
+  page.close({ runBeforeUnload: true });
+  const question = await asked;
+  expect(question.type()).toBe('beforeunload');
+  await question.dismiss();
+  await strip.getByRole('button', { name: 'Vérifier' }).click();
+  await expect(dialog.getByRole('textbox', { name: 'Prénoms' }).first()).toHaveValue('Lucien');
+  // The way back puts it aside too.
+  await page.goBack();
+  await expect(dialog).toBeHidden();
+  await expect(strip).toBeVisible();
 });
