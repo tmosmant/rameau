@@ -136,18 +136,21 @@ test('notes that cite each other do not flood a profile', async ({ page }) => {
 });
 
 test('detaching a relative asks to confirm first', async ({ page }) => {
-  await page.goto('/arbre/exemple/personne/I8');
-  const detach = page.getByRole('button', { name: 'Détacher Philippe Moreau de cette famille' });
+  await page.goto('/arbre/exemple/personne/I8/modifier/famille');
+  const editor = page.locator('#person-editor');
+  const detach = editor.getByRole('button', { name: 'Détacher Philippe Moreau de cette famille', exact: true });
   await detach.click();
-  const confirm = page.getByRole('button', { name: 'Confirmer : détacher Philippe Moreau' });
+  const confirm = editor.getByRole('button', { name: 'Confirmer : Détacher Philippe Moreau de cette famille' });
   await expect(confirm).toHaveText('Détacher ?');
+  await expect(editor.getByText('Philippe Moreau reste parent de Mathieu Moreau et Thomas Moreau.')).toBeVisible();
   // Going elsewhere calls it off.
-  await page.locator('#profile-title').click();
+  await page.locator('#editor-title').click();
   await expect(detach).toHaveText('');
   await detach.click();
   await confirm.click();
-  await expect(page.locator('#profile-title')).toHaveText('Élise Moreau');
   await expect(detach).toHaveCount(0);
+  await editor.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.locator('#profile-title')).toHaveText('Élise Moreau');
   await expect(page.locator('#person-profile .kin-row', { hasText: 'Philippe Moreau' })).toHaveCount(0);
 });
 
@@ -534,4 +537,41 @@ test('a crash while a file is read is reported, although its worker stops at onc
   await page.locator('#file').setInputFiles({ name: 'Rivet.ged', mimeType: 'text/plain', buffer: Buffer.from(gedcom) });
   await expect(page.locator('#file-status')).toHaveText('Rose Secret');
   await expect.poll(() => reports).toEqual([{ name: 'TypeError', place: 'import', at: expect.any(Array) }]);
+});
+
+test('a marriage and relatives are added from Modifier, and saved together', async ({ page }) => {
+  await page.goto('/arbre/exemple/personne/I7');
+  const profile = page.locator('#person-profile');
+  await expect(profile.getByRole('heading', { name: 'Mathieu Moreau' })).toBeVisible();
+  await expect(profile.getByRole('button', { name: /Détacher|Ajouter un (parent|enfant)|union/ })).toHaveCount(0);
+  await profile.getByRole('button', { name: 'Modifier : Famille' }).click();
+  const editor = page.locator('#person-editor');
+  const press = name => editor.getByRole('button', { name, exact: true }).click();
+  await press('Ajouter une union');
+  await page.keyboard.type('Claire');
+  await press('Créer une nouvelle personne');
+  await editor.locator('#kin-surname').fill('Durand');
+  await press('Ajouter');
+  await press('Ajouter un mariage');
+  await page.keyboard.type('12/06/2015');
+  await press('Ajouter un enfant');
+  await press('Créer une nouvelle personne');
+  await expect(editor.locator('#kin-surname')).toHaveValue('Moreau');
+  await editor.locator('#kin-given').fill('Zoé');
+  // The child still being typed is saved with the rest.
+  await press('Enregistrer');
+  await expect(editor).toBeHidden();
+  for (const text of ['Claire Durand', '12 juin 2015', 'Zoé Moreau']) await expect(profile.getByText(text).last()).toBeVisible();
+});
+
+test('cancelling leaves the family as it was', async ({ page }) => {
+  await page.goto('/arbre/exemple/personne/I7/modifier/unions');
+  await expect(page).toHaveURL(/modifier\/famille$/);
+  const editor = page.locator('#person-editor');
+  await editor.getByRole('button', { name: 'Détacher Philippe Moreau de cette famille', exact: true }).click();
+  await editor.getByRole('button', { name: 'Confirmer : Détacher Philippe Moreau de cette famille' }).click();
+  await expect(editor.getByText('Philippe Moreau')).toHaveCount(0);
+  await editor.getByRole('button', { name: 'Annuler' }).click();
+  await editor.getByRole('button', { name: 'Abandonner' }).click();
+  await expect(page.locator('#person-profile').getByText('Philippe Moreau')).toBeVisible();
 });

@@ -71,7 +71,7 @@ export const unionKinds = {
   ENGA: event(t`Fiançailles`, ['NOTE']),
   MARB: event(t`Publication des bans`, ['NOTE']),
   MARC: event(t`Contrat de mariage`, ['NOTE']),
-  MARR: event(t`Mariage`, ['TIME', ...witnesses, 'NOTE']),
+  MARR: event(t`Mariage`, ['TYPE', 'TIME', ...witnesses, 'NOTE']),
   DIVF: event(t`Demande de divorce`, ['NOTE']),
   DIV: event(t`Divorce`, ['NOTE']),
   ANUL: event(t`Annulation`, ['NOTE']),
@@ -323,7 +323,7 @@ function readItem(child, index, scope, project, family) {
   }
   const residenceInValue = child.tag === 'RESI' && child.value.trim() && !first(child, 'PLAC');
   const fields = {};
-  for (const tag of ['TYPE', ...kind.fields, ...kind.more]) fields[tag] = tag === 'TYPE' && !kind.typed ? '' : readFieldValue(child, tag, context);
+  for (const tag of ['TYPE', ...kind.fields, ...kind.more]) fields[tag] = tag === 'TYPE' && !kind.typed && !kind.more.includes('TYPE') ? '' : readFieldValue(child, tag, context);
   if (residenceInValue) fields.PLAC = formatPlace(child.value, project.placesReversed);
   const shown = [...(kind.typed ? ['TYPE'] : []), ...kind.fields, ...kind.more.filter(tag => fields[tag])];
   return {
@@ -368,7 +368,6 @@ export function readPersonForm(project, id = null, prefill = {}) {
     .filter(family => family.parents.has(id) && !family.children.has(id))
     .map(family => ({
       familyId: family.id,
-      partners: [...family.parents].filter(other => other !== id).map(other => project.people.get(other)?.name || t`Personne sans nom`),
       ...readRecord(family.node, 'union', project, family.node),
     })) : [];
   const name = nameParts(first(record, 'NAME'));
@@ -379,6 +378,8 @@ export function readPersonForm(project, id = null, prefill = {}) {
     confidential: Boolean(record) && isConfidential(record),
     ...person,
     unions,
+    // What was changed in the family, in order: see family-draft.js.
+    relations: [],
   };
   const initial = structuredClone(form);
   // A new person starts with a birth card ready to fill; it is dropped if left empty.
@@ -399,6 +400,9 @@ export function newItem(tag, scope = 'person') {
     shown: [...(kind.typed ? ['TYPE'] : []), ...kind.fields], sources: [], extras: [],
   };
 }
+
+/** A union started in the editor. */
+export const newUnion = familyId => ({ familyId, created: true, items: [], notes: [], extras: [] });
 
 export const newSource = () => ({ uid: nextUid(), index: null, text: '' });
 
@@ -616,6 +620,26 @@ function writeName(person, name, initial) {
   if (name.nickname.trim() !== initial.nickname) updateValue(record, first(record, 'NICK'), 'NICK', name.nickname.trim());
 }
 
+function writingContext(project, roots, records) {
+  const version = first(first(roots.find(item => item.tag === 'HEAD'), 'GEDC'), 'VERS')?.value ?? '';
+  return {
+    placesReversed: project.placesReversed, centFamilles: /^CENT FAMILLES\b/i.test(project.software),
+    // GEDCOM 7 only allows links to source records.
+    gedcom7: version.trim().startsWith('7'), roots, records,
+  };
+}
+
+/** Writes what the form says of the unions it started, once their families are in the tree. */
+export function writeNewUnions(project, unions) {
+  const roots = structuredClone(project.roots);
+  const records = new Map(roots.filter(item => item.id).map(item => [item.id, item]));
+  const context = writingContext(project, roots, records);
+  for (const union of unions) {
+    if (union.created && records.has(union.familyId)) writeRecord(records.get(union.familyId), union, newUnion(union.familyId), 'union', context);
+  }
+  return buildProject(roots);
+}
+
 /** Saves an edited form. Returns the new project and the id of the person. */
 export function savePersonForm(project, form, initial, relationship) {
   if (!form.name.given.trim() && !form.name.surname.trim()) {
@@ -626,12 +650,7 @@ export function savePersonForm(project, form, initial, relationship) {
   const existing = form.id ? records.get(form.id) : null;
   if (form.id && !existing) throw new Error(t`Cette fiche n’existe plus.`);
   const person = existing ?? node('INDI', '', [], freeId(roots, 'I'));
-  const version = first(first(roots.find(item => item.tag === 'HEAD'), 'GEDC'), 'VERS')?.value ?? '';
-  const context = {
-    placesReversed: project.placesReversed, centFamilles: /^CENT FAMILLES\b/i.test(project.software),
-    // GEDCOM 7 only allows links to source records.
-    gedcom7: version.trim().startsWith('7'), roots, records,
-  };
+  const context = writingContext(project, roots, records);
   writeName(person, form.name, initial.name);
   if (form.sex !== initial.sex) updateValue(person, first(person, 'SEX'), 'SEX', form.sex);
   writeRecord(person, form, initial, 'person', context);
@@ -640,7 +659,7 @@ export function savePersonForm(project, form, initial, relationship) {
   for (const union of form.unions) {
     const family = records.get(union.familyId);
     const before = initialUnions.get(union.familyId);
-    if (family && before) writeRecord(family, union, before, 'union', context);
+    if (family && before && !union.created) writeRecord(family, union, before, 'union', context);
   }
   if (!existing) appendRecord(roots, person);
   const saved = buildProject(roots);

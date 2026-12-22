@@ -20,7 +20,7 @@ const listKinds = { names: 'noms', places: 'lieux', jobs: 'metiers' };
 const eventKinds = { birth: 'naissances', wedding: 'mariages', death: 'deces' };
 const dateFilters = { memory: 'memoire', all: 'tout' };
 const roles = { parent: 'parent', sibling: 'fratrie', partner: 'partenaire', child: 'enfant' };
-const sections = { identity: 'identite', life: 'evenements', facts: 'parcours', unions: 'unions', notes: 'notes', extras: 'autres' };
+const sections = { identity: 'identite', life: 'evenements', facts: 'parcours', family: 'famille', notes: 'notes', extras: 'autres' };
 const chartForms = { fan: 'eventail', lives: 'frise' };
 const printKinds = { tree: 'arbre', ancestorTree: 'ancetres', fan: 'eventail', ancestors: 'liste-ancetres', descendants: 'liste-descendants', profile: 'fiche' };
 /** Screens that make sense whatever the tree: /reglages opens over the last tree used. */
@@ -105,6 +105,8 @@ function readScreen(parts, params, fragment) {
     const id = personId(first);
     const person = { name: 'person', id, timeline: second === 'frise' };
     if (!second || second === 'frise' && !third) return found([person]);
+    // The section was called « Unions » when it only held the events of couples.
+    if (second === 'modifier' && third === 'unions') return found([person, { name: 'edit', id, section: 'family' }]);
     if (second === 'modifier' && (!third || keyOf(sections, third))) return found([person, { name: 'edit', id, section: keyOf(sections, third) ?? '' }]);
     if (second === 'photo' && /^[1-9]\d*$/.test(third)) return found([person, { name: 'photo', id, index: Number(third) - 1 }]);
     if (second === 'photo-de-profil' && !third) return found([person, { name: 'portrait', id }]);

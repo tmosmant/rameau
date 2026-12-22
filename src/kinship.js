@@ -3,6 +3,7 @@ import { buildProject, clearDisproven, freeId, isDisproven } from './gedcom.js';
 
 const partnerTags = ['HUSB', 'WIFE', 'PART'];
 const memberTags = [...partnerTags, 'CHIL'];
+const recordTags = new Set(['CHAN', 'CREA', 'RIN', 'REFN', 'UID', '_UID', 'EXID']);
 const node = (tag, value = '', children = [], id) => ({ tag, value, children, id });
 const first = (record, tag) => record?.children.find(child => child.tag === tag);
 
@@ -64,7 +65,8 @@ function ageWarning(project, parentId, childId) {
  * Works out where a link goes without changing anything.
  * request: { anchorId, role, familyId?, personId?, newFamily? } — personId is omitted for a person not created yet;
  * newFamily starts a new union for a child even when there is one already.
- * Returns { error } or { familyId, merge, warnings }, familyId null meaning a new family.
+ * Returns { error } or { familyId, merge, leave, warnings }, familyId null meaning a new family. merge is a family
+ * folded into it, and leave the one the person leaves for it.
  */
 export function planLink(project, { anchorId, role, familyId = '', personId = null, newFamily = false }) {
   const anchor = project.people.get(anchorId);
@@ -85,6 +87,7 @@ export function planLink(project, { anchorId, role, familyId = '', personId = nu
   const warnings = [];
   let target;
   let merge = null;
+  let leave = null;
 
   if (role === 'parent') {
     const own = origins(project, anchorId);
@@ -95,6 +98,14 @@ export function planLink(project, { anchorId, role, familyId = '', personId = nu
     if (personId) {
       if (descendants.has(personId)) return { error: t`${name(project, personId)} descend de ${anchor.name} : ce lien créerait une boucle.` };
       if (target.family?.parents.has(personId)) return { error: t`${name(project, personId)} est déjà parent de ${anchor.name}.` };
+      // The two parents may already form a couple elsewhere: the child joins it rather than starting a second one.
+      const [other] = target.family?.parents ?? [];
+      const couple = other && !target.family.refuted.size && unions(project, personId)
+        .find(family => family !== target.family && family.parents.size === 2 && family.parents.has(other));
+      if (couple) {
+        merge = target.family.id;
+        target = { family: couple };
+      }
       warnings.push(...ageWarning(project, personId, anchorId));
     }
   } else if (role === 'child') {
@@ -111,11 +122,13 @@ export function planLink(project, { anchorId, role, familyId = '', personId = nu
       if (target.family?.children.has(personId)) return { error: t`${name(project, personId)} est déjà enfant de cette union.` };
       if (coParents.includes(personId)) return { error: t`${name(project, personId)} est parent dans cette union.` };
       const withParents = personOrigins.find(family => family.parents.size);
-      if (withParents) {
+      // Known so far with only one of the two partners: the child moves to the family of the couple.
+      if (withParents && target.family && [...withParents.parents].every(id => target.family.parents.has(id))) leave = withParents.id;
+      else if (withParents) {
         const parents = listText([...withParents.parents].map(id => name(project, id)));
         return { error: t`${name(project, personId)} a déjà des parents (${parents}). Complète plutôt ses parents depuis sa fiche.` };
       }
-      merge = personOrigins.find(family => family !== target.family)?.id ?? null;
+      merge = personOrigins.find(family => family !== target.family && !family.parents.size)?.id ?? null;
       for (const id of coParents) warnings.push(...ageWarning(project, id, personId));
     }
   } else if (role === 'sibling') {
@@ -159,7 +172,7 @@ export function planLink(project, { anchorId, role, familyId = '', personId = nu
   if (child && target.family?.refuted.has(child)) {
     warnings.push(t`Le fichier indique une filiation réfutée entre ${name(project, child)} et cette famille : la relier retirera cette mention.`);
   }
-  return { familyId: target.family?.id ?? null, merge, warnings };
+  return { familyId: target.family?.id ?? null, merge, leave, warnings };
 }
 
 function addReference(record, tag, id) {
@@ -227,8 +240,23 @@ export function linkPeople(project, request) {
     addParent(family, anchorId);
     addParent(family, personId);
   }
+  if (plan.leave) {
+    removeReferences(records.get(plan.leave), ['CHIL'], personId);
+    removeReferences(records.get(personId), ['FAMC'], plan.leave);
+    return emptyFamilies(buildProject(copy.roots), [plan.leave]);
+  }
   if (plan.merge && plan.merge !== family.id) {
     const old = records.get(plan.merge);
+    const parents = project.families.get(plan.merge).parents;
+    for (const id of parents) {
+      removeReferences(old, partnerTags, id);
+      removeReferences(records.get(id), ['FAMS'], old.id);
+    }
+    // What it says about the couple follows; its own identifiers do not.
+    if (parents.size) {
+      family.children.push(...old.children.filter(item => item.tag !== 'CHIL' && !recordTags.has(item.tag)));
+      old.children = old.children.filter(item => item.tag === 'CHIL');
+    }
     for (const id of project.families.get(plan.merge).children) {
       removeReferences(records.get(id), ['FAMC'], old.id);
       addChild(family, id);
@@ -239,8 +267,11 @@ export function linkPeople(project, request) {
   return buildProject(copy.roots);
 }
 
-/** Removes a person from a family, and the family itself once it no longer links anyone. */
-export function unlinkPerson(project, familyId, personId) {
+/**
+ * Removes a person from a family, and the family itself once it no longer links anyone, unless keepFamily is set:
+ * a union can then be given another partner without losing its events.
+ */
+export function unlinkPerson(project, familyId, personId, { keepFamily = false } = {}) {
   const family = project.families.get(familyId);
   if (!family || !(family.parents.has(personId) || family.children.has(personId))) {
     throw new Error(t`Ce lien n’existe plus.`);
@@ -251,13 +282,63 @@ export function unlinkPerson(project, familyId, personId) {
   for (const id of family.parents) copy.addParent(record, id);
   removeReferences(record, memberTags, personId);
   removeReferences(copy.records.get(personId), ['FAMC', 'FAMS'], familyId);
-  const remaining = new Set([...family.parents, ...family.children, ...family.refuted]);
-  remaining.delete(personId);
-  const otherData = record.children.some(item => !memberTags.includes(item.tag));
-  if (!remaining.size || (remaining.size === 1 && !otherData)) {
-    for (const id of remaining) removeReferences(copy.records.get(id), ['FAMC', 'FAMS'], familyId);
-    copy.roots.splice(copy.roots.indexOf(record), 1);
-  }
-  return buildProject(copy.roots);
+  const unlinked = buildProject(copy.roots);
+  return keepFamily ? unlinked : emptyFamilies(unlinked, [familyId]);
 }
 
+/** Whether a family holds more than its members: a marriage, a note, a source… */
+const tellsMore = family => family.node.children.some(item => !memberTags.includes(item.tag) && !recordTags.has(item.tag));
+
+/** Removes, among these families, the ones that link nobody any more and say nothing else. */
+export function emptyFamilies(project, ids) {
+  const empty = [...ids].filter(id => {
+    const family = project.families.get(id);
+    const members = family ? family.parents.size + family.children.size + family.refuted.size : 2;
+    return !members || members === 1 && !tellsMore(family);
+  });
+  return empty.reduce(dissolveFamily, project);
+}
+
+/** Removes a family: its members stay in the tree, without the links it made between them. */
+export function dissolveFamily(project, familyId) {
+  const family = project.families.get(familyId);
+  if (!family) throw new Error(t`Cette union n’est plus disponible.`);
+  const { roots, records } = editableCopy(project);
+  for (const id of new Set([...family.parents, ...family.children, ...family.refuted])) removeReferences(records.get(id), ['FAMC', 'FAMS'], familyId);
+  roots.splice(roots.indexOf(records.get(familyId)), 1);
+  return buildProject(roots);
+}
+
+/**
+ * Takes a parent away from one child only: brothers and sisters keep both, and so does the couple.
+ * The child follows the other parent, if any, into a family of their own.
+ */
+export function detachParent(project, familyId, parentId, childId) {
+  const family = project.families.get(familyId);
+  if (!family?.parents.has(parentId) || !family.children.has(childId)) throw new Error(t`Ce lien n’existe plus.`);
+  if (family.children.size === 1 && !tellsMore(family)) return { project: unlinkPerson(project, familyId, parentId, { keepFamily: true }), familyId };
+  const { roots, records, addFamily, addParent, addChild } = editableCopy(project);
+  removeReferences(records.get(familyId), ['CHIL'], childId);
+  removeReferences(records.get(childId), ['FAMC'], familyId);
+  const others = [...family.parents].filter(id => id !== parentId);
+  if (!others.length) return { project: buildProject(roots), familyId };
+  const own = addFamily();
+  for (const id of others) addParent(own, id);
+  addChild(own, childId);
+  return { project: buildProject(roots), familyId: own.id };
+}
+
+/** Starts a union whose partner is not known. */
+export function startUnion(project, anchorId) {
+  const { roots, addFamily, addParent } = editableCopy(project);
+  const family = addFamily();
+  addParent(family, anchorId);
+  return { project: buildProject(roots), familyId: family.id };
+}
+
+/** Removes a person nothing links any more. */
+export function discardPerson(project, id) {
+  const roots = structuredClone(project.roots);
+  roots.splice(roots.findIndex(item => item.id === id), 1);
+  return buildProject(roots);
+}
