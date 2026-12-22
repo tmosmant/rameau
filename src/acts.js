@@ -380,7 +380,7 @@ export function planAct(project, act, { targets = new Map(), checks = new Map() 
       const item = known && eventCard(form, event);
       date(`${event}Date`, text, item);
       const place = person[`${event}Place`];
-      row(`${event}Place`, `${text} · Lieu`, place && habits.place(place), item?.fields.PLAC ?? '', comparePlaces);
+      row(`${event}Place`, `Lieu ${ofName(text.toLowerCase())}`, place && habits.place(place), item?.fields.PLAC ?? '', comparePlaces);
     }
     const isSubject = person.id === act.subject;
     if (isSubject && mainEvents[act.kind]) {

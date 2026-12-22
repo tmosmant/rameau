@@ -200,3 +200,60 @@ test('a GEDZIP import retains its attachments when exported again', async ({ pag
   expect(document?.path).toMatch(/^medias\//);
   expect(new TextDecoder().decode(await document.read())).toBe('%PDF-1.7');
 });
+
+// The reading is done by the server: here it answers with a made-up act.
+async function readAct(page, { saved = true } = {}) {
+  const person = more => ({ role: 'père', sexe: 'M', age: '', metier: '', residence: '', naissance_date: '', naissance_lieu: '', deces_date: '', deces_lieu: '', feu: false, pere: '', mere: '', ...more });
+  const tree = { id: 'a1', name: 'Acte', role: 'owner', revision: 1, people: 2, nodes: [] };
+  await page.route('**/api/me', route => route.fulfill({ json: { user: { email: 'test@example.org', files: false, acts: true } } }));
+  await page.route('**/api/trees*', route => route.request().method() !== 'POST' ? route.fulfill({ json: { trees: [] } })
+    : saved ? route.fulfill({ status: 201, json: tree }) : route.fulfill({ status: 507, json: { error: 'Plus de place pour cet arbre.' } }));
+  await page.route('**/api/acts/text', route => route.fulfill({ contentType: 'text/event-stream', body: 'data: {"choices":[{"delta":{"content":"Acte de Luc Rivet"}}]}\n\n' }));
+  await page.route('**/api/acts/facts', route => route.fulfill({ json: {
+    type: 'naissance', date: '02/01/1925', lieu: 'Annecy', mariages: [],
+    personnes: [person({ id: 'p1', role: 'sujet', prenoms: 'Luc', nom: 'RIVET', naissance_date: '01/01/1925', pere: 'p2' }), person({ id: 'p2', prenoms: 'Paul', nom: 'RIVET' })],
+  } }));
+  await page.goto('/arbre/exemple/acte');
+  const dialog = page.locator('#act-dialog');
+  await expect(dialog.getByRole('button', { name: 'Choisir une photo ou un PDF' })).toBeVisible();
+  const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+  await page.locator('#act-file').setInputFiles({ name: 'acte.png', mimeType: 'image/png', buffer: Buffer.from(pixel, 'base64') });
+  await expect(dialog.getByRole('heading', { name: 'Acte de naissance' })).toBeVisible();
+  return dialog;
+}
+
+test('an act is compared with its document, then its people join the tree', async ({ page }) => {
+  const dialog = await readAct(page);
+  await expect(dialog.getByAltText('Page 1 du document')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Texte lu' }).click();
+  await expect(dialog.getByRole('textbox', { name: /Corrige le texte/ })).toHaveValue('Acte de Luc Rivet');
+  await expect(dialog.getByRole('heading', { name: 'Paul Rivet' })).toBeVisible();
+  // Leaving asks first, and staying keeps everything.
+  await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Continuer' }).click();
+  await dialog.getByRole('button', { name: /Ajouter à l’arbre/ }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('#profile-title')).toHaveText('Luc Rivet');
+});
+
+test('an act that cannot be saved stays open and says why', async ({ page }) => {
+  const dialog = await readAct(page, { saved: false });
+  await dialog.getByRole('button', { name: /Ajouter à l’arbre/ }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Plus de place pour cet arbre.');
+  await dialog.getByRole('button', { name: 'Annuler' }).click();
+  await dialog.getByRole('button', { name: 'Abandonner' }).click();
+  await expect(dialog).toBeHidden();
+});
+
+test('on a phone, the result, the document and its text take turns', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const dialog = await readAct(page);
+  const [result, image] = [dialog.locator('.act-result'), dialog.getByAltText('Page 1 du document')];
+  await expect(image).toBeHidden();
+  await dialog.getByRole('button', { name: 'Document', exact: true }).click();
+  await expect(image).toBeVisible();
+  await expect(result).toBeHidden();
+  await dialog.getByRole('button', { name: 'Résultat' }).click();
+  await expect(result).toBeVisible();
+  expect(await dialog.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+});
