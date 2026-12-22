@@ -8,6 +8,14 @@ export class HttpError extends Error {
   }
 }
 
+// Ce qui est écrit au niveau « error » part dans une alerte (voir « Alertes » dans le README). Le message d'une
+// SyntaxError cite le texte illisible, qui peut être un arbre ou un acte : seul l'endroit est gardé.
+export function logError(label, error) {
+  if (!(error instanceof SyntaxError)) return console.error(label, error);
+  const frames = String(error.stack).split('\n').filter(line => /^\s+at /.test(line));
+  console.error([`${label} : SyntaxError`, ...frames].join('\n'));
+}
+
 export const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(body), {
   status,
   headers: { 'Content-Type': 'application/json; charset=utf-8', ...headers },

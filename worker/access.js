@@ -3,6 +3,8 @@
 // transmet un jeton signé (JWT) dans l'en-tête Cf-Access-Jwt-Assertion. Le Worker vérifie
 // la signature, l'audience et l'expiration avant de faire confiance à l'adresse email.
 
+import { logError } from './http.js';
+
 const certificateCache = new Map();
 const certificateLifetime = 60 * 60 * 1000;
 
@@ -55,7 +57,7 @@ export async function accessEmail(request, env) {
       new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
     return valid ? payload.email.trim().toLowerCase() : null;
   } catch (error) {
-    console.error('Jeton Access illisible', error);
+    logError('Jeton Access illisible', error);
     return null;
   }
 }

@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { reportError } from './error-report.js';
 import { loadLanguage } from './language.js';
 
 // The page gives its language as the name of the worker. The other modules write their texts as they load.
@@ -19,6 +20,7 @@ self.onmessage = async ({ data: file }) => {
     }
     self.postMessage({ ...result, issues });
   } catch (error) {
+    reportError(error, 'import');
     self.postMessage({ error: error.message || t`Impossible de lire ce fichier.` });
   }
 };

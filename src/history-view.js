@@ -1,4 +1,5 @@
 import { locale, t, tn } from './i18n.js';
+import { reportError } from './error-report.js';
 import { canUndo, changeActions, withUndone } from './history.js';
 
 const symbols = { create: 'user-plus', edit: 'pencil', link: 'link', unlink: 'unlink', merge: 'merge', media: 'image', unmedia: 'trash-2', act: 'scan-text', undo: 'undo-2', redo: 'redo-2' };
@@ -23,6 +24,7 @@ export function createHistoryTab(host, { empty, refresh }) {
       if (current !== request) return;
       state = { ...state, status: 'ready', entries };
     } catch (error) {
+      reportError(error, 'history');
       if (current !== request) return;
       state = { ...state, status: 'error', entries: [], message: { text: error.message, error: true } };
     }
@@ -68,6 +70,7 @@ export function createHistoryTab(host, { empty, refresh }) {
     try {
       details.set(revision, await host.loadChange(revision));
     } catch (error) {
+      reportError(error, 'history');
       details.set(revision, { error: error.message || t`Impossible de lire cette modification.` });
     }
     if (state.details === details) refresh();
@@ -83,6 +86,7 @@ export function createHistoryTab(host, { empty, refresh }) {
       await host.undoChange(entry);
       state.message = { text: entry.action === 'undo' ? t`La modification est rétablie.` : t`La modification est annulée.` };
     } catch (error) {
+      reportError(error, 'history');
       state.message = { text: error.message || t`Impossible d’annuler cette modification.`, error: true };
     }
     state.busy = false;

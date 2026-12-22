@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { reportError } from './error-report.js';
 import { addMedia, cropOfLink, fileExtension, maxFileBytes, mediaItems, portraitOf, removeMedia, renameMedia } from './media.js';
 import { frameOf } from './portrait-crop.js';
 
@@ -184,6 +185,7 @@ export function createMedia(dialog, input, host) {
       await host.save({ files: prepared, change: project => ({ project: addMedia(project, person, prepared), orphans: [] }) });
       host.refresh();
     } catch (error) {
+      reportError(error, 'media');
       host.status(error.message || t`Impossible d’ajouter ce fichier.`, true);
     } finally {
       busy = false;
@@ -262,6 +264,7 @@ export function createMedia(dialog, input, host) {
       if (dialog.open) render();
       return true;
     } catch (error) {
+      reportError(error, 'media');
       if (dialog.open) $('.media-error').textContent = error.message || t`Impossible d’enregistrer ce changement.`;
       return false;
     } finally {

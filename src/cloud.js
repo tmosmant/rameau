@@ -201,7 +201,7 @@ export async function shareTree(id, email) {
 }
 
 export async function unshareTree(id, email) {
-  return (await request(`/api/trees/${serverId(id)}/shares/${encodeURIComponent(email)}`, { method: 'DELETE' })).json();
+  return (await request(`/api/trees/${serverId(id)}/shares`, { method: 'DELETE', body: { email } })).json();
 }
 
 export async function grantPerson(id, email, person) {

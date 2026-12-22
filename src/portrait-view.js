@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { reportError } from './error-report.js';
 import { addMedia, clearPortrait, cropOfLink, portraitChoices, portraitOf, setPortrait } from './media.js';
 import { prepareFile } from './media-view.js';
 import { cropOf, fitFrame, frameOf, resizeFrame, sideAt, zoomOf } from './portrait-crop.js';
@@ -103,6 +104,7 @@ export function createPortrait(dialog, host) {
       say('');
       draw();
     } catch (error) {
+      reportError(error, 'portrait');
       if (state === mine && state.key === key) say(error.name === 'EncodingError' ? t`Cette photo est illisible.` : error.message || t`Cette photo est introuvable.`);
     }
   }
@@ -152,6 +154,7 @@ export function createPortrait(dialog, host) {
       show('new');
       stage.focus();
     } catch (error) {
+      reportError(error, 'portrait');
       if (state === mine) $('.media-error').textContent = error.message || t`Impossible de lire cette photo.`;
     }
   }
@@ -167,6 +170,7 @@ export function createPortrait(dialog, host) {
       dialog.close();
       host.refresh();
     } catch (error) {
+      reportError(error, 'portrait');
       state.busy = false;
       $('.media-error').textContent = error.message || t`Impossible d’enregistrer cette photo.`;
       draw();

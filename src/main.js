@@ -43,6 +43,7 @@ import { ancestorSlots, formatNumber, sosaNumbers } from './sosa.js';
 import { createPrinting } from './print-view.js';
 import { timelineMarkup } from './timeline-view.js';
 import { bindTouchNavigation } from './touch-navigation.js';
+import { reportError } from './error-report.js';
 import { matchRanges, searchPeople, searchTerms } from './person-search.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
@@ -1581,6 +1582,7 @@ async function importFile(file) {
         const missed = await storeProject(project, name);
         if (current === importVersion && !missed) $('#file-status').textContent = '';
       } catch (error) {
+        reportError(error, 'save');
         if (current === importVersion) $('#file-status').textContent = t`${error.message || t`Enregistrement impossible.`} L’arbre reste ouvert.`;
       } finally {
         storingImport = false;
@@ -1588,6 +1590,7 @@ async function importFile(file) {
       }
     }
   } catch (error) {
+    reportError(error, 'import');
     if (current === importVersion) $('#file-status').textContent = error.message || t`Impossible de lire ce fichier.`;
   } finally {
     if (readingImport === controller) stopImportRead();
@@ -1813,6 +1816,7 @@ $('#rename-form').addEventListener('submit', async event => {
     renderActivePerson();
     renameDialog.close();
   } catch (error) {
+    reportError(error, 'rename');
     $('#rename-error').textContent = error.message || t`Impossible de renommer cet arbre.`;
   } finally {
     renaming = false;
@@ -1842,6 +1846,7 @@ $('#confirm-delete').onclick = async () => {
     await removeTree(id, name);
     renameDialog.close();
   } catch (error) {
+    reportError(error, 'rename');
     $('#rename-error').textContent = error.message || t`Impossible de supprimer cet arbre.`;
   } finally {
     renaming = false;
@@ -1883,6 +1888,7 @@ async function openSavedTree(id) {
     $('#file-status').textContent = '';
     return true;
   } catch (error) {
+    reportError(error, 'open');
     if (current !== importVersion) return null;
     $('#file-status').textContent = error.message || t`Impossible d’ouvrir cet arbre.`;
     return false;
@@ -2082,7 +2088,7 @@ async function dropFile(id, name) {
 async function putFiles(id, files) {
   let missed = 0;
   for (const [name, blob] of files) {
-    try { await putFile(id, name, blob); } catch { missed++; }
+    try { await putFile(id, name, blob); } catch (error) { missed++; reportError(error, 'media'); }
   }
   return missed;
 }
@@ -2247,6 +2253,7 @@ async function uploadActiveTree() {
     $('#file-status').textContent = t`« ${tree.name} » est maintenant dans ton compte. La copie sur cet appareil reste disponible dans le menu.`
       + (missed ? ` ${tn(missed, '{n} photo ou document n’a pas pu être copié.', '{n} photos ou documents n’ont pas pu être copiés.')}` : '');
   } catch (error) {
+    reportError(error, 'save');
     $('#file-status').textContent = error.message || t`Impossible de copier cet arbre dans ton compte.`;
   }
 }
@@ -2344,6 +2351,7 @@ async function applyLink(personId) {
     rebuild();
     openPerson(request.anchorId, true, false);
   } catch (error) {
+    reportError(error, 'link');
     $('#link-error').textContent = error.message || t`Impossible de relier ces personnes.`;
   } finally {
     savingPerson = false;
@@ -2413,6 +2421,7 @@ async function detachMember(button) {
     rebuild();
     openPerson(data.people.has(anchorId) ? anchorId : member, true, false);
   } catch (error) {
+    reportError(error, 'link');
     $('#profile-status').textContent = error.message || t`Impossible de détacher cette personne.`;
   } finally {
     savingPerson = false;
@@ -2599,6 +2608,7 @@ async function updateShares(action) {
     renderShares();
     return true;
   } catch (error) {
+    reportError(error, 'share');
     $('#share-error').textContent = error.message || t`Impossible de modifier le partage.`;
     return false;
   }
@@ -3002,7 +3012,7 @@ async function showScreen({ view: next, windows, focus, unknown }) {
   if (focus && !windows.length && layout.positions.has(focus)) openPerson(focus, false, false);
   for (const item of windows.slice(kept)) {
     let shown;
-    try { shown = await screens[item.name].open(item); } catch { shown = false; }
+    try { shown = await screens[item.name].open(item); } catch (error) { shown = false; reportError(error, 'page'); }
     if (shown !== false) continue;
     problem = missing[item.name] ?? t`Cet écran n’est pas disponible.`;
     break;

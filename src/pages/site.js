@@ -4,9 +4,12 @@ import './footer.css';
 import { blankChart, isLandscape } from './blank-chart.js';
 import { kinDegrees, kinTerm } from './kin-terms.js';
 import { longDate, republicanMonths } from './widgets.js';
+import { watchErrors } from '../error-report.js';
 import { leaveFile } from '../handoff.js';
 import { saveLanguage } from '../language.js';
 import { lastRepublicanDay, republicanDay, roman, toRepublican } from '../republican.js';
+
+watchErrors();
 
 // These pages keep nothing: nothing to hand over from the old address.
 if (location.hostname === 'rameau.mosmant.fr') location.replace(`https://rameau.org${location.pathname}`);
