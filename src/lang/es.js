@@ -1431,6 +1431,7 @@ export default {
   // worker/auth
   'Mot de passe illisible. Recharge la page et réessaie.': 'Contraseña ilegible. Recarga la página y vuelve a intentarlo.',
   'Trop d’essais. Attends un quart d’heure, ou reçois un code par email.': 'Demasiados intentos. Espera un cuarto de hora, o recibe un código por correo.',
+  'Trop de codes refusés. Attends un quart d’heure (un jour si cela continue), ou connecte-toi avec une passkey.': 'Demasiados códigos rechazados. Espera un cuarto de hora (un día si continúa), o inicia sesión con una passkey.',
   'Connecte-toi pour continuer.': 'Inicia sesión para continuar.',
   'Un compte existe déjà avec cette adresse. Connecte-toi.': 'Ya existe una cuenta con esta dirección. Inicia sesión.',
   'Ce compte existe déjà, sans mot de passe. Reçois un code par email pour en choisir un.': 'Esta cuenta ya existe, sin contraseña. Recibe un código por correo para elegir una.',

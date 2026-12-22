@@ -23,6 +23,8 @@ const maxNetworkFailures = 50;
 const failureWindow = 15 * 60 * 1000;
 const maxSignupsPerNetwork = 10;
 const maxMfaAttempts = 5;
+// Un code à six chiffres finit par se deviner : sans limite par jour, un quart d'heure d'attente ne suffit pas.
+const maxDailyMfaAttempts = 20;
 const maxPasskeys = 20;
 const recoveryCodeCount = 10;
 const totpStep = 30;
@@ -45,8 +47,18 @@ function sameBytes(a, b) {
   return difference === 0;
 }
 
-function network(request) {
-  return request.headers.get('CF-Connecting-IP') ?? 'local';
+/** Une connexion IPv6 dispose de milliards d'adresses : on compte par réseau (/64), pas par adresse. */
+export function network(request) {
+  const address = request.headers.get('CF-Connecting-IP') ?? 'local';
+  if (!address.includes(':')) return address;
+  const [start, end] = address.toLowerCase().split('::');
+  const groups = start ? start.split(':') : [];
+  if (end !== undefined) {
+    const last = end ? end.split(':') : [];
+    while (groups.length + last.length < 8) groups.push('0');
+    groups.push(...last);
+  }
+  return `${groups.slice(0, 4).map(group => group.replace(/^0+(?=.)/, '')).join(':')}::/64`;
 }
 
 // --- Mots de passe ------------------------------------------------------------
@@ -76,21 +88,29 @@ export async function checkPassword(key, stored) {
 
 // --- Freins -------------------------------------------------------------------
 
-async function attempts(env, key, windowMs) {
-  const row = await env.DB.prepare('SELECT count, window_start AS start FROM auth_attempts WHERE key = ?').bind(key).first();
-  return row && row.start > Date.now() - windowMs ? row.count : 0;
-}
-
-async function countAttempt(env, key, windowMs) {
+/**
+ * Compte un essai avant de le vérifier, en une seule écriture : des essais simultanés ne dépassent pas la limite.
+ * Renvoie false si elle est atteinte. Un essai réussi est rendu (giveBack).
+ */
+async function takeAttempt(env, key, windowMs, max) {
   const now = Date.now();
-  await env.DB.prepare(`INSERT INTO auth_attempts (key, count, window_start) VALUES (?1, 1, ?2)
+  const { meta } = await env.DB.prepare(`INSERT INTO auth_attempts (key, count, window_start) VALUES (?1, 1, ?2)
     ON CONFLICT (key) DO UPDATE SET
       count = CASE WHEN window_start > ?3 THEN count + 1 ELSE 1 END,
-      window_start = CASE WHEN window_start > ?3 THEN window_start ELSE ?2 END`)
-    .bind(key, now, now - windowMs).run();
+      window_start = CASE WHEN window_start > ?3 THEN window_start ELSE ?2 END
+    WHERE window_start <= ?3 OR count < ?4`)
+    .bind(key, now, now - windowMs, max).run();
+  return meta.changes === 1;
 }
 
+const giveBack = (env, ...keys) => env.DB.batch(keys.map(key =>
+  env.DB.prepare('UPDATE auth_attempts SET count = count - 1 WHERE key = ? AND count > 0').bind(key)));
+
+/** Oublie les compteurs terminés (le plus long dure un jour) : lancé avec les sauvegardes. */
+export const forgetAttempts = (env, now) => env.DB.prepare('DELETE FROM auth_attempts WHERE window_start < ?').bind(now - 2 * day).run();
+
 const tooManyAttempts = () => new HttpError(429, 'Trop d’essais. Attends un quart d’heure, ou reçois un code par email.');
+const tooManyCodes = () => new HttpError(429, 'Trop de codes refusés. Attends un quart d’heure (un jour si cela continue), ou connecte-toi avec une passkey.');
 
 // --- Sessions -----------------------------------------------------------------
 
@@ -224,13 +244,23 @@ async function checkSecondFactor(env, user, code) {
   return meta.changes === 1;
 }
 
+/** Same check, within the limits of the account: starting the sign-in again gives no more tries. */
+async function trySecondFactor(env, user, code) {
+  const [short, daily] = [`mfa:${user.id}`, `mfa-day:${user.id}`];
+  if (!await takeAttempt(env, short, failureWindow, maxMfaAttempts) || !await takeAttempt(env, daily, day, maxDailyMfaAttempts)) throw tooManyCodes();
+  if (!await checkSecondFactor(env, user, code)) return false;
+  await giveBack(env, short, daily);
+  return true;
+}
+
 // --- Étapes en attente --------------------------------------------------------
 
 async function newChallenge(env, kind, userId = null, challenge = '') {
   const id = base64Url(randomBytes(24));
   const now = Date.now();
   await env.DB.batch([
-    env.DB.prepare('DELETE FROM auth_challenges WHERE expires_at < ?').bind(now),
+    // Les plus anciennes d'abord, quelques-unes à la fois : relire toute la table à chaque demande épuiserait le quota de D1.
+    env.DB.prepare('DELETE FROM auth_challenges WHERE rowid IN (SELECT rowid FROM auth_challenges ORDER BY rowid LIMIT 20) AND expires_at < ?').bind(now),
     env.DB.prepare('INSERT INTO auth_challenges (id, kind, user_id, challenge, expires_at) VALUES (?, ?, ?, ?, ?)')
       .bind(id, kind, userId, challenge, now + challengeLifetime),
   ]);
@@ -252,13 +282,13 @@ async function signup(request, env) {
   const email = normalizeEmail(body.email);
   const key = passwordKey(body.password);
   const place = `signup:${network(request)}`;
-  if (await attempts(env, place, 60 * 60 * 1000) >= maxSignupsPerNetwork) throw tooManyAttempts();
+  // Compté même si l'adresse est prise : sinon on pourrait tester sans fin qui a un compte.
+  if (!await takeAttempt(env, place, 60 * 60 * 1000, maxSignupsPerNetwork)) throw tooManyAttempts();
   const existing = await findUser(env, email);
   if (existing?.passwordHash) throw new HttpError(409, 'Un compte existe déjà avec cette adresse. Connecte-toi.', { reason: 'exists' });
   if (existing) {
     throw new HttpError(409, 'Ce compte existe déjà, sans mot de passe. Reçois un code par email pour en choisir un.', { reason: 'claim' });
   }
-  await countAttempt(env, place, 60 * 60 * 1000);
   const id = crypto.randomUUID();
   await env.DB.prepare('INSERT INTO users (id, email, created_at, password_hash) VALUES (?, ?, ?, ?)')
     .bind(id, email, Date.now(), await hashPassword(key)).run();
@@ -271,17 +301,17 @@ async function login(request, env) {
   const key = passwordKey(body.password);
   const place = `net:${network(request)}`;
   const account = `email:${email}`;
-  if (await attempts(env, account, failureWindow) >= maxLoginFailures || await attempts(env, place, failureWindow) >= maxNetworkFailures) {
+  if (!await takeAttempt(env, place, failureWindow, maxNetworkFailures) || !await takeAttempt(env, account, failureWindow, maxLoginFailures)) {
     throw tooManyAttempts();
   }
   const user = await findUser(env, email);
   if (!user?.passwordHash || !await checkPassword(key, user.passwordHash)) {
-    await Promise.all([countAttempt(env, account, failureWindow), countAttempt(env, place, failureWindow)]);
     if (user && !user.passwordHash) {
       throw new HttpError(401, 'Ce compte n’a pas encore de mot de passe. Reçois un code par email pour en choisir un.', { reason: 'claim' });
     }
     throw new HttpError(401, 'Adresse email ou mot de passe incorrect.');
   }
+  await giveBack(env, place, account);
   if (user.totpEnabledAt) {
     const token = await newChallenge(env, 'mfa', user.id, 'password');
     return json({ mfa: token });
@@ -299,7 +329,7 @@ async function secondFactor(request, env) {
     throw new HttpError(429, 'Trop d’essais. Recommence la connexion.', { reason: 'expired' });
   }
   const user = await env.DB.prepare(`SELECT ${userColumns} FROM users u WHERE u.id = ?`).bind(pending.userId).first();
-  if (!user || !await checkSecondFactor(env, user, body.code)) {
+  if (!user || !await trySecondFactor(env, user, body.code)) {
     await env.DB.prepare('UPDATE auth_challenges SET attempts = attempts + 1 WHERE id = ?').bind(pending.id).run();
     throw new HttpError(401, 'Ce code ne correspond pas. Vérifie l’heure de ton téléphone, ou utilise un code de secours.');
   }
@@ -474,7 +504,11 @@ async function changePassword(request, env, user) {
   const reset = !fresh.passwordHash || (user.method === 'email' && Date.now() - user.sessionStart < resetWindow);
   if (!reset) {
     if (body.current === undefined) throw new HttpError(400, 'Indique ton mot de passe actuel.');
-    if (!await checkPassword(passwordKey(body.current), fresh.passwordHash)) throw new HttpError(400, 'Le mot de passe actuel est incorrect.');
+    const current = passwordKey(body.current);
+    const attempt = `password:${user.id}`;
+    if (!await takeAttempt(env, attempt, failureWindow, maxLoginFailures)) throw tooManyAttempts();
+    if (!await checkPassword(current, fresh.passwordHash)) throw new HttpError(400, 'Le mot de passe actuel est incorrect.');
+    await giveBack(env, attempt);
   }
   // Les autres appareils sont déconnectés : utile si le mot de passe avait fuité.
   await env.DB.batch([
@@ -508,12 +542,7 @@ async function requireSecondFactor(request, env, user) {
   const { code } = await readJson(request);
   const fresh = await env.DB.prepare(`SELECT ${userColumns} FROM users u WHERE u.id = ?`).bind(user.id).first();
   if (!fresh.totpEnabledAt) throw new HttpError(400, 'La double authentification n’est pas activée.');
-  const key = `mfa:${user.id}`;
-  if (await attempts(env, key, failureWindow) >= maxMfaAttempts) throw tooManyAttempts();
-  if (!await checkSecondFactor(env, fresh, code)) {
-    await countAttempt(env, key, failureWindow);
-    throw new HttpError(400, 'Ce code ne correspond pas.');
-  }
+  if (!await trySecondFactor(env, fresh, code)) throw new HttpError(400, 'Ce code ne correspond pas.');
 }
 
 async function disableTotp(request, env, user) {
