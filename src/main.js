@@ -3,7 +3,7 @@ import './style.css';
 import './home.css';
 import { demo } from './demo.js';
 import { branchNeighbors, initialBranch, visibleBranch } from './branch.js';
-import { associationRole, buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel, isDisproven, nameKey, namedRoles, parseGedcom } from './gedcom.js';
+import { associationRole, buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel, isDisproven, nameKey, namedRoles, parseGedcom, readableCode } from './gedcom.js';
 import { hasConfidential, shareableCopy } from './share-export.js';
 import { ancestorLives } from './ancestor-lives.js';
 import { cardDetailZoom, cardWidth, layoutTree, paintTree } from './tree.js';
@@ -18,7 +18,7 @@ import { ConflictError, addCloudRelative, createCloudTree, currentAccount, delet
 import { createActReader } from './act-view.js';
 import { createAuth } from './auth-view.js';
 import { emailCodeUrl, signOutAccount } from './account.js';
-import { addMedia, mediaFolder, mediaItems, storedNames } from './media.js';
+import { addMedia, mediaFolder, mediaItems, storedName, storedNames } from './media.js';
 import { deleteFile, forgetTree, readFile, writeFile } from './media-store.js';
 import { at as homeMapYear, homeMarkup } from './home.js';
 import { createHomeMap } from './home-map.js';
@@ -622,10 +622,13 @@ const familyEvents = new Set(['MARR', 'DIV', 'DIVF', 'ENGA', 'MARB', 'MARC', 'MA
 const familyReferences = new Set(['FAMC', 'FAMS']);
 const familyMemberTags = new Set(['HUSB', 'WIFE', 'PART', 'CHIL']);
 const compactFields = new Set(['DATE', 'TIME', '_HOR', 'AGE', 'SEX', 'PLAC', '_WGT', '_SIZ']);
-const filiationStatuses = { proven: 'Prouvée', challenged: 'Contestée', disproven: 'Réfutée' };
 // Shared notes and sources are written out wherever they are cited: a small file can unfold into a huge page.
 const mostDetails = 500;
 const deepestDetail = 12;
+// The type of a text, and the date that only sorts an event, say nothing to a reader.
+const silentTags = new Set(['MIME', 'SDATE']);
+// What software records about a shared note, source or document rather than what it says.
+const bookkeepingTags = new Set(['CHAN', 'CREA', 'UID', '_UID', 'EXID']);
 
 function readableValue(text) {
   return text.trim().replace(/\r\n?/g, '\n').replace(/\n(?:[ \t]*\n){2,}/g, '\n\n');
@@ -663,30 +666,37 @@ function profile(person, sections) {
         }
         break;
       }
-      if (!hasContent(node)) continue;
+      if (!hasContent(node) || silentTags.has(node.tag)) continue;
       limit.left--;
       const target = data.records.get(node.value);
       let relative = data.people.get(node.value);
       const familyReference = familyReferences.has(node.tag);
       const reference = target && !['INDI', 'FAM'].includes(target.tag) && !visited.has(target.id) ? target : null;
-      let children = reference ? [...node.children, ...reference.children] : node.children;
+      let children = reference ? [...node.children, ...reference.children.filter(child => !bookkeepingTags.has(child.tag))] : node.children;
       let text = reference?.value || (reference ? '' : node.value);
       let label = gedcomFieldLabel(node, parent?.tag);
       if (familyReference) text = 'Famille non renseignée';
       if (node.tag === 'NAME') {
         text = nameText(text);
-        // GIVN and SURN only repeat the name when they match it.
-        children = children.filter(child => !['GIVN', 'SURN'].includes(child.tag) || !text.includes(nameText(child.value)));
+        // GIVN, SURN and SPFX only repeat the name when they match it.
+        children = children.filter(child => !['GIVN', 'SURN', 'SPFX'].includes(child.tag) || !text.includes(nameText(child.value)));
       }
       if (node.tag === 'SEX') text = fields.sex[1]({ sex: text });
       if (node.tag === 'DATE') text = formatGedcomDate(text);
       if (node.tag === 'PLAC') text = formatPlace(text, data.placesReversed);
       if (node.tag === 'EVEN') label = eventLabel(node);
       if (node.tag === 'EVEN') children = children.filter(child => child.tag !== 'TYPE' || child.value.trim() !== label);
-      if (node.tag === 'STAT') text = filiationStatuses[text.trim().toLowerCase()] ?? text;
+      if (!reference) text = readableCode({ tag: node.tag, value: text }, parent?.tag);
+      // GEDCOM 7 cites someone or something without a record as @VOID@, and says who or what beside it.
+      const nobody = node.value.trim() === '@VOID@';
+      if (nobody && !familyReference) {
+        text = node.tag === 'ASSO' ? children.find(child => child.tag === 'PHRASE')?.value || 'Personne non précisée' : '';
+        if (node.tag === 'ASSO') children = children.filter(child => child.tag !== 'PHRASE');
+        else if (!children.some(hasContent)) continue;
+      }
       if (text === 'Y' && ['DEAT', 'BIRT', 'MARR', 'DIV'].includes(node.tag)) text = 'Oui';
       if (namedRoles.has(node.tag) && !relative) relative = namedPerson(text, parent);
-      if (node.tag === 'ASSO' && relative) {
+      if (node.tag === 'ASSO' && (relative || nobody)) {
         const role = children.find(child => ['RELA', 'ROLE'].includes(child.tag))?.value;
         if (role) label = associationRole(role);
         // The role becomes the label, and TYPE INDI only restates that the target is a person.
@@ -694,23 +704,36 @@ function profile(person, sections) {
       }
       text = readableValue(text);
       const inline = (compactFields.has(node.tag) || namedRoles.has(node.tag)) && text && !children.some(hasContent) && !relative;
-      const shownChildren = children.filter(hasContent);
+      const file = node.tag === 'FILE' && storedName(text);
+      const shownChildren = children.filter(child => hasContent(child) && !(file && child.tag === 'FORM'));
+      if (file) text = '';
       rows.push(`<div class="datum${inline ? ' datum-inline' : ''}"><dt>${html(label)}</dt>
-        ${relative && !familyReference ? `<dd>${personLink(relative)}</dd>` : text ? `<dd class="datum-value">${html(text)}</dd>` : ''}
+        ${relative && !familyReference ? `<dd>${personLink(relative)}</dd>` : file ? `<dd>${media.fileLink(file)}</dd>` : text ? `<dd class="datum-value">${html(text)}</dd>` : ''}
         ${shownChildren.length ? `<dd><dl>${details(shownChildren, node, reference ? new Set([...visited, reference.id]) : visited, depth + 1)}</dl></dd>` : ''}
       </div>`);
     }
     return rows.join('');
   }
 
+  // GEDCOM 7 writes the time, and the words of the document, under the date.
+  const isPlainDate = child => child.tag === 'DATE' && hasContent(child) &&
+    child.children.every(detail => ['TIME', 'PHRASE'].includes(detail.tag) && !detail.children.length);
+  function dateText(date, separateTime = '') {
+    const detail = tag => date?.children.find(child => child.tag === tag)?.value.trim() ?? '';
+    const written = date ? formatGedcomDate(date.value.trim()) : '';
+    const time = separateTime || detail('TIME');
+    const phrase = detail('PHRASE');
+    return [written, time && `${written ? 'à ' : ''}${time}`, phrase && (written ? `(« ${phrase} »)` : `« ${phrase} »`)].filter(Boolean).join(' ');
+  }
+
   function lifeEvent(node, label = eventLabel(node)) {
     const children = eventChildren(node);
-    const date = children.find(child => child.tag === 'DATE' && child.value.trim() && !child.children.length);
+    const date = children.find(isPlainDate);
     const time = children.find(child => ['TIME', '_HOR'].includes(child.tag) && gedcomFieldLabel(child) === 'Heure' && !child.children.length);
     const place = children.find(child => child.tag === 'PLAC' && child.value.trim() && !child.children.length);
     const extra = children.filter(child => child !== date && child !== time && child !== place &&
       !(node.tag === 'EVEN' && child.tag === 'TYPE' && child.value.trim() === eventLabel(node)));
-    const when = [date && formatGedcomDate(date.value.trim()), time && `${date ? 'à ' : ''}${time.value.trim()}`].filter(Boolean).join(' ');
+    const when = dateText(date, time?.value.trim());
     return `<li class="life-event">
       <div class="life-heading"><strong>${html(label)}</strong>${when ? `<span>${html(when)}</span>` : ''}</div>
       ${place ? `<div class="life-place datum-value">${html(formatPlace(place.value, data.placesReversed))}</div>` : ''}
@@ -721,13 +744,13 @@ function profile(person, sections) {
 
   // A profession, a title, a home: the value comes first, with its date and place if any.
   function fact(node) {
-    const date = node.children.find(child => child.tag === 'DATE' && child.value.trim() && !child.children.length);
+    const date = node.children.find(isPlainDate);
     const place = node.children.find(child => child.tag === 'PLAC' && child.value.trim() && !child.children.length);
     const placeText = place && formatPlace(place.value, data.placesReversed);
     const value = readableValue(node.value) || placeText || '';
     const extra = node.children.filter(child => child !== date && child !== place);
     return `<li class="life-event">
-      <div class="life-heading"><span class="fact-label">${html(gedcomFieldLabel(node))}</span>${date ? `<span>${html(formatGedcomDate(date.value.trim()))}</span>` : ''}</div>
+      <div class="life-heading"><span class="fact-label">${html(gedcomFieldLabel(node))}</span>${date ? `<span>${html(dateText(date))}</span>` : ''}</div>
       ${value ? `<div class="fact-value datum-value">${html(value)}</div>` : ''}
       ${placeText && placeText !== value ? `<div class="life-place">${html(placeText)}</div>` : ''}
       ${extra.some(hasContent) ? `<dl>${details(extra, node)}</dl>` : ''}
@@ -1631,7 +1654,7 @@ async function fillTreeMenu() {
     ${rows.join('') || '<p class="menu-empty">Aucun pour l’instant. Un arbre importé s’enregistre avec le bouton « Enregistrer cet arbre ».</p>'}
     <hr>` : ''}
     ${item({ attrs: 'data-demo', checked: demoActive, title: 'Arbre d’exemple', detail: 'Famille Moreau', symbol: icon('sprout') })}
-    <button type="button" role="menuitem" data-import><span class="menu-check">${icon('upload')}</span><span class="menu-text"><strong>Importer un fichier GEDCOM…</strong><small>Fichier .ged, ou .zip avec les photos.</small></span></button>
+    <button type="button" role="menuitem" data-import><span class="menu-check">${icon('upload')}</span><span class="menu-text"><strong>Importer un fichier GEDCOM…</strong><small>Fichier .ged, ou .gdz ou .zip avec les photos.</small></span></button>
     ${canEdit() ? `<button type="button" role="menuitem" data-act><span class="menu-check">${icon('scan-text')}</span><span class="menu-text"><strong>Compléter avec un acte…</strong><small>Photo ou PDF, à choisir ou à déposer sur la page.</small></span></button>` : ''}
     <hr>
     ${activeTree?.cloud && canEdit() ? `<button type="button" role="menuitem" data-share><span class="menu-check">${icon('share-2')}</span><span class="menu-text"><strong>Partager cet arbre…</strong><small>En lecture, ou une fiche à compléter.</small></span></button>` : ''}

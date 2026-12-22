@@ -1,4 +1,4 @@
-import { buildProject } from './gedcom.js';
+import { buildProject, surnameOf, writeAt } from './gedcom.js';
 import { newItem, newNote, readPersonForm, savePersonForm } from './person-form.js';
 
 const first = (node, tag) => node?.children.find(child => child.tag === tag);
@@ -9,13 +9,13 @@ const editableNote = person => person?.children.find(item => item.tag === 'NOTE'
 
 export function readPersonFields(person) {
   const name = first(person, 'NAME');
-  const [before = '', surname = '', after = ''] = (name?.value || '').split('/');
+  const [before = '', , after = ''] = (name?.value || '').split('/');
   const birth = first(person, 'BIRT');
   const death = first(person, 'DEAT');
   const residence = first(person, 'RESI');
   return {
     given: nodeValue(name, 'GIVN') || before.trim(),
-    surname: nodeValue(name, 'SURN') || surname.trim(),
+    surname: surnameOf(name),
     suffix: after.trim(),
     sex: nodeValue(person, 'SEX'),
     birthDate: nodeValue(birth, 'DATE'),
@@ -114,7 +114,7 @@ export function exportGedcom(project) {
     }
   }
   function write(record, depth) {
-    const [value, ...continuation] = record.value.split(/\r\n|\n|\r/);
+    const [value, ...continuation] = record.value.split(/\r\n|\n|\r/).map(text => legacy ? text : writeAt(text));
     const prefix = [depth, record.id, record.tag].filter(part => part !== undefined).join(' ');
     writeText(prefix, value, depth);
     for (const text of continuation) writeText(`${depth + 1} CONT`, text, depth);

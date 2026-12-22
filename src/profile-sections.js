@@ -25,7 +25,7 @@ export function profileSections(person) {
       const nicknames = node.children.filter(child => child.tag === 'NICK' && child.value.trim() && !child.children.some(hasContent));
       sections.nickname = nicknames.map(child => child.value.trim()).join(', ');
       const rest = node.children.filter(child => hasContent(child) && !nicknames.includes(child) &&
-        !(['GIVN', 'SURN'].includes(child.tag) && !child.children.some(hasContent) && person.name.includes(nameText(child.value))));
+        !(['GIVN', 'SURN', 'SPFX'].includes(child.tag) && !child.children.some(hasContent) && person.name.includes(nameText(child.value))));
       if (rest.length || nameText(node.value) !== person.name) sections.other.push({ ...node, children: rest });
     } else if (node === primarySex && !node.children.some(hasContent) && (sexNames[node.value.trim()] || node.value.trim() === 'U')) {
       sections.sex = sexNames[node.value.trim()] ?? '';

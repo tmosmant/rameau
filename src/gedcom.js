@@ -1,3 +1,5 @@
+import { describeCalendars, gregorianYears } from './calendars.js';
+
 export const fieldLabels = {
   NAME: 'Nom', GIVN: 'Prénoms', SURN: 'Nom de famille', SEX: 'Sexe',
   BIRT: 'Naissance', DEAT: 'Décès', BURI: 'Inhumation', CHR: 'Baptême', BAPM: 'Baptême',
@@ -28,17 +30,21 @@ export const fieldLabels = {
   DESI: 'Recherche de descendants', _UID: 'Identifiant unique', UID: 'Identifiant unique',
   STAT: 'Statut', QUAY: 'Qualité de la source', REPO: 'Dépôt d’archives',
   CHIL: 'Enfant', PEDI: 'Lien de filiation', CHAN: 'Modification', TIME: 'Heure',
+  NO: 'N’a pas eu lieu', SDATE: 'Date de tri', TRAN: 'Autre version', EXID: 'Identifiant externe', CREA: 'Création',
+  CHRA: 'Baptême adulte', FAX: 'Télécopie', CROP: 'Cadrage', TOP: 'Haut', LEFT: 'Gauche', HEIGHT: 'Hauteur', WIDTH: 'Largeur',
+  BAPL: 'Baptême mormon', CONL: 'Confirmation mormone', INIL: 'Initiation mormone', ENDL: 'Dotation mormone',
+  SLGC: 'Scellement aux parents', SLGS: 'Scellement des époux', TEMP: 'Temple',
 };
 
 const dateTerms = {
   JAN: 'janvier', FEB: 'février', MAR: 'mars', APR: 'avril', MAY: 'mai', JUN: 'juin',
   JUL: 'juillet', AUG: 'août', SEP: 'septembre', OCT: 'octobre', NOV: 'novembre', DEC: 'décembre',
   ABT: 'vers', BEF: 'avant', AFT: 'après', BET: 'entre', AND: 'et', FROM: 'de', TO: 'à',
-  EST: 'estimé', CAL: 'calculé',
+  EST: 'estimé', CAL: 'calculé', BCE: 'av. J.-C.',
 };
 
 export function formatGedcomDate(value) {
-  return value.replace(/\([^)]*\)|@[^@]+@|\b[A-Z]{2,4}\b|\b0(\d)(?= [A-Z]{3}\b)/g,
+  return describeCalendars(value).replace(/\([^)]*\)|@[^@]+@|\b[A-Z]{2,4}\b|\b0(\d)(?= [A-Z]{3}\b)/g,
     (term, day) => day ?? dateTerms[term] ?? term);
 }
 
@@ -80,7 +86,7 @@ const associationRoles = {
   friend: 'Ami(e)', fath: 'Père', moth: 'Mère', father: 'Père', mother: 'Mère', spou: 'Conjoint(e)',
   husb: 'Époux', wife: 'Épouse', chil: 'Enfant', clergy: 'Membre du clergé', officiator: 'Officiant',
   nghbr: 'Voisin(e)', neighbor: 'Voisin(e)', informant: 'Déclarant', informer: 'Déclarant',
-  guardian: 'Tuteur', godchild: 'Filleul(e)', multiple: 'Jumeau ou jumelle',
+  parent: 'Parent', other: 'Autre', guardian: 'Tuteur', godchild: 'Filleul(e)', multiple: 'Jumeau ou jumelle',
 };
 
 export function associationRole(value) {
@@ -88,15 +94,50 @@ export function associationRole(value) {
   return associationRoles[key] || String(value ?? '').trim();
 }
 
+// Codes that GEDCOM uses in place of words, by the field that holds them.
+const nameTypes = { birth: 'Nom de naissance', maiden: 'Nom de jeune fille', married: 'Nom marital', aka: 'Autre nom', immigrant: 'Nom d’immigration', professional: 'Nom professionnel', other: 'Autre' };
+const codes = {
+  PEDI: { birth: 'Naissance', adopted: 'Adoption', foster: 'Famille d’accueil', sealing: 'Scellement', other: 'Autre' },
+  STAT: { proven: 'Prouvée', challenged: 'Contestée', disproven: 'Réfutée' },
+  ADOP: { husb: 'Par le premier partenaire', wife: 'Par le second partenaire', both: 'Par les deux partenaires' },
+  MEDI: {
+    audio: 'Enregistrement sonore', book: 'Livre', card: 'Carte ou fiche', electronic: 'Numérique', fiche: 'Microfiche', film: 'Microfilm',
+    magazine: 'Revue', manuscript: 'Manuscrit', map: 'Plan ou carte', newspaper: 'Journal', photo: 'Photo', tombstone: 'Pierre tombale', video: 'Vidéo', other: 'Autre',
+  },
+};
+
+/** The value of a field in words when it is a code of the standard, or the value itself. */
+export function readableCode({ tag, value }, parentTag = '') {
+  const key = value.trim().toLowerCase();
+  if (tag === 'ROLE') return associationRole(value);
+  if (tag === 'NO') return Object.hasOwn(fieldLabels, value.trim()) ? fieldLabels[value.trim()] : value;
+  const words = tag === 'TYPE' ? parentTag === 'NAME' && nameTypes : Object.hasOwn(codes, tag) && codes[tag];
+  return words && Object.hasOwn(words, key) ? words[key] : value;
+}
+
 export const nameKey = text => String(text ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '')
   .toLowerCase().replace(/[/_\-.]/g, ' ').split(/\s+/).filter(Boolean).join(' ');
 
 const first = (node, tag) => node?.children.find(child => child.tag === tag);
 const value = (node, tag) => first(node, tag)?.value || '';
-const year = date => date.match(/\b\d{3,4}\b/g)?.at(-1) || '';
+const year = date => gregorianYears(date).match(/\b\d{3,4}\b/g)?.at(-1) || '';
 
 // Vendor fields that name a person in plain text rather than with a pointer.
 export const namedRoles = new Set(['_GDD', '_GMM', '_GODP', '_GODF', '_GODM', '_WT1', '_WT2', '_WITN']);
+
+const spaced = text => text.replaceAll('_', ' ').replace(/\s+/g, ' ').trim();
+
+/**
+ * The surname of a NAME. SURN leaves out the particle (SPFX) and can be repeated for compound names:
+ * the name between slashes, which has it all, is then the one to show.
+ */
+export function surnameOf(name) {
+  const written = spaced(name?.value.split('/')[1] ?? '');
+  const parts = name?.children.filter(child => child.tag === 'SURN' && child.value.trim()) ?? [];
+  const partial = parts.length > 1 || parts.length && value(name, 'SPFX').trim();
+  if (partial && written && parts.every(part => written.includes(spaced(part.value)))) return written;
+  return spaced(parts[0]?.value ?? '') || written;
+}
 
 const pointer = /^@[^@#][^@]*@$/;
 /** The record a value points at, or an empty string. GEDCOM 7 writes @VOID@ for "nothing on purpose". */
@@ -104,6 +145,12 @@ export const pointedId = text => {
   const id = text.trim();
   return pointer.test(id) && id !== '@VOID@' ? id : '';
 };
+
+// GEDCOM 7 doubles the @ that starts a line of text, and only that one, to tell it from a pointer.
+// What would read as a pointer without its double @ keeps it.
+const likePointer = /^@+[^@]+@$/;
+const readAt = text => text.startsWith('@@') && !likePointer.test(text) ? text.slice(1) : text;
+export const writeAt = text => text.startsWith('@') && !likePointer.test(text) ? '@' + text : text;
 
 /** An id no record has and no link mentions: a link to a missing record must not find a new one. */
 export function freeId(roots, type) {
@@ -143,6 +190,7 @@ export function parseGedcom(source, { maxFields = Infinity } = {}) {
     if (skipped.lines.length < keptSkippedLines) skipped.lines.push({ number: index + 1, text: line.trim().slice(0, 120) });
   };
   let fieldCount = 0;
+  let gedcom7 = false;
   let index = -1;
   for (const [, line] of source.replace(/^\uFEFF/, '').matchAll(/^([^\r\n]*)(?:\r\n|\n|\r|$)/gm)) {
     index++;
@@ -151,7 +199,8 @@ export function parseGedcom(source, { maxFields = Infinity } = {}) {
       skip(line, index);
       continue;
     }
-    const [, depth, id, type, content = ''] = match;
+    const [, depth, id, type, written = ''] = match;
+    const content = gedcom7 ? readAt(written) : written;
     const level = Number(depth);
     const parent = stack[level - 1];
     if (level && !parent || level > deepestLevel) {
@@ -166,6 +215,7 @@ export function parseGedcom(source, { maxFields = Infinity } = {}) {
     }
     if (++fieldCount > maxFields) throw new Error(`Ce fichier contient plus de ${maxFields.toLocaleString('fr-FR')} champs GEDCOM.`);
     const node = { id, tag, value: content, children: [] };
+    if (tag === 'VERS' && parent?.tag === 'GEDC') gedcom7 = content.trim().startsWith('7.');
     (parent ? parent.children : roots).push(node);
     stack[level] = node;
   }
@@ -189,10 +239,10 @@ export function buildProject(roots) {
     }
     if (node.tag !== 'INDI') continue;
     const name = first(node, 'NAME');
-    const [before = '', surname = '', after = ''] = (name?.value || '').split('/');
+    const [before = '', , after = ''] = (name?.value || '').split('/');
     // Some exporters join given names with underscores ("Jean_Pierre/Dupont/").
     const given = (value(name, 'GIVN') || before).replaceAll('_', ' ').trim();
-    const last = (value(name, 'SURN') || surname).replaceAll('_', ' ').trim();
+    const last = surnameOf(name);
     const display = [given, last, after.replaceAll('_', ' ').trim()].filter(Boolean).join(' ') || 'Personne sans nom';
     const aliases = node.children.filter(item => item.tag === 'NAME').flatMap(item =>
       [item.value.replace(/[/_]/g, ' '), value(item, 'GIVN'), value(item, 'SURN')]);
