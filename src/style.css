@@ -391,7 +391,7 @@ dialog p { color: var(--muted); font-size: 16px; line-height: 1.4; margin: 6px 0
 #person-profile::backdrop, #person-editor::backdrop { background: var(--veil-light); }
 /* The name has a line of its own, above the buttons. */
 #person-profile .editor-head { flex-wrap: wrap; gap: 10px; }
-#person-profile .editor-heading { flex: 1 1 calc(100% - 110px); }
+#person-profile .editor-heading { flex: 1 1 calc(100% - 126px); }
 #person-profile .editor-head > :is(.secondary, .mode-switch) { order: 1; }
 #person-profile .mode-switch { margin-left: auto; }
 body:has(#person-profile[open]) .tree-hint { display: none; }
@@ -1045,6 +1045,37 @@ dialog .media-error { margin: 0; color: var(--danger); font-weight: 600; }
   .media-stage > [data-step="1"] { right: 6px; }
 }
 
+/* The profile photo, and the window that frames it */
+#profile-photo { position: relative; flex: none; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; }
+#profile-photo:disabled { cursor: default; }
+#profile-photo .avatar { width: 52px; height: 52px; font-size: 20px; }
+.photo-mark { position: absolute; right: -4px; bottom: -4px; display: none; place-items: center; width: 24px; height: 24px; border: 2px solid var(--surface); border-radius: 50%; background: var(--primary); color: var(--on-primary); }
+.photo-mark svg { width: 13px; height: 13px; }
+@media (max-width: 640px) { #profile-photo .avatar { display: grid; width: 44px; height: 44px; font-size: 18px; } #profile-photo .avatar:has(img) { display: block; } }
+#profile-photo.can-choose .photo-mark { display: grid; }
+#profile-photo.can-choose:hover .photo-mark { background: var(--primary-hover); }
+.portrait-body { display: grid; gap: 12px; }
+.portrait-stage { --ring: min(240px, 40dvh); position: relative; height: calc(var(--ring) + 32px); overflow: hidden; border-radius: 12px; background: var(--track); color: var(--muted); cursor: grab; touch-action: none; user-select: none; }
+.portrait-stage:active { cursor: grabbing; }
+.portrait-stage img { position: absolute; top: 0; left: 0; max-width: none; transform-origin: 0 0; pointer-events: none; }
+.portrait-stage p { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: 0 20px; text-align: center; }
+.portrait-stage p:empty { display: none; }
+.portrait-ring { position: absolute; top: 50%; left: 50%; width: var(--ring); height: var(--ring); transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none; }
+.portrait-stage img:not([hidden]) + .portrait-ring { box-shadow: 0 0 0 2px var(--on-primary), 0 0 0 600px var(--veil); }
+.portrait-zoom { display: flex; align-items: center; gap: 8px; }
+.portrait-zoom .icon-button { display: grid; place-items: center; flex: none; width: 42px; height: 42px; }
+.portrait-zoom .icon-button:disabled { opacity: .5; }
+.portrait-zoom input { flex: 1; min-width: 0; height: 42px; margin: 0; accent-color: var(--primary); }
+.portrait-choices { display: flex; gap: 10px; margin: -4px; padding: 4px; overflow-x: auto; }
+.portrait-choices .media-thumb { flex: none; width: 76px; border-radius: 8px; }
+.portrait-choices .media-thumb[aria-pressed="true"] .media-frame { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary); }
+.portrait-add .media-frame { align-content: center; justify-items: center; gap: 2px; border-style: dashed; border-color: var(--dash); color: var(--link); font-size: 14px; font-weight: 600; }
+.portrait-body.is-empty > :is(.portrait-stage, .portrait-zoom) { display: none; }
+.portrait-body.is-empty .media-thumb { width: 100%; }
+.portrait-body.is-empty .media-frame { aspect-ratio: auto; min-height: 150px; font-size: 16px; }
+#portrait-dialog .import:disabled { opacity: .5; }
+#portrait-dialog .media-error:not(:empty) { padding: 0 20px 8px; }
+
 /* Reading an act */
 #act-dialog { width: min(1280px, calc(100% - 32px)); height: min(900px, calc(100dvh - 24px)); }
 #act-dialog[open] { display: flex; flex-direction: column; }
@@ -1289,7 +1320,7 @@ dialog .security-email { display: flex; flex-wrap: wrap; gap: 8px; align-items: 
   .sheet-body { padding: 12px 14px 16px; }
   #shortcuts-dialog { width: 100%; }
   .shortcut-groups { columns: 1; }
-  #person-profile .editor-heading { flex-basis: calc(100% - 60px); }
+  #person-profile .editor-heading { flex-basis: calc(100% - 112px); }
   #person-profile .mode-switch { flex: 1; }
   #person-profile .mode-switch button { flex: 1; justify-content: center; padding: 0 6px; font-size: 15px; }
   #person-profile .mode-switch span { display: inline; }

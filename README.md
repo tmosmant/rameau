@@ -39,7 +39,7 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 - **Compte** : email et mot de passe, passkeys (Touch ID, Face ID…), double authentification facultative par application (Ente Auth, Google Authenticator…) avec codes de secours. On reste connecté un mois. Mot de passe oublié : un code reçu par email ([Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/)), qui sert aussi à confirmer l’adresse avant de voir les arbres partagés. Les arbres créés ou importés une fois connecté sont enregistrés en ligne.
 - **Partage** : le propriétaire d’un arbre en ligne le partage en **lecture seule** avec des adresses email, et peut ouvrir **une fiche à l’écriture** pour une personne : elle pourra y ajouter des parents et des enfants, sans rien modifier d’autre.
 
-- **Photos et documents** : chaque fiche a sa galerie (photos, actes scannés, PDF). La première photo sert de portrait, dans la fiche et dans l’arbre. L’export `.zip` contient le GEDCOM et les fichiers.
+- **Photos et documents** : chaque fiche a sa galerie (photos, actes scannés, PDF). La **photo de profil** se choisit parmi elles et se recadre, sans toucher à l’original ; sans choix, c’est la première photo, jamais un acte. L’export `.zip` contient le GEDCOM et les fichiers.
 - **Lecture d’un acte** (connecté) : on dépose un acte n’importe où sur la page, en photo ou en PDF (3 pages au plus). Une IA le lit, Rameau retrouve les personnes déjà dans l’arbre et propose les fiches à créer, les informations manquantes et les liens. Rien n’est enregistré avant validation : chaque valeur se corrige ou se décoche, et l’ajout s’annule en une fois dans l’historique. Un acte tapé se lit bien ; sur une écriture ancienne, des noms et des dates peuvent être faux.
 - **Application installable** : Rameau s’installe sur ordinateur et téléphone (Réglages) et s’ouvre sans internet.
 
@@ -61,7 +61,7 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 | --- | --- |
 | `/bienvenue` | Accueil |
 | `/autour/I5`, `/ancetres/I5?forme=eventail` (ou `frise`), `/complet`, `/lien/I1/I8` | Proches, ancêtres, tout l’arbre, lien entre deux personnes |
-| `/personne/I5`, `/frise`, `/modifier/evenements`, `/photo/1` | Fiche, et ses écrans (à la suite de `/personne/I5`) |
+| `/personne/I5`, `/frise`, `/modifier/evenements`, `/photo/1`, `/photo-de-profil` | Fiche, et ses écrans (à la suite de `/personne/I5`) |
 | `/personne/I5/ajouter/enfant`, `/personne/I5/ajouter/enfant/nouveau` | Relier un proche, ou le créer |
 | `/nouvelle-personne`, `/acte`, `/fusion/I1/I9` | Nouvelle fiche, lecture d’un acte, fusion de deux fiches |
 | `/outils/dates`, `/parente?qui=I1&pour=I8`, `/verification`, `/listes/noms`, `/statistiques`, `/historique` | Outils |

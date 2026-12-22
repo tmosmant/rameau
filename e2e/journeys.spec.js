@@ -274,10 +274,10 @@ test('a GEDZIP import retains its attachments when exported again', async ({ pag
 });
 
 // The reading is done by the server: here it answers with a made-up act.
-async function readAct(page, { saved = true } = {}) {
+async function readAct(page, { saved = true, files = false } = {}) {
   const person = more => ({ role: 'père', sexe: 'M', age: '', metier: '', residence: '', naissance_date: '', naissance_lieu: '', deces_date: '', deces_lieu: '', feu: false, pere: '', mere: '', ...more });
   const tree = { id: 'a1', name: 'Acte', role: 'owner', revision: 1, people: 2, nodes: [] };
-  await page.route('**/api/me', route => route.fulfill({ json: { user: { email: 'test@example.org', files: false, acts: true } } }));
+  await page.route('**/api/me', route => route.fulfill({ json: { user: { email: 'test@example.org', files, acts: true } } }));
   await page.route('**/api/trees*', route => route.request().method() !== 'POST' ? route.fulfill({ json: { trees: [] } })
     : saved ? route.fulfill({ status: 201, json: tree }) : route.fulfill({ status: 507, json: { error: 'Plus de place pour cet arbre.' } }));
   await page.route('**/api/acts/text', route => route.fulfill({ contentType: 'text/event-stream', body: 'data: {"choices":[{"delta":{"content":"Acte de Luc Rivet"}}]}\n\n' }));
@@ -306,6 +306,16 @@ test('an act is compared with its document, then its people join the tree', asyn
   await dialog.getByRole('button', { name: /Ajouter à l’arbre/ }).click();
   await expect(dialog).toBeHidden();
   await expect(page.locator('#profile-title')).toHaveText('Luc Rivet');
+});
+
+test('an act attached to a profile without a photo does not become its portrait', async ({ page }) => {
+  await page.route('**/api/trees/a1/**', route => route.fulfill({ json: { id: 'a1', name: 'Acte', role: 'owner', revision: 2, people: 2, nodes: [] } }));
+  const dialog = await readAct(page, { files: true });
+  await dialog.getByRole('button', { name: /Ajouter à l’arbre/ }).click();
+  await expect(page.locator('#profile-title')).toHaveText('Luc Rivet');
+  // The thumbnail of the gallery is there: the avatar had its chance to follow.
+  await expect(page.locator('.media-grid .media-frame img')).toHaveCount(1);
+  await expect(page.locator('#profile-avatar')).toHaveText('LR');
 });
 
 test('an act that cannot be saved stays open and says why', async ({ page }) => {
@@ -356,4 +366,63 @@ test('a GEDCOM 7 archive shows its dates, its people without a record and the ph
   const opened = page.waitForEvent('popup');
   await profile.locator('.media-link').click();
   expect((await opened).url()).toMatch(/^blob:/);
+});
+
+// A picture whose four quarters have their own colour: red, green, blue, yellow.
+async function quarters(page) {
+  const data = await page.evaluate(() => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 800, height: 800 });
+    const context = canvas.getContext('2d');
+    for (const [index, color] of ['#f00', '#0f0', '#00f', '#ff0'].entries()) {
+      context.fillStyle = color;
+      context.fillRect(index % 2 * 400, Math.floor(index / 2) * 400, 400, 400);
+    }
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  return { name: 'Paul.png', mimeType: 'image/png', buffer: Buffer.from(data, 'base64') };
+}
+const cornerColor = image => image.evaluate(async element => {
+  await element.decode();
+  const canvas = Object.assign(document.createElement('canvas'), { width: 1, height: 1 });
+  const context = canvas.getContext('2d');
+  context.drawImage(element, element.naturalWidth * 0.8, element.naturalHeight * 0.8, 1, 1, 0, 0, 1, 1);
+  return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3).map(value => Math.round(value / 255));
+});
+
+test('a profile photo is added, framed, kept after a reload, then removed', async ({ page }) => {
+  await importTree(page);
+  await page.locator('#open-active').click();
+  const photo = page.locator('#profile-photo');
+  await photo.click();
+  await expect(page).toHaveURL(/\/photo-de-profil$/);
+  const dialog = page.locator('#portrait-dialog');
+  await dialog.locator('input[type="file"]').setInputFiles(await quarters(page));
+  const stage = dialog.locator('.portrait-stage');
+  await expect(stage.locator('img')).toBeVisible();
+  // Zoom on the middle, then drag the picture down and right to its red corner.
+  await dialog.getByRole('slider', { name: 'Zoom' }).fill('0.5');
+  const box = await stage.boundingBox();
+  await page.mouse.move(box.x + 100, box.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 900, box.y + 900, { steps: 5 });
+  await page.mouse.up();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(/\/personne\/I\d$/);
+  const avatar = page.locator('#profile-avatar img');
+  expect(await cornerColor(avatar)).toEqual([1, 0, 0]);
+  await page.reload();
+  expect(await cornerColor(avatar)).toEqual([1, 0, 0]);
+  expect(await cornerColor(page.locator('.person-card .avatar img').first())).toEqual([1, 0, 0]);
+  // The original is untouched, and the framing opens as it was left.
+  await page.locator('.media-thumb').first().click();
+  expect(await cornerColor(page.locator('.media-view img'))).toEqual([1, 1, 0]);
+  await page.locator('#media-dialog').getByRole('button', { name: 'Recadrer' }).click();
+  await expect(dialog.getByRole('slider', { name: 'Zoom' })).toHaveValue('0.5');
+  await dialog.getByRole('button', { name: 'Retirer' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(avatar).toHaveCount(0);
+  await expect(page.locator('#profile-avatar')).not.toBeEmpty();
+  await expect(page.locator('.media-grid .media-thumb')).toHaveCount(1);
 });
