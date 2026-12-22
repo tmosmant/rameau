@@ -15,6 +15,7 @@ button { cursor: pointer; color: inherit; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 [hidden] { display: none !important; }
 ::selection { background: var(--tint-strong); color: var(--title); }
+select { appearance: none; background: var(--field) var(--select-arrow) no-repeat right 11px center; }
 input, textarea { caret-color: var(--focus); }
 h1, h2, h3 { text-wrap: balance; }
 small { font-size: max(14px, .88em); }
@@ -192,10 +193,10 @@ h1 { margin: 0 0 0 -6px; min-width: 0; font: 600 24px/1.1 var(--display); letter
 .kin-row { display: flex; align-items: stretch; }
 .kin-row .person-link { flex: 1; min-width: 0; }
 .kin-detach {
-  flex: none; display: grid; place-items: center; padding: 0 8px; border: 0;
+  flex: none; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 42px; padding: 0 8px; border: 0;
   border-bottom: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 15px; font-weight: 650;
 }
-.kin-detach svg { width: 14px; height: 14px; }
+.kin-detach svg { width: 18px; height: 18px; }
 .kin-detach:hover { background: var(--danger-bg); color: var(--danger); }
 .kin-detach.armed { background: var(--danger-bg); color: var(--danger); }
 .kin-add {
@@ -400,6 +401,8 @@ body:has(#person-profile[open]) .tree-hint { display: none; }
 .profile-card { margin-top: 6px; padding: 6px 14px; border: 1px solid var(--edge); border-radius: 12px; background: var(--card); }
 .profile-card > .life-events > .life-event:last-child { padding-bottom: 8px; }
 .profile-card .family-group { padding: 6px 0; }
+.profile-card .family-group:has(+ .family-actions) { padding-bottom: 0; }
+.profile-card .family-group + .family-actions { padding-top: 0; }
 .profile-card .profile-empty { margin: 6px 0; }
 .section-edit { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; min-height: 36px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--link); font-size: 15px; font-weight: 600; }
 .section-edit svg { width: 13px; height: 13px; }
@@ -920,7 +923,7 @@ dialog .print-person { margin: 10px 2px 0; }
 .print-option.print-person { margin: 12px 0 -6px; }
 .print-options { display: grid; gap: 6px; margin-top: 12px; }
 .print-option { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; font-size: 16px; }
-.print-option select { min-width: 0; min-height: 42px; padding: 0 8px; border: 1px solid var(--field-edge); border-radius: 8px; background: var(--field); color: inherit; font: inherit; }
+.print-option select { min-width: 0; min-height: 42px; padding: 0 38px 0 11px; border: 1px solid var(--field-edge); border-radius: 8px; color: inherit; font: inherit; }
 .print-preview { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; padding: 12px; border-radius: 12px; background: var(--mat); overflow: hidden; }
 dialog .print-preview > p { margin: 10px 0 0; text-align: center; }
 .preview-sheets { display: grid; justify-content: center; }
@@ -1130,7 +1133,7 @@ dialog .act-warning.is-strong { padding: 9px 12px; border-radius: 8px; backgroun
 .act-target, .act-row { display: grid; grid-template-columns: 184px minmax(0, 1fr); align-items: center; }
 .act-target { padding: 8px 16px; border-block: 1px solid var(--line); background: var(--tint); }
 .act-target label { margin: 0; color: var(--link); font-size: 16px; font-weight: 600; }
-.act-person select, .act-skipped select { width: 100%; min-width: 0; min-height: 42px; padding: 0 8px; border: 1px solid var(--field-edge); border-radius: 8px; background: var(--field); font-family: inherit; font-size: 16px; text-overflow: ellipsis; }
+.act-person select, .act-skipped select { width: 100%; min-width: 0; min-height: 42px; padding: 0 38px 0 11px; border: 1px solid var(--field-edge); border-radius: 8px; color: inherit; font-family: inherit; font-size: 16px; text-overflow: ellipsis; }
 .act-person select.is-unsure { border-color: var(--amber); }
 dialog .act-doubt { grid-column: 2; display: flex; gap: 7px; margin: 6px 0 2px; color: var(--warn); font-size: 15px; font-weight: 600; }
 .act-doubt svg, .act-same svg, .act-note svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
