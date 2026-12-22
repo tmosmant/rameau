@@ -982,12 +982,42 @@ function extendBranch(id, direction) {
   (card?.querySelector(`[data-extend="${direction}"]`) ?? card?.querySelector('.card-toggle'))?.focus({ preventScroll: true });
 }
 
-/** The record covers the right of the tree: its person moves to the part still in sight, when there is one. */
-function keepBesideRecord({ x, width = cardWidth }) {
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+/** Moves the tree sideways in a short glide, given up as soon as something else moves the tree. */
+function glide(distance) {
+  if (calm.matches) {
+    view.x += distance;
+    return;
+  }
+  const { x: from, zoom } = view;
+  const started = performance.now();
+  let last = from;
+  const step = now => {
+    if (view.x !== last || view.zoom !== zoom) return;
+    const progress = Math.min(1, Math.max(0, now - started) / 220);
+    last = view.x = from + distance * (1 - (1 - progress) ** 3);
+    draw();
+    if (progress < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+/** The width of the tree left in sight beside an open record; all of it on a small screen, where the record covers everything. */
+function roomBesideRecord() {
   const room = viewport.clientWidth - 640;
-  if (room < 320) return;
+  return room < 320 ? viewport.clientWidth : room;
+}
+
+/** The record covers the right of the tree: a person it would hide moves just enough to stay in sight, when there is room. */
+function keepBesideRecord({ x, width = cardWidth }) {
+  const room = roomBesideRecord();
+  if (room === viewport.clientWidth) return;
+  const margin = 16;
   const left = view.x + x * view.zoom;
-  if (left < 16 || left + width * view.zoom > room - 16) view.x = (room - width * view.zoom) / 2 - x * view.zoom;
+  const right = left + width * view.zoom;
+  if (left < margin) glide(margin - left);
+  else if (right > room - margin) glide(Math.max(room - margin - right, margin - left));
 }
 
 function openPerson(id, expanded, center) {
@@ -1000,10 +1030,10 @@ function openPerson(id, expanded, center) {
   const position = layout.positions.get(id);
   if (center && position) {
     view.zoom = 1;
-    view.x = (viewport.clientWidth - (position.width ?? cardWidth)) / 2 - position.x;
+    const room = expanded ? roomBesideRecord() : viewport.clientWidth;
+    view.x = (room - (position.width ?? cardWidth)) / 2 - position.x;
     view.y = viewport.clientHeight * 0.48 - position.y;
-  }
-  if (expanded && position) keepBesideRecord(position);
+  } else if (expanded && position) keepBesideRecord(position);
   draw();
   syncProfile();
   if (!expanded) mountedCards.get(id)?.querySelector('.card-toggle')?.focus({ preventScroll: true });

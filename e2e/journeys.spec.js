@@ -170,6 +170,29 @@ test('the tree can be explored with the keyboard alone', async ({ page }) => {
   await expect(page.locator('#tools-dialog .group-list')).toBeVisible();
 });
 
+test('opening a record moves the tree just enough to keep its person in sight', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 650 });
+  await page.goto('/arbre/exemple');
+  const record = page.locator('#person-profile');
+  const covered = page.locator('[data-person="@I9@"] .card-toggle');
+  const before = await covered.boundingBox();
+  expect(before.x + before.width).toBeGreaterThan(1920 - 640);
+  await covered.click();
+  await expect(record).toBeVisible();
+  await expect.poll(async () => { const box = await covered.boundingBox(); return Math.round(box.x + box.width); }).toBeLessThanOrEqual(1920 - 640 - 14);
+  await page.waitForTimeout(300); // The end of the glide.
+  const after = await covered.boundingBox();
+  expect(before.x - after.x).toBeLessThan(100);
+
+  await page.keyboard.press('Escape');
+  const inSight = page.locator('[data-person="@I1@"] .card-toggle');
+  const still = await inSight.boundingBox();
+  await inSight.click();
+  await expect(record).toBeVisible();
+  await page.waitForTimeout(300);
+  expect((await inSight.boundingBox()).x).toBe(still.x);
+});
+
 test('the years go by once on the home page', async ({ page }) => {
   await page.goto('/bienvenue');
   // The years go by once, then the whole drawing stays.
