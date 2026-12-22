@@ -4,7 +4,7 @@
 [![Hébergé sur Cloudflare Workers](https://img.shields.io/badge/h%C3%A9berg%C3%A9%20sur-Cloudflare%20Workers-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/static-assets/)
 [![Déployé par Workers Builds](https://img.shields.io/badge/d%C3%A9ploy%C3%A9%20par-Workers%20Builds-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/ci-cd/builds/)
 [![Aperçus de PR](https://img.shields.io/badge/aper%C3%A7us%20de%20PR-activ%C3%A9s-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/configuration/previews/)
-[![Vite](https://img.shields.io/badge/Vite-7-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
+[![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
 [![Node.js](https://img.shields.io/badge/Node.js-24-5FA04E?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 
 Rameau est une application web de généalogie qui permet d’explorer et de modifier un arbre à partir d’un fichier GEDCOM, directement dans le navigateur.
