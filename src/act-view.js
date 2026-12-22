@@ -74,7 +74,7 @@ export function createActReader(dialog, input, strip, host) {
       <ul class="act-tips">
         <li>${icon('image')}<span><strong>${t`Une page, ou un registre ouvert sur deux pages`}</strong>, ${t`bien droit et net. ${maxPages} pages au plus.`}</span></li>
         <li>${icon('pencil')}<span><strong>${t`Tu pourras tout corriger.`}</strong> ${t`Sur une écriture ancienne, des noms peuvent être mal lus.`}</span></li>
-        <li>${icon('cloud')}<span>${t`L’image est envoyée à l’IA de Cloudflare pour être lue.`}</span></li>
+        <li>${icon('cloud')}<span><strong>${t`L’outil de lecture ne garde rien.`}</strong> ${t`L’image lui est envoyée, avec les noms de famille de ton arbre pour l’aider : c’est une reconnaissance d’écriture hébergée chez Cloudflare. Le document n’est enregistré que si tu le joins à une fiche.`}</span></li>
       </ul>`;
   }
 
