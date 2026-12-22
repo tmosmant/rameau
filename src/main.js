@@ -2,7 +2,7 @@ import { formatCount, language, languages, listText, locale, t, tn } from './i18
 import { browserLanguage, saveLanguage, savedLanguage } from './language.js';
 import { demo } from './demo.js';
 import { branchNeighbors, initialBranch, visibleBranch } from './branch.js';
-import { associationRole, buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel, isDisproven, nameKey, namedRoles, parseGedcom, readableCode } from './gedcom.js';
+import { associationRole, buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel, isClockTime, isDisproven, nameKey, namedRoles, parseGedcom, readableCode } from './gedcom.js';
 import { exportCsv } from './csv-export.js';
 import { hasConfidential, shareableCopy } from './share-export.js';
 import { ancestorLives } from './ancestor-lives.js';
@@ -763,7 +763,7 @@ function profile(person, sections) {
   function lifeEvent(node, label = eventLabel(node)) {
     const children = eventChildren(node);
     const date = children.find(isPlainDate);
-    const time = children.find(child => (child.tag === 'TIME' || child.tag === '_HOR' && gedcomFieldLabel(child) === gedcomFieldLabel({ tag: 'TIME' })) && !child.children.length);
+    const time = children.find(child => (child.tag === 'TIME' || child.tag === '_HOR' && isClockTime(child.value)) && !child.children.length);
     const place = children.find(child => child.tag === 'PLAC' && child.value.trim() && !child.children.length);
     const extra = children.filter(child => child !== date && child !== time && child !== place &&
       !(node.tag === 'EVEN' && child.tag === 'TYPE' && child.value.trim() === eventLabel(node)));
