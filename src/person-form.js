@@ -1,6 +1,6 @@
 import { dateWords, linkDate, monthNumbers } from './date-words.js';
 import { t } from './i18n.js';
-import { eventChildren } from './events.js';
+import { eventChildren, familyEventLabel, hasContent, visibleEvents } from './events.js';
 import { buildProject, formatGedcomDate, formatPlace, freeId, gedcomFieldLabel, isConfidential, onlyConfidential, readableCode, setConfidential, surnameOf } from './gedcom.js';
 import { linkPeople } from './kinship.js';
 
@@ -71,7 +71,7 @@ export const unionKinds = {
   ENGA: event(t`Fiançailles`, ['NOTE']),
   MARB: event(t`Publication des bans`, ['NOTE']),
   MARC: event(t`Contrat de mariage`, ['NOTE']),
-  MARR: event(t`Mariage`, ['TYPE', 'TIME', ...witnesses, 'NOTE']),
+  MARR: { ...event(t`Mariage`, ['TYPE', 'TIME', 'NOTE']), fields: ['DATE', 'PLAC', ...witnesses] },
   DIVF: event(t`Demande de divorce`, ['NOTE']),
   DIV: event(t`Divorce`, ['NOTE']),
   ANUL: event(t`Annulation`, ['NOTE']),
@@ -221,6 +221,10 @@ function nameParts(name) {
 function classify(record, scope) {
   const kinds = kindsFor(scope);
   const seen = new Set();
+  // Cent Familles repeats a marriage as a bare « EVEN, TYPE Mariage », which profiles do not show: a card
+  // for it would look like one more marriage to fill in.
+  const repeated = new Set(scope === 'union' && record.children.some(child => child.tag === 'MARR')
+    ? record.children.filter(child => child.tag === 'EVEN' && hasContent(child) && !visibleEvents(record.children).includes(child)) : []);
   return record.children.map(child => {
     const once = tag => !seen.has(tag) && seen.add(tag);
     if (scope === 'person' && child.tag === 'NAME' && once('NAME')) return 'name';
@@ -228,6 +232,7 @@ function classify(record, scope) {
     if (scope === 'person' && onlyConfidential(child)) return 'confidential';
     if (scope === 'person' && ['FAMC', 'FAMS'].includes(child.tag)) return 'keep';
     if (scope === 'union' && memberTags.has(child.tag)) return 'keep';
+    if (repeated.has(child)) return 'extra';
     if (Object.hasOwn(kinds, child.tag)) return 'item';
     if (child.tag === 'NOTE' && !pointer.test(child.value)) return 'note';
     return 'extra';
@@ -328,7 +333,7 @@ function readItem(child, index, scope, project, family) {
   const shown = [...(kind.typed ? ['TYPE'] : []), ...kind.fields, ...kind.more.filter(tag => fields[tag])];
   return {
     uid: nextUid(), index, tag: child.tag, scope,
-    label: itemLabel(child, kind, family, project),
+    label: family && child.tag === 'MARR' ? familyEventLabel(project, { node: family }, child) : kind.label,
     value: kind.valueLabel ? child.value : '',
     residenceInValue: Boolean(residenceInValue),
     fields, shown,
@@ -336,14 +341,6 @@ function readItem(child, index, scope, project, family) {
     extras: child.children.map((grandchild, position) => handled.has(grandchild) ? null : readExtra(grandchild, position, project, child.tag, 0, handled))
       .filter(Boolean),
   };
-}
-
-function itemLabel(child, kind, family, project) {
-  if (child.tag === 'MARR' && family && /^CENT FAMILLES\b/i.test(project.software)) {
-    const marriages = family.children.filter(item => item.tag === 'MARR');
-    if (marriages.length === 2) return child === marriages[0] ? t`Mariage civil` : t`Mariage religieux`;
-  }
-  return kind.label;
 }
 
 function readRecord(record, scope, project, family) {
@@ -478,7 +475,8 @@ function writeExtras(children, extras, initialExtras, removed) {
   }
 }
 
-function itemIsEmpty(item) {
+/** Nothing was written in this card. */
+export function itemIsEmpty(item) {
   return !item.value.trim() && Object.values(item.fields).every(value => !String(value).trim()) &&
     item.sources.every(source => !source.text.trim());
 }

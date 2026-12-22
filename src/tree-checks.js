@@ -70,9 +70,9 @@ export function findInconsistencies(project, now = new Date()) {
       const { birth, death } = known.get(id);
       const marriage = marriages[0];
       if (!marriage) continue;
-      if (birth && marriage.end < birth.start) report('marriage-birth', 'error', t`Mariage avant la naissance`, t`Naissance de ${name(id)} : ${birth.text}. Mariage : ${marriage.text}.`, [id], 'family');
-      else if (birth && marriage.end - birth.start < years(13)) report('marriage-young', 'warning', t`Mariage très jeune`, t`${name(id)} aurait eu moins de 13 ans au mariage (${marriage.text}).`, [id], 'family');
-      if (death && marriage.start > death.end) report('marriage-death', 'error', t`Mariage après le décès`, t`Décès de ${name(id)} : ${death.text}. Mariage : ${marriage.text}.`, [id], 'family');
+      if (birth && marriage.end < birth.start) report('marriage-birth', 'error', t`Mariage avant la naissance`, t`Naissance de ${name(id)} : ${birth.text}. Mariage : ${marriage.text}.`, [id], 'unions');
+      else if (birth && marriage.end - birth.start < years(13)) report('marriage-young', 'warning', t`Mariage très jeune`, t`${name(id)} aurait eu moins de 13 ans au mariage (${marriage.text}).`, [id], 'unions');
+      if (death && marriage.start > death.end) report('marriage-death', 'error', t`Mariage après le décès`, t`Décès de ${name(id)} : ${death.text}. Mariage : ${marriage.text}.`, [id], 'unions');
     }
     const children = [...family.children];
     for (const childId of children) {

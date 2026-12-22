@@ -2,7 +2,8 @@ import { listText, t } from './i18n.js';
 import { reportError } from './error-report.js';
 import { applyFamilyChange, couplesOfParent, relativePrefill, startDraft } from './family-draft.js';
 import { familyOverview, planLink } from './kinship.js';
-import { describeDateInput, fieldKinds, itemKinds, kindsFor, newItem, newNote, newSource, newUnion, readPersonForm } from './person-form.js';
+import { marriageKind } from './events.js';
+import { describeDateInput, fieldKinds, itemIsEmpty, itemKinds, kindsFor, newItem, newNote, newSource, newUnion, readPersonForm } from './person-form.js';
 
 const sexes = [['F', t`Femme`], ['M', t`Homme`], ['X', t`Autre`], ['U', t`Inconnu`]];
 const lifeOrder = ['BIRT', 'CHR', 'BAPM', 'CONF', 'FCOM', 'GRAD', 'ORDN', 'NATU', 'EMIG', 'IMMI', 'CENS', 'RETI', 'WILL', 'DEAT', 'BURI', 'CREM', 'PROB', 'EVEN'];
@@ -109,22 +110,41 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
     })}${removeButton('source', source.uid, t`cette source`)}</div>`;
   }
 
+  const marriageTitles = { civil: t`Mariage civil`, religious: t`Mariage religieux` };
+  // Written in the file, so the same whatever the language of the screen.
+  const marriageTypes = { civil: 'Civil', religious: 'Religieux' };
+  const marriageTitle = item => marriageTitles[marriageKind(item.fields.TYPE)] ?? item.label;
+
+  function marriageChoice(item) {
+    const title = marriageTitle(item);
+    const byPlace = !item.fields.TYPE && title !== kindsFor('union').MARR.label;
+    return `<fieldset class="marriage-choice" aria-label="${t`Type de mariage`}"><div class="segmented">
+      ${[['civil', t`Civil`], ['religious', t`Religieux`], ...byPlace ? [] : [['', t`Non précisé`]]].map(([value, label]) =>
+        `<label><input type="radio" name="marriage-${html(item.uid)}" value="${value}" data-marriage="${html(item.uid)}"${(marriageTitles[value] ?? kindsFor('union').MARR.label) === title ? ' checked' : ''}><span>${html(label)}</span></label>`).join('')}
+    </div></fieldset>`;
+  }
+
   function itemCard(item, family) {
     const kind = kindsFor(item.scope)[item.tag];
-    const label = item.tag === 'EVEN' && item.fields.TYPE.trim() ? item.fields.TYPE.trim() : item.label;
-    const hidden = kind.more.filter(tag => !item.shown.includes(tag));
-    const fields = [...(kind.typed ? ['TYPE'] : []), ...kind.fields, ...kind.more].filter(tag => item.shown.includes(tag));
+    const label = item.tag === 'MARR' ? marriageTitle(item) : item.tag === 'EVEN' && item.fields.TYPE.trim() ? item.fields.TYPE.trim() : item.label;
+    // The kind of marriage is chosen above the fields, unless the file gives it words of its own.
+    const choosesKind = item.tag === 'MARR' && (!item.fields.TYPE || marriageKind(item.fields.TYPE));
+    const blank = item.template && itemIsEmpty(item);
+    const hidden = kind.more.filter(tag => !item.shown.includes(tag) && tag !== 'TYPE');
+    const fields = [...(kind.typed ? ['TYPE'] : []), ...kind.fields, ...kind.more].filter(tag => item.shown.includes(tag) && !(tag === 'TYPE' && choosesKind));
     const value = kind.valueLabel ? textField({
       label: kind.valueLabel, value: item.value, className: 'field-value',
       attrs: { id: `field-${item.uid}-value`, 'data-item': item.uid, 'data-field': '', 'data-value': '', placeholder: kind.placeholder, 'data-suggest': item.tag === 'OCCU' ? 'job' : undefined },
     }) : '';
     return `<article class="editor-card${kind.group === 'facts' ? ' is-fact' : ''}" data-card="${html(item.uid)}"${family ? ` data-family="${html(family)}"` : ''}>
-      <header class="card-head"><h4 id="title-${html(item.uid)}">${html(label)}</h4>${removeButton('item', item.uid, label.toLocaleLowerCase('fr'))}</header>
+      <header class="card-head"><h4 id="title-${html(item.uid)}">${html(label)}</h4>${blank ? '' : removeButton('item', item.uid, label.toLocaleLowerCase('fr'))}</header>
+      ${choosesKind ? marriageChoice(item) : ''}
       <div class="card-fields">${value}${fields.map(tag => itemField(item, tag)).join('')}</div>
       ${item.sources.map(sourceRow).join('')}
       <div class="card-more"><span>${t`Préciser`}</span>${hidden.map(tag =>
         `<button type="button" class="chip" data-add-field="${tag}" data-uid="${html(item.uid)}">${icon('plus')}${html(fieldLabel(item, tag))}</button>`).join('')}
         <button type="button" class="chip" data-add-source="${html(item.uid)}">${icon('plus')}${item.sources.length ? t`Autre source` : t`Source`}</button></div>
+      ${item.template && item.tag === 'MARR' ? `<p class="marriage-hint">${t`Laisse vide si le couple n’est pas marié.`} <button type="button" class="link-button" data-married="${html(item.uid)}">${t`Marié, sans date connue`}</button></p>` : ''}
       ${item.extras.length ? `<div class="card-extras"><p>${t`Autres données de cet événement`}</p>${item.extras.map(extraRow).join('')}</div>` : ''}
     </article>`;
   }
@@ -193,10 +213,7 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
   const createdPeople = () => new Set(draft().created);
   const overview = () => familyOverview(draft().project, draft().id);
 
-  function relativeCount() {
-    const { origins, unions } = overview();
-    return new Set([...origins.flatMap(item => [...item.parents, ...item.siblings]), ...unions.flatMap(item => [...item.partners, ...item.children])]).size;
-  }
+  const relativeCount = (families, ...members) => new Set(families.flatMap(item => members.flatMap(key => item[key]))).size;
 
   // Asking for a second click says first what the change does to the others.
   function detachButton(kind, uid, label, text, symbol = 'unlink', caption = '') {
@@ -234,8 +251,8 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
     const parentLeft = id => siblings.length ? t`${kinName(id)} reste parent de ${kinNames(siblings)}.` : '';
     const siblingLeft = id => parents.length ? t`${kinName(id)} perdra son lien avec ${kinNames(parents)}.` : '';
     return `<div class="family-block">
-      <div class="family-head"><h4>${all.length > 1 ? t`Famille d’origine ${index + 1}` : t`Parents et fratrie`}</h4>
-        ${all.length > 1 ? detachButton('origin', uid, t`Retirer ${kinName(self)} de cette famille`, t`Retirer ?`) : ''}</div>
+      ${all.length > 1 ? `<div class="family-head"><h4>${t`Famille d’origine ${index + 1}`}</h4>
+        ${detachButton('origin', uid, t`Retirer ${kinName(self)} de cette famille`, t`Retirer ?`)}</div>` : ''}
       ${consequence('origin', uid, t`Ses parents et ses frères et sœurs restent reliés entre eux.`)}
       <div class="family-card">
         ${parents.map(id => kinRow(family, id, gendered(id, t`Mère`, t`Père`, t`Parent`), parentLeft(id))).join('')}
@@ -246,11 +263,20 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
     </div>`;
   }
 
+  /** Every union has the fields of a marriage at hand; left empty, they write nothing. */
+  function offerMarriages() {
+    for (const union of state.canLink ? state.form.unions : []) {
+      if (!union.items.some(item => item.tag === 'MARR')) union.items.unshift({ ...newItem('MARR', 'union'), template: true });
+    }
+  }
+
   function unionBlock({ family, partners, children }) {
     const union = state.form.unions.find(item => item.familyId === family.id);
-    const married = union.items.some(item => item.tag === 'MARR');
     const title = partners.length ? t`Union avec ${kinNames(partners)}` : t`Union, partenaire non renseigné`;
     const alone = children.length ? id => t`${kinName(id)} ne sera plus parent de ${kinNames(children)}.` : () => '';
+    const cards = items => items.map(item => itemCard(item, family.id)).join('');
+    const events = sorted(union.items, unionOrder);
+    const marriages = events.filter(item => item.tag === 'MARR');
     return `<div class="family-block" data-union="${html(family.id)}">
       <div class="family-head"><h4>${html(title)}</h4>${detachButton('union', family.id, t`Supprimer cette union`, t`Supprimer ?`, 'trash-2')}</div>
       ${consequence('union', family.id, children.length
@@ -259,23 +285,29 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
       <div class="family-card">
         ${partners.map(id => kinRow(family, id, t`Partenaire`, alone(id))).join('')}
         ${partners.length ? '' : addRelative('partner', family, t`Ajouter le partenaire`)}
+      </div>
+      <div class="card-list">${cards(marriages)}${cards(events.filter(item => item.tag !== 'MARR'))}${union.notes.map(noteRow).join('')}</div>
+      <div class="union-actions">
+        ${marriages.length === 1 ? `<button type="button" class="add-button" data-other-marriage="${html(family.id)}">${icon('plus')} ${t`Ajouter un autre mariage`}</button>` : ''}
+        ${picker(`union:${family.id}`, unionOrder.filter(tag => tag !== 'MARR'), kindsFor('union'), union.items,
+          t`Ajouter un autre événement`, `<button type="button" class="chip" data-union-note="${html(family.id)}">${t`Note`}</button>`)}
+      </div>
+      <div class="family-card">
         ${children.map(id => kinRow(family, id, gendered(id, t`Fille`, t`Fils`, t`Enfant`))).join('')}
         ${addRelative('child', family, t`Ajouter un enfant`)}
-      </div>
-      <div class="card-list">${sorted(union.items, unionOrder).map(item => itemCard(item, family.id)).join('')}${union.notes.map(noteRow).join('')}</div>
-      <div class="union-actions">
-        ${married ? '' : `<button type="button" class="add-button" data-add-item="MARR" data-scope="union:${html(family.id)}">${icon('gem')} ${t`Ajouter un mariage`}</button>`}
-        ${picker(`union:${family.id}`, unionOrder.filter(tag => married || tag !== 'MARR'), kindsFor('union'), union.items,
-          union.items.length ? t`Ajouter un autre événement` : t`Autre événement du couple`, `<button type="button" class="chip" data-union-note="${html(family.id)}">${t`Note`}</button>`)}
       </div>
       ${union.extras.length ? `<details class="card-extras"><summary>${t`Autres données de l’union (${union.extras.length})`}</summary>${union.extras.map(extraRow).join('')}</details>` : ''}
     </div>`;
   }
 
-  function familySection() {
-    const { origins, unions } = overview();
-    return `${(origins.length ? origins : [{ family: null, parents: [], siblings: [] }]).map(originBlock).join('')}
-      ${unions.map(unionBlock).join('')}
+  function originSection() {
+    const { origins } = overview();
+    return (origins.length ? origins : [{ family: null, parents: [], siblings: [] }]).map(originBlock).join('');
+  }
+
+  function unionSection() {
+    const { unions } = overview();
+    return `${unions.map(unionBlock).join('')}
       <div class="family-block union-actions">
         ${addRelative('partner', null, t`Ajouter une union`, 'add-button')}
         ${unions.length ? '' : addRelative('child', null, t`Ajouter un enfant`, 'add-button')}
@@ -409,6 +441,8 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
     return result;
   }
 
+  const saysMore = union => union.notes.length > 0 || union.items.some(item => !item.template || !itemIsEmpty(item));
+
   // Goes back over the last change, when removing a link only takes back what was just added.
   function takeBack(personId) {
     const last = state.form.relations.at(-1);
@@ -419,7 +453,7 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
     const lost = state.form.unions.filter(union => !project.families.has(union.familyId));
     const back = familyOverview(project, draft().id).unions.some(({ family }) => !state.form.unions.some(union => union.familyId === family.id));
     // Events already written for the new union, or a union that was folded into another, are not to be lost.
-    if (back || lost.some(union => union.items.length || union.notes.length)) return false;
+    if (back || lost.some(saysMore)) return false;
     state.drafts.pop();
     state.form.relations.pop();
     state.form.unions = state.form.unions.filter(union => !lost.includes(union));
@@ -433,7 +467,7 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
     changeFamily(origin.children.has(self) && origin.parents.has(personId) ? { type: 'parent', familyId, personId, childId: self } : { type: 'unlink', familyId, personId });
     const union = state.form.unions.find(item => item.familyId === familyId);
     const family = draft().project.families.get(familyId);
-    if (union?.created && !union.items.length && !union.notes.length && family.parents.size + family.children.size < 2) changeFamily({ type: 'dissolve', familyId });
+    if (union?.created && !saysMore(union) && family.parents.size + family.children.size < 2) changeFamily({ type: 'dissolve', familyId });
     if (createdPeople().has(personId) && !draft().project.people.get(personId).families.size) changeFamily({ type: 'discard', personId });
   }
 
@@ -449,7 +483,7 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
     state.adder = null;
     // After a partner, the marriage; after anyone else, the next one to add.
     const block = `[data-union="${CSS.escape(result.familyId)}"]`;
-    render(role === 'partner' ? `${block} [data-add-item="MARR"]` : `[data-add-relative="${role}"]${role === 'child' ? `[data-family="${CSS.escape(result.familyId)}"]` : ''}`);
+    render(role === 'partner' ? `${block} [data-field="DATE"]` : `[data-add-relative="${role}"]${role === 'child' ? `[data-family="${CSS.escape(result.familyId)}"]` : ''}`);
   }
 
   function chooseCandidate(personId, { checked = false, single = false } = {}) {
@@ -518,7 +552,7 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
     } else if (button.hasAttribute('data-unknown-partner')) {
       const { familyId } = changeFamily({ type: 'union', anchorId: draft().id });
       state.adder = null;
-      render(`[data-union="${CSS.escape(familyId)}"] [data-add-item="MARR"]`);
+      render(`[data-union="${CSS.escape(familyId)}"] [data-field="DATE"]`);
     } else if (dataset.candidate) chooseCandidate(dataset.candidate);
     else if (button.hasAttribute('data-confirm-relative')) chooseCandidate(state.adder.candidate, { checked: true });
     else if (dataset.couple !== undefined) chooseCouple(dataset.couple);
@@ -527,7 +561,17 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
       state.adder.death = true;
       render('#kin-deathDate');
     } else if (dataset.editRelative) editRelative(dataset.editRelative);
-    else if (dataset.unionNote) {
+    else if (dataset.otherMarriage) {
+      const { items } = state.form.unions.find(union => union.familyId === dataset.otherMarriage);
+      const item = newItem('MARR', 'union');
+      const first = items.find(other => other.tag === 'MARR');
+      item.fields.TYPE = marriageTypes[marriageKind(first.fields.TYPE) === 'religious' ? 'civil' : 'religious'];
+      items.push(item);
+      render(`[data-card="${item.uid}"] [data-field="DATE"]`);
+    } else if (dataset.married) {
+      findItem(dataset.married).template = false;
+      render(`[data-card="${dataset.married}"] [data-field="DATE"]`);
+    } else if (dataset.unionNote) {
       const note = newNote();
       state.form.unions.find(union => union.familyId === dataset.unionNote).notes.push(note);
       state.picker = null;
@@ -546,7 +590,10 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
       ['identity', t`Identité`, 'user', 1, section('identity', t`Identité`, '', identity(), 'user')],
       ['life', t`Événements`, 'calendar', life.length, section('life', t`Événements de vie`, life.length ? '' : t`Naissance, baptême, décès… Ajoute ce que tu sais, même une simple année.`,
         `<div class="card-list">${sorted(life, lifeOrder).map(item => itemCard(item)).join('')}</div>${picker('person', lifeOrder, lifeKinds, life, t`Ajouter un événement`)}`, 'calendar')],
-      ...(state.canLink ? [['family', t`Famille`, 'users', relativeCount(), section('family', t`Famille`, '', familySection(), 'users')]] : []),
+      ...(state.canLink ? [
+        ['family', t`Parents`, 'users', relativeCount(overview().origins, 'parents', 'siblings'), section('family', t`Parents et fratrie`, '', originSection(), 'users')],
+        ['unions', t`Unions`, 'heart', overview().unions.length, section('unions', t`Unions et enfants`, '', unionSection(), 'heart')],
+      ] : []),
       ['facts', t`Parcours`, 'briefcase', facts.length, section('facts', t`Profession et parcours`, facts.length ? '' : t`Métiers, lieux de vie, études, titres…`,
         `<div class="card-list">${sorted(facts, factOrder).map(item => itemCard(item)).join('')}</div>${picker('facts', factOrder, factKinds, facts, t`Ajouter une information`)}`, 'briefcase')],
     ];
@@ -578,10 +625,11 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
   }
 
   function render(focus) {
+    offerMarriages();
     const scroll = body.scrollTop;
     const list = sections();
-    tabs.innerHTML = list.map(([id, label, iconName, count]) =>
-      `<button type="button" data-tab="${id}">${icon(iconName)}<span>${html(label)}</span>${id !== 'identity' && count ? `<small>${count}</small>` : ''}</button>`).join('');
+    tabs.innerHTML = list.map(([id, label, , count]) =>
+      `<button type="button" data-tab="${id}"><span>${html(label)}</span>${id !== 'identity' && count ? `<small>${count}</small>` : ''}</button>`).join('');
     body.innerHTML = list.map(entry => entry[4]).join('');
     body.scrollTop = scroll;
     renderHeader();
@@ -600,7 +648,12 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
     for (const element of body.querySelectorAll('.editor-section')) if (element.getBoundingClientRect().top <= top) current = element.id;
     if (body.scrollTop > 0 && body.scrollTop + body.clientHeight >= body.scrollHeight - 4) current = body.querySelector('.editor-section:last-child')?.id;
     current ??= body.querySelector('.editor-section')?.id;
-    for (const tab of tabs.querySelectorAll('[data-tab]')) tab.setAttribute('aria-current', String(`editor-${tab.dataset.tab}` === current));
+    for (const tab of tabs.querySelectorAll('[data-tab]')) {
+      const isCurrent = `editor-${tab.dataset.tab}` === current;
+      tab.setAttribute('aria-current', String(isCurrent));
+      // On a narrow screen the strip scrolls: keep the current tab in sight.
+      if (isCurrent) tabs.scrollLeft = tab.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - tab.offsetWidth) / 2;
+    }
   }
 
   function setError(message = '', target = null) {
@@ -683,7 +736,14 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
       if (event.type !== 'input') return;
       state.adder.query = target.value;
       body.querySelector('#kin-results').innerHTML = searchResults();
+    } else if (target.dataset.marriage) {
+      const item = findItem(target.dataset.marriage);
+      if (!item) return;
+      item.fields.TYPE = marriageTypes[target.value] ?? '';
+      body.querySelector(`#title-${CSS.escape(item.uid)}`).textContent = marriageTitle(item);
     } else if (target.dataset.kin) {
+      // A field taken off the screen says once more that it changed.
+      if (!state.adder?.fields) return;
       state.adder.fields[target.dataset.kin] = target.value;
       if (target.dataset.suggest === 'date') showDateHint(target);
     } else if (target.hasAttribute('data-confidential')) state.form.confidential = target.checked;
@@ -832,12 +892,14 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
   dialog.addEventListener('close', () => { if (!dialog.open) state = null; });
 
   return {
-    show({ project, id = null, prefill = {}, eyebrow = '', context = '', section = '', existing = false, canHide = true, canLink = true, adding = null }) {
+    show({ project, id = null, prefill = {}, eyebrow = '', context = '', section = '', existing = false, canHide = true, canLink = true, adding = null, union = '' }) {
       const { form, initial } = readPersonForm(project, id, prefill);
       state = {
         project, canLink, adder: null, drafts: [{ ...(canLink ? startDraft(project, id) : { project, id }), created: [] }],
-        form, initial, snapshot: JSON.stringify(form), picker: null, armed: null, opened: new Set(), busy: false, confirming: false, section, canHide,
+        form, initial, snapshot: '', picker: null, armed: null, opened: new Set(), busy: false, confirming: false, section, canHide,
       };
+      offerMarriages();
+      state.snapshot = JSON.stringify(form);
       $('#editor-eyebrow').textContent = eyebrow;
       $('#editor-eyebrow').hidden = !eyebrow;
       $('#editor-mode').hidden = !existing;
@@ -852,8 +914,13 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
       const target = section && body.querySelector(`#editor-${section}`);
       if (target) {
         target.scrollIntoView({ block: 'start' });
-        target.querySelector(section === 'family' ? '.kin-add, .add-button' : 'input, textarea, .add-button')?.focus({ preventScroll: true });
+        target.querySelector(section === 'family' ? '.kin-add' : section === 'unions' ? '[data-field="DATE"], .add-button' : 'input, textarea, .add-button')?.focus({ preventScroll: true });
       } else body.querySelector('[data-name="given"]').focus();
+      const block = union && body.querySelector(`[data-union="${CSS.escape(union)}"]`);
+      if (block) {
+        block.scrollIntoView({ block: 'start' });
+        block.querySelector('[data-field="DATE"]')?.focus({ preventScroll: true });
+      }
       if (adding) openAdder(adding.role, adding.familyId);
     },
     /** The section asked for, by the way in or by its tab. */
