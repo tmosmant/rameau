@@ -35,7 +35,7 @@ export default {
     if (request.method !== 'POST' || !await sameText(request.headers.get('cf-webhook-auth') ?? '', env.SECRET)) return new Response(null, { status: 404 });
     const email = alertEmail(await request.json());
     // Un échec répond 500 : Cloudflare voit que l'alerte n'est pas partie.
-    if (email) await env.EMAIL.send({ from: { email: 'alerte@rameau.org', name: 'Rameau' }, to: env.TO, ...email });
+    if (email) await env.EMAIL.send({ from: { email: 'alerte@rameau.org', name: 'Alerte Rameau' }, to: env.TO, ...email });
     return new Response('ok');
   },
 };
