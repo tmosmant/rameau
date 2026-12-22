@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { hasContent } from './events.js';
 import { itemKinds } from './person-form.js';
 
@@ -7,7 +8,7 @@ const noteTags = new Set(['NOTE', 'SNOTE']);
 const sourceTags = new Set(['SOUR', 'OBJE']);
 // Bookkeeping written by genealogy software, of no use when reading a profile.
 const technicalTags = new Set(['REFN', 'RIN', 'CHAN', 'UID', '_UID', 'RESN', 'SUBM', 'ANCI', 'DESI', 'AFN', 'RFN', 'EXID', 'CREA']);
-const sexNames = { M: 'Homme', F: 'Femme', X: 'Autre' };
+const sexNames = { M: t`Homme`, F: t`Femme`, X: t`Autre` };
 
 const nameText = text => text.replace(/[/_]/g, ' ').replace(/ +/g, ' ').trim();
 

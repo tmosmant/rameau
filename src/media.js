@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { buildProject } from './gedcom.js';
 
 // Photos and documents of a profile. The GEDCOM only holds references (OBJE records whose FILE is
@@ -36,7 +37,7 @@ const baseName = path => path.split(/[\\/]/).at(-1);
 
 // What a file shows, when the GEDCOM says so: these are papers or places, not a face.
 const paperKinds = new Set(['book', 'card', 'fiche', 'film', 'magazine', 'manuscript', 'map', 'newspaper', 'tombstone']);
-const paperTitle = /\b(?:actes?|documents?|registres?|livret|extrait|certificat|contrat|recensement|matricule|releve)\b/;
+const paperTitle = /\b(?:actes?|documents?|registres?|livret|extrait|certificat|contrat|recensement|matricule|releve|records?|certificates?|census|registers?|actas?|partidas?|documentos?|registros?|certificados?|censo)\b/;
 
 /** Whether a picture is a scanned paper: as told by the file, or else by its title. */
 function isPaper(file, record, link, title) {
@@ -110,7 +111,7 @@ export const storedNames = project => new Set(files(project.roots).map(file => s
 function edit(project, personId, change) {
   const roots = structuredClone(project.roots);
   const person = roots.find(item => item.id === personId && item.tag === 'INDI');
-  if (!person) throw new Error('Cette personne n’existe plus.');
+  if (!person) throw new Error(t`Cette personne n’existe plus.`);
   change(person, roots);
   return buildProject(roots);
 }

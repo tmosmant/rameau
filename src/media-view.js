@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { addMedia, cropOfLink, fileExtension, maxFileBytes, mediaItems, portraitOf, removeMedia, renameMedia } from './media.js';
 import { frameOf } from './portrait-crop.js';
 
@@ -10,14 +11,14 @@ export async function prepareFile(file) {
   const bytes = new Uint8Array(await file.slice(0, 16).arrayBuffer());
   const title = file.name.replace(/\.[^.]+$/, '');
   if (fileExtension(bytes) === 'pdf') {
-    if (file.size > maxFileBytes) throw new Error(`« ${file.name} » est trop volumineux (10 Mo maximum).`);
+    if (file.size > maxFileBytes) throw new Error(t`« ${file.name} » est trop volumineux (10 Mo maximum).`);
     return { name: `${crypto.randomUUID()}.pdf`, title, blob: new Blob([file], { type: 'application/pdf' }) };
   }
   let bitmap;
   try {
     bitmap = await createImageBitmap(file);
   } catch {
-    throw new Error(`« ${file.name} » n’est pas lisible par ce navigateur. Choisis une photo JPEG ou PNG, ou un PDF.`);
+    throw new Error(t`« ${file.name} » n’est pas lisible par ce navigateur. Choisis une photo JPEG ou PNG, ou un PDF.`);
   }
   const scale = Math.min(1, longestSide / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
@@ -30,7 +31,7 @@ export async function prepareFile(file) {
   context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
   const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85));
-  if (!blob) throw new Error(`« ${file.name} » n’a pas pu être préparée.`);
+  if (!blob) throw new Error(t`« ${file.name} » n’a pas pu être préparée.`);
   return { name: `${crypto.randomUUID()}.jpg`, title, blob };
 }
 
@@ -59,12 +60,12 @@ export function createMedia(dialog, input, host) {
     const current = portraitOf(project, project.people.get(host.personId()));
     return current?.index === item.index && current.at === item.at;
   };
-  const fallbackLabel = item => item.label || (item.image ? 'Photo' : 'Document');
+  const fallbackLabel = item => item.label || (item.image ? t`Photo` : t`Document`);
 
   // Each file is read once, then stays available while its tree is open.
   function url(name) {
     const tree = host.treeId();
-    if (!tree || !name) return Promise.reject(new Error('Fichier absent.'));
+    if (!tree || !name) return Promise.reject(new Error(t`Fichier absent.`));
     const key = `${tree}/${name}`;
     if (!urls.has(key)) {
       const pending = host.load(name).then(blob => URL.createObjectURL(blob));
@@ -91,9 +92,9 @@ export function createMedia(dialog, input, host) {
   /** A file cited by an event, a family or a source: a thumbnail that opens the file in a new tab. */
   function fileLink(name) {
     const image = !name.endsWith('.pdf');
-    return `<a class="media-thumb media-link" data-open-file="${html(name)}" target="_blank" rel="noopener" title="Ouvrir dans un nouvel onglet">
+    return `<a class="media-thumb media-link" data-open-file="${html(name)}" target="_blank" rel="noopener" title="${t`Ouvrir dans un nouvel onglet`}">
       <span class="media-frame"${image ? ` data-file="${html(name)}"` : ''}>${icon(image ? 'image' : 'file-text')}</span>
-      <span class="media-label">${image ? 'Photo' : 'Document PDF'}</span></a>`;
+      <span class="media-label">${image ? t`Photo` : t`Document PDF`}</span></a>`;
   }
 
   /** The gallery, or an empty string when there is nothing to show nor to add. */
@@ -101,10 +102,10 @@ export function createMedia(dialog, input, host) {
     const list = items(id);
     if (!list.length && !host.canAdd()) return '';
     return `<section class="profile-section">
-      <div class="section-title">${icon('image')}<h3>Photos et documents</h3>${host.canAdd()
-        ? `<button type="button" class="section-edit" data-media-add aria-label="Ajouter une photo ou un document">${icon('plus')} Ajouter</button>` : ''}</div>
+      <div class="section-title">${icon('image')}<h3>${t`Photos et documents`}</h3>${host.canAdd()
+        ? `<button type="button" class="section-edit" data-media-add aria-label="${t`Ajouter une photo ou un document`}">${icon('plus')} ${t`Ajouter`}</button>` : ''}</div>
       <div class="profile-card">${list.length ? `<ul class="media-grid">${list.map(thumbnail).join('')}</ul>`
-        : '<p class="profile-empty">Aucune photo pour l’instant. Ajoute un portrait, un acte scanné ou un PDF.</p>'}</div>
+        : `<p class="profile-empty">${t`Aucune photo pour l’instant. Ajoute un portrait, un acte scanné ou un PDF.`}</p>`}</div>
     </section>`;
   }
 
@@ -175,15 +176,15 @@ export function createMedia(dialog, input, host) {
     const { person, tree } = target;
     target = null;
     busy = true;
-    host.status(files.length > 1 ? 'Ajout des fichiers…' : 'Ajout du fichier…', false);
+    host.status(files.length > 1 ? t`Ajout des fichiers…` : t`Ajout du fichier…`, false);
     try {
       const prepared = [];
       for (const file of files) prepared.push(await prepareFile(file));
-      if (host.treeId() !== tree || host.personId() !== person) throw new Error('La fiche a changé pendant la préparation : rien n’a été ajouté.');
+      if (host.treeId() !== tree || host.personId() !== person) throw new Error(t`La fiche a changé pendant la préparation : rien n’a été ajouté.`);
       await host.save({ files: prepared, change: project => ({ project: addMedia(project, person, prepared), orphans: [] }) });
       host.refresh();
     } catch (error) {
-      host.status(error.message || 'Impossible d’ajouter ce fichier.', true);
+      host.status(error.message || t`Impossible d’ajouter ce fichier.`, true);
     } finally {
       busy = false;
     }
@@ -215,23 +216,23 @@ export function createMedia(dialog, input, host) {
     const editable = host.canEdit();
     dialog.innerHTML = `
       <header class="editor-head">
-        ${editable ? `<input id="media-title" type="text" maxlength="200" value="${html(item.title)}" placeholder="Ajouter un titre" aria-label="Titre">`
+        ${editable ? `<input id="media-title" type="text" maxlength="200" value="${html(item.title)}" placeholder="${t`Ajouter un titre`}" aria-label="${t`Titre`}">`
           : `<div class="editor-heading"><h2>${html(fallbackLabel(item))}</h2></div>`}
-        <button class="icon-button" type="button" data-close aria-label="Fermer">${icon('x')}</button>
+        <button class="icon-button" type="button" data-close aria-label="${t`Fermer`}">${icon('x')}</button>
       </header>
       <div class="media-stage">
-        ${list.length > 1 ? `<button type="button" class="icon-button" data-step="-1" aria-label="Précédent">${icon('chevron-left')}</button>` : ''}
-        <div class="media-view">${icon(item.image ? 'image' : 'file-text')}<p>${item.name ? 'Chargement…'
-          : `Ce fichier n’a pas été importé avec l’arbre.<br><small>${html(item.path)}</small>`}</p></div>
-        ${list.length > 1 ? `<button type="button" class="icon-button" data-step="1" aria-label="Suivant">${icon('chevron-right')}</button>` : ''}
+        ${list.length > 1 ? `<button type="button" class="icon-button" data-step="-1" aria-label="${t`Précédent`}">${icon('chevron-left')}</button>` : ''}
+        <div class="media-view">${icon(item.image ? 'image' : 'file-text')}<p>${item.name ? t`Chargement…`
+          : `${t`Ce fichier n’a pas été importé avec l’arbre.`}<br><small>${html(item.path)}</small>`}</p></div>
+        ${list.length > 1 ? `<button type="button" class="icon-button" data-step="1" aria-label="${t`Suivant`}">${icon('chevron-right')}</button>` : ''}
       </div>
       <p class="media-error" role="alert"></p>
       <footer class="editor-foot media-foot">
-        <span>${list.length > 1 ? `${shown + 1} sur ${list.length}` : ''}</span>
+        <span>${list.length > 1 ? t`${shown + 1} sur ${list.length}` : ''}</span>
         ${editable && item.image && item.name
-          ? `<button type="button" class="secondary" data-portrait>${icon('crop')} <span>${isPortrait(item) ? 'Recadrer' : 'Photo de profil'}</span></button>` : ''}
-        <a class="secondary" data-download hidden>${icon('download')} <span>Télécharger</span></a>
-        ${editable ? `<button type="button" class="danger" data-remove>${icon('trash-2')} <span>Supprimer</span></button>` : ''}
+          ? `<button type="button" class="secondary" data-portrait>${icon('crop')} <span>${isPortrait(item) ? t`Recadrer` : t`Photo de profil`}</span></button>` : ''}
+        <a class="secondary" data-download hidden>${icon('download')} <span>${t`Télécharger`}</span></a>
+        ${editable ? `<button type="button" class="danger" data-remove>${icon('trash-2')} <span>${t`Supprimer`}</span></button>` : ''}
       </footer>`;
     if (!item.name) return;
     const view = $('.media-view');
@@ -241,13 +242,13 @@ export function createMedia(dialog, input, host) {
       link.href = source;
       link.download = `${(item.title || fallbackLabel(item)).replace(/[\\/:*?"<>|]/g, '-')}.${item.name.split('.').at(-1)}`;
       link.hidden = false;
-      if (!item.image) return void (view.querySelector('p').textContent = 'Document PDF : télécharge-le pour le lire.');
+      if (!item.image) return void (view.querySelector('p').textContent = t`Document PDF : télécharge-le pour le lire.`);
       const image = document.createElement('img');
       image.src = source;
       image.alt = fallbackLabel(item);
       view.replaceChildren(image);
     }, error => {
-      if (view.isConnected) view.querySelector('p').textContent = error.message || 'Ce fichier est introuvable.';
+      if (view.isConnected) view.querySelector('p').textContent = error.message || t`Ce fichier est introuvable.`;
     });
   }
 
@@ -261,7 +262,7 @@ export function createMedia(dialog, input, host) {
       if (dialog.open) render();
       return true;
     } catch (error) {
-      if (dialog.open) $('.media-error').textContent = error.message || 'Impossible d’enregistrer ce changement.';
+      if (dialog.open) $('.media-error').textContent = error.message || t`Impossible d’enregistrer ce changement.`;
       return false;
     } finally {
       busy = false;
@@ -313,7 +314,7 @@ export function createMedia(dialog, input, host) {
     if (!remove) return;
     if (!remove.classList.contains('armed')) {
       remove.classList.add('armed');
-      remove.querySelector('span').textContent = 'Confirmer la suppression ?';
+      remove.querySelector('span').textContent = t`Confirmer la suppression ?`;
       return;
     }
     const item = items()[shown];

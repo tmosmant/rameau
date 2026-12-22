@@ -1,5 +1,6 @@
+import { ofName, t, tn } from './i18n.js';
 import { maxPages, readPages } from './act-pages.js';
-import { actKinds, actName, applyAct, checkDate, correctAct, joinActs, ofName, planAct, planSize, readAct, roleText, splitActs, treeSurnames } from './acts.js';
+import { actKinds, ageInAct, actName, applyAct, checkDate, correctAct, joinActs, planAct, planSize, readAct, roleText, splitActs, treeSurnames } from './acts.js';
 import { formatGedcomDate, nameKey } from './gedcom.js';
 import { prepareFile } from './media-view.js';
 import { searchPeople } from './person-search.js';
@@ -20,8 +21,7 @@ const sheet = `<svg class="act-art" viewBox="0 0 132 104" aria-hidden="true">
   </g></svg>`;
 
 const maxZoom = 4;
-const steps = [['open', 'Ouvrir le document'], ['text', 'Lire le texte'], ['facts', 'Retrouver les personnes et les dates']];
-const plural = (count, one, many) => `${count} ${count > 1 ? many : one}`;
+const steps = [['open', t`Ouvrir le document`], ['text', t`Lire le texte`], ['facts', t`Retrouver les personnes et les dates`]];
 
 export function createActReader(dialog, input, strip, host) {
   const { icon, html } = host;
@@ -63,58 +63,58 @@ export function createActReader(dialog, input, strip, host) {
   function chooseMarkup() {
     const blocked = host.access();
     if (blocked) {
-      return `<div class="act-message">${sheet}<h3>${host.signedOut() ? 'Connecte-toi pour lire un acte' : 'Impossible pour l’instant'}</h3><p>${html(blocked)}</p>
-        ${host.signedOut() ? `<a class="import" href="${html(host.signInUrl())}">Se connecter</a>` : '<button type="button" class="secondary" data-close>Fermer</button>'}</div>`;
+      return `<div class="act-message">${sheet}<h3>${host.signedOut() ? t`Connecte-toi pour lire un acte` : t`Impossible pour l’instant`}</h3><p>${html(blocked)}</p>
+        ${host.signedOut() ? `<a class="import" href="${html(host.signInUrl())}">${t`Se connecter`}</a>` : `<button type="button" class="secondary" data-close>${t`Fermer`}</button>`}</div>`;
     }
-    return `<p class="act-lead">Rameau lit l’acte et te propose ce qui manque dans l’arbre. Rien n’est ajouté sans ton accord.</p>
+    return `<p class="act-lead">${t`Rameau lit l’acte et te propose ce qui manque dans l’arbre. Rien n’est ajouté sans ton accord.`}</p>
       <button type="button" class="act-drop" data-choose>
-        ${sheet}<strong>Dépose un acte ici</strong>
-        <span class="import">${icon('upload')} Choisir une photo ou un PDF</span></button>
+        ${sheet}<strong>${t`Dépose un acte ici`}</strong>
+        <span class="import">${icon('upload')} ${t`Choisir une photo ou un PDF`}</span></button>
       <ul class="act-tips">
-        <li>${icon('image')}<span><strong>Une page, ou un registre ouvert sur deux pages</strong>, bien droit et net. ${maxPages} pages au plus.</span></li>
-        <li>${icon('pencil')}<span><strong>Tu pourras tout corriger.</strong> Sur une écriture ancienne, des noms peuvent être mal lus.</span></li>
-        <li>${icon('cloud')}<span>L’image est envoyée à l’IA de Cloudflare pour être lue.</span></li>
+        <li>${icon('image')}<span><strong>${t`Une page, ou un registre ouvert sur deux pages`}</strong>, ${t`bien droit et net. ${maxPages} pages au plus.`}</span></li>
+        <li>${icon('pencil')}<span><strong>${t`Tu pourras tout corriger.`}</strong> ${t`Sur une écriture ancienne, des noms peuvent être mal lus.`}</span></li>
+        <li>${icon('cloud')}<span>${t`L’image est envoyée à l’IA de Cloudflare pour être lue.`}</span></li>
       </ul>`;
   }
 
   function failedMarkup() {
-    const again = kind => `<button type="button" class="${kind}" data-retry>Réessayer</button>`;
-    const other = kind => `<button type="button" class="${kind}" data-choose>Choisir un autre fichier</button>`;
-    return `<div class="act-message" role="alert">${icon('circle-alert')}<h3>La lecture n’a pas abouti</h3><p>${html(state.error)}</p>
+    const again = kind => `<button type="button" class="${kind}" data-retry>${t`Réessayer`}</button>`;
+    const other = kind => `<button type="button" class="${kind}" data-choose>${t`Choisir un autre fichier`}</button>`;
+    return `<div class="act-message" role="alert">${icon('circle-alert')}<h3>${t`La lecture n’a pas abouti`}</h3><p>${html(state.error)}</p>
       <div class="act-choices">${state.pages.length ? again('import') + other('secondary') : other('import') + again('secondary')}</div></div>`;
   }
 
   const plainWords = text => ` ${nameKey(text).replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
-  const pageName = index => state.pages[index].side ? `Page de ${state.pages[index].side}` : `Page ${index + 1}`;
+  const pageName = index => ({ gauche: t`Page de gauche`, droite: t`Page de droite` })[state.pages[index].side] ?? t`Page ${index + 1}`;
 
   function viewMarkup() {
     if (!state.pages.length) return '<div class="act-view"><span class="act-blank" aria-hidden="true"></span></div>';
     const { pages, page } = state;
     // A wide picture may have been cut in two by mistake, or the reverse.
     const cut = pages.some(({ side }) => side);
-    const other = state.busy || !pages.some(({ wide }) => wide) ? '' : `<p class="act-split">${cut ? 'Deux pages séparées pour mieux les lire.' : 'Lu comme une seule page.'}
-      <button type="button" class="link-button" data-split="${cut ? 'never' : 'always'}">${cut ? 'Relire en une seule page' : 'Ce sont deux pages : relire'}</button></p>`;
+    const other = state.busy || !pages.some(({ wide }) => wide) ? '' : `<p class="act-split">${cut ? t`Deux pages séparées pour mieux les lire.` : t`Lu comme une seule page.`}
+      <button type="button" class="link-button" data-split="${cut ? 'never' : 'always'}">${cut ? t`Relire en une seule page` : t`Ce sont deux pages : relire`}</button></p>`;
     return `<div class="act-view">
-        <div class="act-pages" tabindex="0" role="group" aria-label="${pageName(page)} du document"><span class="act-sheet"><img data-page alt="${pageName(page)} du document" draggable="false">${state.busy ? '<span class="act-beam" aria-hidden="true"></span>' : ''}</span></div>
+        <div class="act-pages" tabindex="0" role="group" aria-label="${t`${pageName(page)} du document`}"><span class="act-sheet"><img data-page alt="${t`${pageName(page)} du document`}" draggable="false">${state.busy ? '<span class="act-beam" aria-hidden="true"></span>' : ''}</span></div>
       </div>
       <div class="act-view-bar">
-        ${pages.length > 1 ? `<div class="act-thumbs" role="group" aria-label="Pages du document">${pages.map((_, index) => `<button type="button" data-thumb="${index}" aria-pressed="${index === page}"><img alt="" draggable="false">${pages[index].side ? `<span><span class="act-long">Page de </span>${pages[index].side}</span>` : `<span>${pageName(index)}</span>`}</button>`).join('')}</div>` : ''}
-        <span class="act-zoom"><button type="button" data-zoom="-1" aria-label="Réduire l’image">${icon('minus')}</button><button type="button" data-zoom="1" aria-label="Agrandir l’image">${icon('plus')}</button></span>
+        ${pages.length > 1 ? `<div class="act-thumbs" role="group" aria-label="${t`Pages du document`}">${pages.map((_, index) => `<button type="button" data-thumb="${index}" aria-pressed="${index === page}"><img alt="" draggable="false">${pages[index].side ? `<span><span class="act-long">${pageName(index)}</span><span class="act-short">${pages[index].side === 'gauche' ? t`gauche` : t`droite`}</span></span>` : `<span>${pageName(index)}</span>`}</button>`).join('')}</div>` : ''}
+        <span class="act-zoom"><button type="button" data-zoom="-1" aria-label="${t`Réduire l’image`}">${icon('minus')}</button><button type="button" data-zoom="1" aria-label="${t`Agrandir l’image`}">${icon('plus')}</button></span>
       </div>${other}`;
   }
 
   function sourceMarkup() {
     const shown = shownTab();
     const tab = (id, symbol, label) => `<button type="button" data-tab="${id}" aria-pressed="${shown === id}">${icon(symbol)} ${label}</button>`;
-    return `<section class="act-source" aria-label="Document">
-      ${state.busy ? '' : `<div class="mode-switch" role="group" aria-label="Afficher">${tab('result', 'list-checks', 'Résultat')}${tab('image', 'image', 'Document')}${tab('text', 'file-text', 'Texte lu')}</div>`}
+    return `<section class="act-source" aria-label="${t`Document`}">
+      ${state.busy ? '' : `<div class="mode-switch" role="group" aria-label="${t`Afficher`}">${tab('result', 'list-checks', t`Résultat`)}${tab('image', 'image', t`Document`)}${tab('text', 'file-text', t`Texte lu`)}</div>`}
       ${shown === 'text' && !state.busy ? `<div class="act-text">
-          <label for="act-text">${several() && !entry() ? 'Corrige le texte si des mots sont mal lus. Chaque acte commence par une ligne « ## ».' : 'Corrige le texte si des mots sont mal lus, puis cherche à nouveau les personnes.'}</label>
+          <label for="act-text">${several() && !entry() ? t`Corrige le texte si des mots sont mal lus. Chaque acte commence par une ligne « ## ».` : t`Corrige le texte si des mots sont mal lus, puis cherche à nouveau les personnes.`}</label>
           <textarea id="act-text">${html(entry()?.text ?? state.draft)}</textarea>
-          <button type="button" class="secondary" data-extract>${several() && !entry() ? `${icon('list')} Séparer à nouveau les actes` : `${icon('users')} Chercher avec ce texte`}</button>
-          <div class="act-hint"><label for="act-hint">Ou relis l’image avec un indice</label>
-            <span><input id="act-hint" maxlength="300" value="${html(state.hint)}" placeholder="Nom, commune, année…" autocomplete="off">
-            <button type="button" class="secondary" data-reread>Relire</button></span></div>
+          <button type="button" class="secondary" data-extract>${several() && !entry() ? t`${icon('list')} Séparer à nouveau les actes` : t`${icon('users')} Chercher avec ce texte`}</button>
+          <div class="act-hint"><label for="act-hint">${t`Ou relis l’image avec un indice`}</label>
+            <span><input id="act-hint" maxlength="300" value="${html(state.hint)}" placeholder="${t`Nom, commune, année…`}" autocomplete="off">
+            <button type="button" class="secondary" data-reread>${t`Relire`}</button></span></div>
         </div>` : viewMarkup()}
     </section>`;
   }
@@ -123,11 +123,11 @@ export function createActReader(dialog, input, strip, host) {
     const id = `act-${row.key}`;
     const off = Boolean(row.error);
     const reading = row.date && !row.error && checkDate(row.value).value;
-    const note = row.error || (row.state === 'conflict' ? `L’arbre dit : ${row.current}. Coche pour remplacer.` : row.state === 'refine' ? `Plus complet que « ${row.current} »` : '');
+    const note = row.error || (row.state === 'conflict' ? t`L’arbre dit : ${row.current}. Coche pour remplacer.` : row.state === 'refine' ? t`Plus complet que « ${row.current} »` : '');
     const spoken = reading && !/^\d{1,2} |^\d{4}$/.test(row.value) && !note ? formatGedcomDate(reading) : '';
     const tone = row.error ? ' has-error' : row.state === 'conflict' ? ' is-conflict' : '';
     return `<div class="act-row${tone}">
-      <label class="act-tick"><input type="checkbox" id="${html(id)}-on" data-check="${html(row.key)}"${row.checked ? ' checked' : ''}${off ? ' disabled' : ''} aria-label="${html(`Ajouter : ${row.label}`)}"></label>
+      <label class="act-tick"><input type="checkbox" id="${html(id)}-on" data-check="${html(row.key)}"${row.checked ? ' checked' : ''}${off ? ' disabled' : ''} aria-label="${html(t`Ajouter : ${row.label}`)}"></label>
       <label class="act-label" for="${html(id)}${row.fixed ? '-on' : ''}">${html(row.label)}</label>
       <div>${row.fixed ? `<span class="act-fixed">${html(row.value)}</span>`
         : `<input id="${html(id)}" data-value="${html(row.key)}" value="${html(row.value)}" autocomplete="off"${note ? ` aria-describedby="${html(id)}-note"` : ''}${row.error ? ' aria-invalid="true"' : ''}>`}
@@ -137,7 +137,7 @@ export function createActReader(dialog, input, strip, host) {
   }
 
   const initials = person => html([person.given, person.surname].map(text => text[0] ?? '').join('') || '?');
-  const aboutPerson = person => html([roleText(entry().act, person), person.age && `${person.age.replace(/^(\d+)$/, '$1 ans')} dans l’acte`].filter(Boolean).join(' · '));
+  const aboutPerson = person => html([roleText(entry().act, person), person.age && t`${ageInAct(person.age)} dans l’acte`].filter(Boolean).join(' · '));
 
   function targetMarkup({ person, target, candidates }, unsure) {
     const project = host.getProject();
@@ -145,29 +145,29 @@ export function createActReader(dialog, input, strip, host) {
       const other = project.people.get(id);
       return `<option value="${html(id)}"${id === target ? ' selected' : ''}>${html([other.name, host.lifespan(other)].filter(Boolean).join(' · '))}</option>`;
     }).join('');
-    return `<select id="act-target-${html(person.id)}" data-target aria-label="${html(`Fiche ${ofName(actName(person))}`)}"${unsure ? ' class="is-unsure"' : ''}>
-      ${options ? `<optgroup label="Dans l’arbre">${options}</optgroup>` : ''}
-      <option value="new"${target === 'new' ? ' selected' : ''}>Nouvelle fiche</option>
-      <option value="skip"${target === 'skip' ? ' selected' : ''}>Ne pas ajouter</option>
-      ${project.people.size ? '<option value="search">Chercher dans l’arbre…</option>' : ''}
+    return `<select id="act-target-${html(person.id)}" data-target aria-label="${html(t`Fiche ${ofName(actName(person))}`)}"${unsure ? ' class="is-unsure"' : ''}>
+      ${options ? `<optgroup label="${t`Dans l’arbre`}">${options}</optgroup>` : ''}
+      <option value="new"${target === 'new' ? ' selected' : ''}>${t`Nouvelle fiche`}</option>
+      <option value="skip"${target === 'skip' ? ' selected' : ''}>${t`Ne pas ajouter`}</option>
+      ${project.people.size ? `<option value="search">${t`Chercher dans l’arbre…`}</option>` : ''}
     </select>`;
   }
 
-  const searchMarkup = person => state.searching === person.id ? `<div class="act-search"><input id="act-search" type="search" placeholder="Nom de la personne dans l’arbre" aria-label="Chercher dans l’arbre" autocomplete="off"><div class="act-found"></div></div>` : '';
+  const searchMarkup = person => state.searching === person.id ? `<div class="act-search"><input id="act-search" type="search" placeholder="${t`Nom de la personne dans l’arbre`}" aria-label="${t`Chercher dans l’arbre`}" autocomplete="off"><div class="act-found"></div></div>` : '';
 
   function personMarkup(part) {
     const { person, target, sure, rows, same } = part;
     const known = host.getProject().people.has(target);
-    const doubt = sure ? '' : known ? 'Vérifie que c’est bien cette personne.' : 'Des fiches de l’arbre lui ressemblent : regarde dans la liste.';
+    const doubt = sure ? '' : known ? t`Vérifie que c’est bien cette personne.` : t`Des fiches de l’arbre lui ressemblent : regarde dans la liste.`;
     return `<section class="act-person" data-person="${html(person.id)}" aria-label="${html(actName(person))}">
       <header><span class="avatar ${host.avatarTone(person)}" aria-hidden="true">${initials(person)}</span>
         <div><h4>${html(actName(person))}</h4><small>${aboutPerson(person)}</small></div></header>
-      <div class="act-target"><label for="act-target-${html(person.id)}">Fiche dans l’arbre</label>
+      <div class="act-target"><label for="act-target-${html(person.id)}">${t`Fiche dans l’arbre`}</label>
         ${targetMarkup(part, doubt)}
         ${doubt ? `<p class="act-doubt">${icon('triangle-alert')} ${doubt}</p>` : ''}</div>
       ${searchMarkup(person)}
       ${rows.length ? `<div class="act-rows">${rows.map(rowMarkup).join('')}</div>` : ''}
-      ${!rows.length ? `<p class="act-same">${icon('check')} Tout est déjà dans l’arbre.</p>` : same && known ? `<p class="act-same">${icon('check')} ${same === 1 ? 'Une information est déjà dans l’arbre.' : `${same} informations sont déjà dans l’arbre.`}</p>` : ''}
+      ${!rows.length ? `<p class="act-same">${icon('check')} ${t`Tout est déjà dans l’arbre.`}</p>` : same && known ? `<p class="act-same">${icon('check')} ${tn(same, '{n} information est déjà dans l’arbre.', '{n} informations sont déjà dans l’arbre.')}</p>` : ''}
     </section>`;
   }
 
@@ -177,14 +177,14 @@ export function createActReader(dialog, input, strip, host) {
   function marriageMarkup({ marriage, rows }) {
     if (!rows.length) return '';
     const name = id => actName(entry().act.people.find(person => person.id === id));
-    return `<section class="act-person" aria-label="Mariage"><header><span class="avatar rose" aria-hidden="true">${icon('heart')}</span>
-      <div><h4>${html(`${name(marriage.husband)} et ${name(marriage.wife)}`)}</h4><small>Mariage</small></div></header><div class="act-rows">${rows.map(rowMarkup).join('')}</div></section>`;
+    return `<section class="act-person" aria-label="${t`Mariage`}"><header><span class="avatar rose" aria-hidden="true">${icon('heart')}</span>
+      <div><h4>${html(t`${name(marriage.husband)} et ${name(marriage.wife)}`)}</h4><small>${t`Mariage`}</small></div></header><div class="act-rows">${rows.map(rowMarkup).join('')}</div></section>`;
   }
 
   function busyMarkup() {
     const current = steps.findIndex(([id]) => id === state.busy);
     const text = entry()?.text ?? state.draft;
-    return `<div class="act-progress"><h3>Lecture de l’acte</h3><p>Compte une demi-minute par page. Tu peux réduire cette fenêtre et continuer à utiliser l’arbre.</p>
+    return `<div class="act-progress"><h3>${t`Lecture de l’acte`}</h3><p>${t`Compte une demi-minute par page. Tu peux réduire cette fenêtre et continuer à utiliser l’arbre.`}</p>
       <ol>${steps.map(([, label], index) => `<li class="${index < current ? 'is-done' : index === current ? 'is-current' : ''}"${index === current ? ' aria-current="step"' : ''}>
         <span class="act-step" aria-hidden="true">${index < current ? icon('check') : ''}</span>${label}</li>`).join('')}</ol>
       <p class="act-live" aria-hidden="true"${text ? '' : ' hidden'}>${html(text)}</p>
@@ -194,13 +194,13 @@ export function createActReader(dialog, input, strip, host) {
   function pickMarkup() {
     const names = treeSurnames(host.getProject(), 400).filter(name => name.length > 2).map(name => [name, plainWords(name)]);
     const done = state.acts.length - left().length;
-    return `<header class="act-summary"><h3>${done ? `Encore ${plural(left().length, 'acte', 'actes')} dans ce document` : `${state.acts.length} actes dans ce document`}</h3>
-        <p>${done ? 'Choisis le suivant, ou ferme cette fenêtre si tu as fini.' : 'Choisis celui à lire. Tu pourras faire les autres ensuite.'}</p></header>
+    return `<header class="act-summary"><h3>${done ? tn(left().length, 'Encore {n} acte dans ce document', 'Encore {n} actes dans ce document') : tn(state.acts.length, '{n} acte dans ce document', '{n} actes dans ce document')}</h3>
+        <p>${done ? t`Choisis le suivant, ou ferme cette fenêtre si tu as fini.` : t`Choisis celui à lire. Tu pourras faire les autres ensuite.`}</p></header>
       <ul class="act-list">${state.acts.map(({ title, text, done }, index) => {
         const words = plainWords(`${title} ${text}`);
         const known = names.filter(([, key]) => words.includes(key)).slice(0, 4).map(([name]) => name);
-        return `<li><button type="button" data-act="${index}"><span><strong>${html(title || `Acte ${index + 1}`)}</strong>
-          ${done ? `<small class="act-done">${icon('check')} Ajouté à l’arbre</small>` : known.length ? `<small class="act-known">${icon('users')} Noms de ton arbre : ${html(known.join(', '))}</small>` : ''}
+        return `<li><button type="button" data-act="${index}"><span><strong>${html(title || t`Acte ${index + 1}`)}</strong>
+          ${done ? `<small class="act-done">${icon('check')} ${t`Ajouté à l’arbre`}</small>` : known.length ? `<small class="act-known">${icon('users')} ${t`Noms de ton arbre : ${html(known.join(', '))}`}</small>` : ''}
           <small class="act-extract">${html(text.replace(/\s+/g, ' ').slice(0, 180))}</small></span>${icon('chevron-right')}</button></li>`;
       }).join('')}</ul>`;
   }
@@ -208,23 +208,23 @@ export function createActReader(dialog, input, strip, host) {
   function resultMarkup() {
     if (state.busy) return busyMarkup();
     if (several() && !entry()) return pickMarkup();
-    const back = several() ? `<button type="button" class="act-back" data-pick>${icon('arrow-left')} Les ${state.acts.length} actes du document</button>` : '';
+    const back = several() ? `<button type="button" class="act-back" data-pick>${icon('arrow-left')} ${t`Les ${state.acts.length} actes du document`}</button>` : '';
     if (!entry()?.act) return back + failedMarkup();
     const { act, plan } = entry();
     if (!act.people.length) {
-      return `${back}<div class="act-message">${icon('users')}<h3>Aucune personne trouvée</h3><p>Corrige le texte lu, ou relis l’image avec un indice comme un nom ou une commune.</p>
-        <div class="act-choices"><button type="button" class="import" data-tab="text">Voir le texte lu</button>
-          <button type="button" class="secondary" data-choose>Choisir un autre fichier</button></div></div>`;
+      return `${back}<div class="act-message">${icon('users')}<h3>${t`Aucune personne trouvée`}</h3><p>${t`Corrige le texte lu, ou relis l’image avec un indice comme un nom ou une commune.`}</p>
+        <div class="act-choices"><button type="button" class="import" data-tab="text">${t`Voir le texte lu`}</button>
+          <button type="button" class="secondary" data-choose>${t`Choisir un autre fichier`}</button></div></div>`;
     }
     const active = plan.people.filter(part => part.target !== 'skip');
     const skipped = plan.people.filter(part => part.target === 'skip');
     const written = checkDate(act.date).value;
     return `${back}<header class="act-summary"><h3>${html(actKinds[act.kind])}</h3>
-        <p>${html([act.place, written ? formatGedcomDate(written) : act.date, plural(act.people.length, 'personne', 'personnes')].filter(Boolean).join(' · '))}</p></header>
-      <p class="act-warning">${icon('eye')}<span>Compare avec le document : l’IA peut mal lire, surtout les noms et une écriture ancienne.</span></p>
-      ${state.skipped ? `<p class="act-warning is-strong">${icon('triangle-alert')}<span>Seules les ${maxPages} premières pages ont été lues.</span></p>` : ''}
+        <p>${html([act.place, written ? formatGedcomDate(written) : act.date, tn(act.people.length, '{n} personne', '{n} personnes')].filter(Boolean).join(' · '))}</p></header>
+      <p class="act-warning">${icon('eye')}<span>${t`Compare avec le document : l’IA peut mal lire, surtout les noms et une écriture ancienne.`}</span></p>
+      ${state.skipped ? `<p class="act-warning is-strong">${icon('triangle-alert')}<span>${t`Seules les ${maxPages} premières pages ont été lues.`}</span></p>` : ''}
       ${active.map(personMarkup).join('')}${plan.marriages.map(marriageMarkup).join('')}
-      ${skipped.length ? `<h3 class="act-heading">Aussi nommés dans l’acte</h3><ul class="act-skipped">${skipped.map(skippedMarkup).join('')}</ul>` : ''}`;
+      ${skipped.length ? `<h3 class="act-heading">${t`Aussi nommés dans l’acte`}</h3><ul class="act-skipped">${skipped.map(skippedMarkup).join('')}</ul>` : ''}`;
   }
 
   function renderFoot() {
@@ -238,15 +238,15 @@ export function createActReader(dialog, input, strip, host) {
     const subject = current?.act?.people.find(person => person.id === current.act.subject);
     const attach = ready && host.canAttach() && current.plan.people.find(part => part.person === subject)?.target !== 'skip';
     $('.act-options').innerHTML = !ready || !subject ? '' : `
-      ${attach ? `<label><input type="checkbox" data-option="attach"${current.attach ? ' checked' : ''}> <span>Joindre le document<span class="act-whose"> à la fiche ${html(ofName(actName(subject)))}</span></span></label>` : ''}
-      <label><input type="checkbox" data-option="keepText"${current.keepText ? ' checked' : ''}> Garder le texte lu en note</label>`;
+      ${attach ? `<label><input type="checkbox" data-option="attach"${current.attach ? ' checked' : ''}> <span>${t`Joindre le document`}<span class="act-whose"> ${t`à la fiche ${html(ofName(actName(subject)))}`}</span></span></label>` : ''}
+      <label><input type="checkbox" data-option="keepText"${current.keepText ? ' checked' : ''}> ${t`Garder le texte lu en note`}</label>`;
     const count = ready ? planSize(current.plan) : 0;
     const saveable = count || attach && current?.attach || current?.keepText;
     $('#act-save').hidden = !ready;
     $('#act-save').disabled = !saveable || state.saving || Boolean(blocked);
-    $('#act-save').innerHTML = state.saving ? '<span class="act-spinner" aria-hidden="true"></span> Enregistrement…' : `Ajouter à l’arbre${count ? ` <span class="act-count">${count}</span>` : ''}`;
+    $('#act-save').innerHTML = state.saving ? `<span class="act-spinner" aria-hidden="true"></span> ${t`Enregistrement…`}` : `${t`Ajouter à l’arbre`}${count ? ` <span class="act-count">${count}</span>` : ''}`;
     $('#act-cancel').disabled = Boolean(state.saving);
-    $('#act-cancel').textContent = state.busy ? 'Arrêter la lecture' : 'Annuler';
+    $('#act-cancel').textContent = state.busy ? t`Arrêter la lecture` : t`Annuler`;
     $('.act-options').hidden = $('.editor-buttons').hidden = state.armed;
     $('.editor-confirm').hidden = !state.armed;
     body.inert = Boolean(state.saving);
@@ -259,13 +259,13 @@ export function createActReader(dialog, input, strip, host) {
     strip.hidden = !state || dialog.open || state.step === 'choose';
     if (strip.hidden) return strip.replaceChildren();
     const act = entry()?.act;
-    const [symbol, title, text, action] = state.busy ? ['', 'Lecture de l’acte…', steps.find(([id]) => id === state.busy)[1], 'Rouvrir']
-      : several() && !entry() ? ['list', left().length < state.acts.length ? `Encore ${plural(left().length, 'acte', 'actes')} à lire` : `${state.acts.length} actes trouvés`, '', 'Choisir un acte']
-        : act?.people.length ? ['circle-check', `${actKinds[act.kind]} à vérifier`, 'Rien n’est encore ajouté à l’arbre', 'Vérifier']
-          : ['circle-alert', act ? 'Aucune personne trouvée' : 'La lecture n’a pas abouti', act ? 'Le texte lu peut être corrigé' : state.error, 'Voir'];
+    const [symbol, title, text, action] = state.busy ? ['', t`Lecture de l’acte…`, steps.find(([id]) => id === state.busy)[1], t`Rouvrir`]
+      : several() && !entry() ? ['list', left().length < state.acts.length ? tn(left().length, 'Encore {n} acte à lire', 'Encore {n} actes à lire') : tn(state.acts.length, '{n} acte trouvé', '{n} actes trouvés'), '', t`Choisir un acte`]
+        : act?.people.length ? ['circle-check', t`${actKinds[act.kind]} à vérifier`, t`Rien n’est encore ajouté à l’arbre`, t`Vérifier`]
+          : ['circle-alert', act ? t`Aucune personne trouvée` : t`La lecture n’a pas abouti`, act ? t`Le texte lu peut être corrigé` : state.error, t`Voir`];
     const markup = `${symbol ? icon(symbol) : '<span class="act-spinner" aria-hidden="true"></span>'}<p><strong>${html(title)}</strong>${text ? ` <span>${html(text)}</span>` : ''}</p>`;
     // Kept as it is while nothing changes, so that it is announced once and keeps the focus.
-    if (strip.dataset.shown !== title + text || !strip.firstChild) strip.innerHTML = `<div role="status">${markup}</div><button type="button" class="${state.busy ? 'secondary' : 'import'}">${action}</button>${finished() ? `<button type="button" class="icon-button" data-end aria-label="Fermer cette lecture" title="Fermer cette lecture">${icon('x')}</button>` : ''}`;
+    if (strip.dataset.shown !== title + text || !strip.firstChild) strip.innerHTML = `<div role="status">${markup}</div><button type="button" class="${state.busy ? 'secondary' : 'import'}">${action}</button>${finished() ? `<button type="button" class="icon-button" data-end aria-label="${t`Fermer cette lecture`}" title="${t`Fermer cette lecture`}">${icon('x')}</button>` : ''}`;
     strip.dataset.shown = title + text;
   }
 
@@ -354,7 +354,7 @@ export function createActReader(dialog, input, strip, host) {
       await steps(control.signal, live);
     } catch (error) {
       if (!live() || error.name === 'AbortError') return;
-      state.error = error.message || 'La lecture a échoué.';
+      state.error = error.message || t`La lecture a échoué.`;
     }
     if (!live()) return;
     running = null;
@@ -377,7 +377,7 @@ export function createActReader(dialog, input, strip, host) {
       live.scrollTop = live.scrollHeight;
     }, signal);
     if (!active()) return;
-    if (!text) throw new Error('Aucun texte n’a été trouvé dans ce document.');
+    if (!text) throw new Error(t`Aucun texte n’a été trouvé dans ce document.`);
     await separate(text, signal, active);
   }
 
@@ -444,7 +444,7 @@ export function createActReader(dialog, input, strip, host) {
 
   function open(files = []) {
     if (busy()) {
-      if (files.length) state.notice = 'Termine ou abandonne cette lecture avant de déposer un autre document.';
+      if (files.length) state.notice = t`Termine ou abandonne cette lecture avant de déposer un autre document.`;
       return restore();
     }
     running?.abort();
@@ -497,7 +497,7 @@ export function createActReader(dialog, input, strip, host) {
     } catch (error) {
       if (!state) return;
       state.saving = false;
-      state.error = error.message || 'Impossible d’enregistrer.';
+      state.error = error.message || t`Impossible d’enregistrer.`;
       renderFoot();
     }
   }
@@ -575,8 +575,8 @@ export function createActReader(dialog, input, strip, host) {
     if (event.target.id === 'act-hint') state.hint = event.target.value;
     if (event.target.id === 'act-search') {
       const { matches } = searchPeople(host.getProject().people.values(), event.target.value, 6);
-      $('.act-found').innerHTML = matches.map(person => `<button type="button" class="link-result" data-found="${html(person.id)}"><strong>${html(person.name)}</strong><small>${html(host.lifespan(person) || 'Dates inconnues')}</small></button>`).join('')
-        || (event.target.value.trim() ? '<p>Aucune personne de ce nom dans l’arbre.</p>' : '');
+      $('.act-found').innerHTML = matches.map(person => `<button type="button" class="link-result" data-found="${html(person.id)}"><strong>${html(person.name)}</strong><small>${html(host.lifespan(person) || t`Dates inconnues`)}</small></button>`).join('')
+        || (event.target.value.trim() ? `<p>${t`Aucune personne de ce nom dans l’arbre.`}</p>` : '');
     }
   });
   dialog.addEventListener('change', event => {

@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { deleteLocalHistory } from './local-history.js';
 
 let connection;
@@ -11,7 +12,7 @@ function openStorage() {
         request.result.createObjectStore('records');
       };
       request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(new Error('Le stockage local est indisponible.'));
+      request.onerror = () => reject(new Error(t`Le stockage local est indisponible.`));
     }).catch(error => {
       connection = undefined;
       throw error;
@@ -40,7 +41,7 @@ export async function loadLocalTree(id) {
     result(transaction.objectStore('trees').get(id)),
     result(transaction.objectStore('records').get(id)),
   ]);
-  if (!tree || !roots) throw new Error('Cet arbre enregistré est introuvable.');
+  if (!tree || !roots) throw new Error(t`Cet arbre enregistré est introuvable.`);
   return { tree, roots };
 }
 
@@ -53,8 +54,8 @@ export async function saveLocalTree(tree, project) {
     let conflict = false;
     transaction.oncomplete = () => resolve(next);
     transaction.onabort = () => reject(new Error(conflict
-      ? 'Cet arbre a changé dans un autre onglet. Rouvre la version enregistrée avant de modifier la fiche.'
-      : 'Impossible d’enregistrer sur cet appareil. Tes saisies sont encore dans le formulaire.'));
+      ? t`Cet arbre a changé dans un autre onglet. Rouvre la version enregistrée avant de modifier la fiche.`
+      : t`Impossible d’enregistrer sur cet appareil. Tes saisies sont encore dans le formulaire.`));
     const check = trees.get(tree.id);
     check.onsuccess = () => {
       if ((check.result?.revision ?? 0) !== tree.revision) {
@@ -78,7 +79,7 @@ export async function receiveLocalTree(tree, roots) {
     transaction.objectStore('trees').put(tree);
     transaction.objectStore('records').put(roots, tree.id);
     transaction.oncomplete = () => resolve();
-    transaction.onabort = () => reject(new Error('Impossible d’enregistrer cet arbre sur cet appareil.'));
+    transaction.onabort = () => reject(new Error(t`Impossible d’enregistrer cet arbre sur cet appareil.`));
   });
 }
 
@@ -89,7 +90,7 @@ export async function renameLocalTree(id, name) {
     const trees = transaction.objectStore('trees');
     let next;
     transaction.oncomplete = () => resolve(next);
-    transaction.onabort = () => reject(new Error('Impossible de renommer cet arbre sur cet appareil.'));
+    transaction.onabort = () => reject(new Error(t`Impossible de renommer cet arbre sur cet appareil.`));
     const current = trees.get(id);
     current.onsuccess = () => {
       if (!current.result) return transaction.abort();
@@ -106,7 +107,7 @@ export async function deleteLocalTree(id) {
     transaction.objectStore('trees').delete(id);
     transaction.objectStore('records').delete(id);
     transaction.oncomplete = () => resolve();
-    transaction.onabort = () => reject(new Error('Impossible de supprimer cet arbre de cet appareil.'));
+    transaction.onabort = () => reject(new Error(t`Impossible de supprimer cet arbre de cet appareil.`));
   });
   await deleteLocalHistory(id).catch(() => { /* The tree itself is gone. */ });
 }

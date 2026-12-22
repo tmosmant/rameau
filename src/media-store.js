@@ -1,5 +1,6 @@
 // Files kept in this browser: those of local trees, and copies of online trees for offline use.
 // They have their own database, so that a tab still open on an older version never blocks an upgrade.
+import { t } from './i18n.js';
 import { isCloudId } from './cloud-id.js';
 
 let connection;
@@ -18,7 +19,7 @@ function openStorage() {
       };
       resolve(request.result);
     };
-    request.onerror = () => reject(new Error('Le stockage local est indisponible.'));
+    request.onerror = () => reject(new Error(t`Le stockage local est indisponible.`));
   }).catch(error => {
     connection = undefined;
     throw error;
@@ -33,7 +34,7 @@ async function run(stores, mode, action) {
     const request = action(...stores.map(name => transaction.objectStore(name)));
     transaction.oncomplete = () => resolve(request?.result);
     transaction.onabort = () => reject(new Error(transaction.error?.name === 'QuotaExceededError'
-      ? 'Il n’y a plus assez de place sur cet appareil.' : 'Impossible d’enregistrer sur cet appareil.'));
+      ? t`Il n’y a plus assez de place sur cet appareil.` : t`Impossible d’enregistrer sur cet appareil.`));
   });
 }
 

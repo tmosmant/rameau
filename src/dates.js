@@ -1,11 +1,11 @@
 import { readOtherCalendar } from './calendars.js';
+import { t, tn } from './i18n.js';
 import { dayNumber } from './day-number.js';
 
 // GEDCOM dates as periods that can be compared: "ABT 1890" or "BET 1890 AND 1895" are
 // ranges, not days, so that a vague date never looks like a contradiction.
 
 const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-export const monthNames = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 export const daysPerYear = 365.2425;
 const aboutMargin = Math.round(5 * daysPerYear);
 
@@ -65,18 +65,20 @@ export function fullYears(from, to) {
   return to.year - from.year - (to.month < from.month || to.month === from.month && to.day < from.day ? 1 : 0);
 }
 
+export const yearsText = years => tn(years, '{n} an', '{n} ans');
+
 /** "28 ans", "5 mois", "vers 28 ans" when a date is partial, '' before birth or without dates. */
 export function ageText(birth, date) {
   if (!birth || !date) return '';
   if (birth.exact && date.exact) {
     if (date.start < birth.start) return '';
     const years = fullYears(birth, date);
-    if (years >= 2) return `${years} ans`;
+    if (years >= 2) return yearsText(years);
     const count = (date.year - birth.year) * 12 + date.month - birth.month - (date.day < birth.day ? 1 : 0);
-    if (count >= 1) return count === 12 ? '1 an' : `${count} mois`;
+    if (count >= 1) return count === 12 ? yearsText(1) : tn(count, '{n} mois', '{n} mois');
     const days = date.start - birth.start;
-    return days ? `${days} jour${days > 1 ? 's' : ''}` : '';
+    return days ? tn(days, '{n} jour', '{n} jours') : '';
   }
   const years = date.year - birth.year;
-  return years > 0 ? `vers ${years} an${years > 1 ? 's' : ''}` : '';
+  return years > 0 ? t`vers ${yearsText(years)}` : '';
 }

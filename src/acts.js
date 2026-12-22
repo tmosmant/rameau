@@ -1,3 +1,4 @@
+import { ofName, t, tn } from './i18n.js';
 import { readDate } from './dates.js';
 import { eventField } from './events.js';
 import { formatPlace, nameKey } from './gedcom.js';
@@ -9,12 +10,12 @@ import { fromRepublican } from './republican.js';
 // could be added to each profile, ticked when it completes the tree and unticked when it contradicts it.
 
 export const actKinds = {
-  naissance: 'Acte de naissance', baptême: 'Acte de baptême', mariage: 'Acte de mariage',
-  décès: 'Acte de décès', sépulture: 'Acte de sépulture', autre: 'Document',
+  naissance: t`Acte de naissance`, baptême: t`Acte de baptême`, mariage: t`Acte de mariage`,
+  décès: t`Acte de décès`, sépulture: t`Acte de sépulture`, autre: t`Document`,
 };
 const mainEvents = { naissance: 'birth', baptême: 'baptism', décès: 'death', sépulture: 'burial' };
 const events = {
-  birth: ['Naissance', ['BIRT']], baptism: ['Baptême', ['BAPM', 'CHR']], death: ['Décès', ['DEAT']], burial: ['Inhumation', ['BURI', 'CREM']],
+  birth: [t`Naissance`, ['BIRT']], baptism: [t`Baptême`, ['BAPM', 'CHR']], death: [t`Décès`, ['DEAT']], burial: [t`Inhumation`, ['BURI', 'CREM']],
 };
 const helpers = new Set(['parrain', 'marraine', 'témoin', 'déclarant', 'autre']);
 
@@ -33,7 +34,7 @@ export function checkDate(text) {
   if (!text.trim()) return { value: '', error: '' };
   try {
     const { value, recognized } = parseDateInput(fromRepublican(text) ?? text);
-    return recognized ? { value, error: '' } : { value: '', error: 'Date non reconnue' };
+    return recognized ? { value, error: '' } : { value: '', error: t`Date non reconnue` };
   } catch (error) {
     return { value: '', error: error.message };
   }
@@ -53,7 +54,7 @@ export function splitActs(text) {
   const [start, ...acts] = parts.map(({ title, lines }) => ({ title, text: lines.join('\n').trim() }));
   if (!acts.length) return start.text ? [start] : [];
   // A few words above the first title are a page number or a heading; more is the end of an act begun earlier.
-  if (start.text.length > 80) acts.unshift({ title: 'Début du document', text: start.text });
+  if (start.text.length > 80) acts.unshift({ title: t`Début du document`, text: start.text });
   else if (start.text) acts[0].text = `${start.text}\n${acts[0].text}`;
   return acts.filter(act => act.text || act.title);
 }
@@ -115,11 +116,11 @@ export function readAct(raw) {
   for (const person of people) {
     const count = person.age.match(/\d+/)?.[0];
     if (!person.birthDate && count && year) {
-      person.birthDate = `vers ${year - (/mois|jour|semaine|heure/i.test(person.age) ? 0 : Number(count))}`;
+      person.birthDate = t`vers ${year - (/mois|jour|semaine|heure/i.test(person.age) ? 0 : Number(count))}`;
       person.guessed.add('birthDate');
     }
     if (person.late && !person.deathDate && year) {
-      person.deathDate = `avant ${date}`;
+      person.deathDate = t`avant ${date}`;
       person.guessed.add('deathDate');
     }
   }
@@ -127,22 +128,30 @@ export function readAct(raw) {
   return { kind, date, place, source, people, marriages, subject: subject?.id ?? marriages[0]?.husband ?? subjects[0]?.id ?? people[0]?.id ?? null };
 }
 
-export const actName = person => [person.given, person.surname].filter(Boolean).join(' ') || 'Personne sans nom';
+/** The age written in the act: « 42 » and « 42 ans » are understood, the rest stays as it is. */
+export function ageInAct(age) {
+  const years = age.match(/^(\d+)(?: ans?)?$/)?.[1];
+  return years ? tn(Number(years), '{n} an', '{n} ans') : age;
+}
+
+export const actName = person => [person.given, person.surname].filter(Boolean).join(' ') || t`Personne sans nom`;
+
+// The reader model answers with these French words: they are only translated on screen.
+const roleNames = {
+  sujet: t`Sujet`, époux: t`Époux`, épouse: t`Épouse`, père: t`Père`, mère: t`Mère`, parrain: t`Parrain`, marraine: t`Marraine`, témoin: t`Témoin`, déclarant: t`Déclarant`,
+};
 
 /** The part a person plays in the act: « Père de Jean », « Témoin »… */
-// French elision: « Père d’André », « Père de Gustave ».
-export const ofName = name => /^[aeiouyh]/i.test(name.normalize('NFD')) ? `d’${name}` : `de ${name}`;
-
 export function roleText(act, person) {
   const child = act.people.find(other => [other.father, other.mother].includes(person.id));
-  if (child) return `${child.father === person.id ? 'Père' : 'Mère'} ${ofName(child.given || child.surname)}`;
+  if (child) return `${child.father === person.id ? t`Père` : t`Mère`} ${ofName(child.given || child.surname)}`;
   const marriage = act.marriages.find(item => [item.husband, item.wife].includes(person.id));
-  if (person.role === 'sujet' && act.kind !== 'mariage') return { naissance: 'Enfant', baptême: 'Enfant baptisé', décès: 'Défunt', sépulture: 'Défunt' }[act.kind] ?? 'Personne concernée';
+  if (person.role === 'sujet' && act.kind !== 'mariage') return { naissance: t`Enfant`, baptême: t`Enfant baptisé`, décès: t`Défunt`, sépulture: t`Défunt` }[act.kind] ?? t`Personne concernée`;
   if (marriage) {
     const other = act.people.find(item => item.id === (marriage.husband === person.id ? marriage.wife : marriage.husband));
-    return `${marriage.husband === person.id ? 'Époux' : 'Épouse'} ${ofName(other.given || other.surname)}`;
+    return `${marriage.husband === person.id ? t`Époux` : t`Épouse`} ${ofName(other.given || other.surname)}`;
   }
-  return person.role === 'autre' ? 'Personne citée' : person.role[0].toLocaleUpperCase('fr') + person.role.slice(1);
+  return person.role === 'autre' ? t`Personne citée` : roleNames[person.role] ?? person.role;
 }
 
 // ---------------------------------------------------------------------------
@@ -394,31 +403,31 @@ export function planAct(project, act, { targets = new Map(), checks = new Map() 
       const { error } = checkDate(value);
       row(field, text, value, current, (known, said) => compareDates(checkDate(known).value || known, said), { error, date: true });
     };
-    row('given', 'Prénoms', person.given, form.name.given, compareNames);
-    row('surname', 'Nom', habits.surname(person.surname), form.name.surname, (known, said) => nameKey(known) === nameKey(said) ? 'same' : 'conflict');
-    if (person.sex && !'MFX'.includes(form.sex || '-')) row('sex', 'Sexe', { M: 'Homme', F: 'Femme' }[person.sex], '', null, { fixed: true });
+    row('given', t`Prénoms`, person.given, form.name.given, compareNames);
+    row('surname', t`Nom|famille`, habits.surname(person.surname), form.name.surname, (known, said) => nameKey(known) === nameKey(said) ? 'same' : 'conflict');
+    if (person.sex && !'MFX'.includes(form.sex || '-')) row('sex', t`Sexe`, { M: t`Homme`, F: t`Femme` }[person.sex], '', null, { fixed: true });
     for (const [event, [text]] of Object.entries(events)) {
       const item = known && eventCard(form, event);
       date(`${event}Date`, text, item);
       const place = person[`${event}Place`];
-      row(`${event}Place`, `Lieu ${ofName(text.toLowerCase())}`, place && habits.place(place), item?.fields.PLAC ?? '', comparePlaces);
+      row(`${event}Place`, t`Lieu ${ofName(text.toLowerCase())}`, place && habits.place(place), item?.fields.PLAC ?? '', comparePlaces);
     }
     const isSubject = person.id === act.subject;
     if (isSubject && mainEvents[act.kind]) {
       const item = known && eventCard(form, mainEvents[act.kind]);
       const named = role => act.people.filter(other => other.role === role).map(actName);
       if (act.kind === 'baptême') {
-        for (const [tag, text, name] of [['_GDD', 'Parrain', named('parrain')[0]], ['_GMM', 'Marraine', named('marraine')[0]]]) row(tag, text, name, item?.fields[tag] ?? '', compareNames);
+        for (const [tag, text, name] of [['_GDD', t`Parrain`, named('parrain')[0]], ['_GMM', t`Marraine`, named('marraine')[0]]]) row(tag, text, name, item?.fields[tag] ?? '', compareNames);
       }
       const witnesses = named('témoin');
-      if (!item?.fields._WT1 && !item?.fields._WT2) ['_WT1', '_WT2'].forEach((tag, index) => act.kind !== 'sépulture' && row(tag, 'Témoin', witnesses[index], '', null));
-      if (!item?.sources.some(source => source.text === act.source)) row('source', 'Source', act.source, '', null);
+      if (!item?.fields._WT1 && !item?.fields._WT2) ['_WT1', '_WT2'].forEach((tag, index) => act.kind !== 'sépulture' && row(tag, t`Témoin`, witnesses[index], '', null));
+      if (!item?.sources.some(source => source.text === act.source)) row('source', t`Source`, act.source, '', null);
     }
-    if (!form.items.some(item => item.tag === 'OCCU' && nameKey(item.value) === nameKey(person.job))) row('job', 'Profession', person.job, '', null);
+    if (!form.items.some(item => item.tag === 'OCCU' && nameKey(item.value) === nameKey(person.job))) row('job', t`Profession`, person.job, '', null);
     if (!form.items.some(item => item.tag === 'RESI' && comparePlaces(item.fields.PLAC, person.residence) === 'same')) {
-      row('residence', 'Résidence', person.residence && habits.place(person.residence), '', null);
+      row('residence', t`Résidence`, person.residence && habits.place(person.residence), '', null);
     }
-    for (const [side, text] of [['father', 'Père'], ['mother', 'Mère']]) {
+    for (const [side, text] of [['father', t`Père`], ['mother', t`Mère`]]) {
       const parent = person[side] && decided.get(person[side]);
       if (!parent || parent === 'skip') continue;
       const current = known ? parentsOf(project, known.id) : [];
@@ -427,7 +436,7 @@ export function planAct(project, act, { targets = new Map(), checks = new Map() 
         continue;
       }
       const plan = known && project.people.has(parent) ? planLink(project, { anchorId: known.id, role: 'parent', personId: parent })
-        : { error: current.length >= 2 ? `${known.name} a déjà deux parents dans l’arbre.` : '' };
+        : { error: current.length >= 2 ? t`${known.name} a déjà deux parents dans l’arbre.` : '' };
       rows.push({ key: `${person.id}.${side}`, field: side, label: text, value: label(person[side]), current: '', state: 'add', error: plan.error ?? '', fixed: true });
     }
     return { ...base, ...finish(rows) };
@@ -445,23 +454,23 @@ export function planAct(project, act, { targets = new Map(), checks = new Map() 
     if (family) rows.push({ state: 'same' });
     else {
       const { error = '' } = both ? planLink(project, { anchorId: ends[0], role: 'partner', personId: ends[1] }) : {};
-      rows.push({ key: key('link'), field: 'link', label: 'Couple', value: `${label(marriage.husband)} et ${label(marriage.wife)}`, current: '', state: 'add', error, fixed: true });
+      rows.push({ key: key('link'), field: 'link', label: t`Couple`, value: t`${label(marriage.husband)} et ${label(marriage.wife)}`, current: '', state: 'add', error, fixed: true });
     }
     if (marriage.date) {
       const current = item?.fields.DATE ?? '';
-      rows.push({ key: key('date'), field: 'date', label: 'Date', value: marriage.date, current, date: true, error: checkDate(marriage.date).error,
+      rows.push({ key: key('date'), field: 'date', label: t`Date`, value: marriage.date, current, date: true, error: checkDate(marriage.date).error,
         state: current ? compareDates(checkDate(current).value || current, marriage.date) : 'add' });
     }
     if (marriage.place) {
       const [value, current] = [habits.place(marriage.place), item?.fields.PLAC ?? ''];
-      rows.push({ key: key('place'), field: 'place', label: 'Lieu', value, current, error: '', state: comparePlaces(current, value) });
+      rows.push({ key: key('place'), field: 'place', label: t`Lieu`, value, current, error: '', state: comparePlaces(current, value) });
     }
     if (act.kind === 'mariage' && index === 0) {
       const witnesses = act.people.filter(person => person.role === 'témoin').map(actName);
       if (!item?.fields._WT1 && !item?.fields._WT2) {
-        ['_WT1', '_WT2'].forEach((tag, at) => witnesses[at] && rows.push({ key: key(tag), field: tag, label: 'Témoin', value: witnesses[at], current: '', error: '', state: 'add' }));
+        ['_WT1', '_WT2'].forEach((tag, at) => witnesses[at] && rows.push({ key: key(tag), field: tag, label: t`Témoin`, value: witnesses[at], current: '', error: '', state: 'add' }));
       }
-      if (!item?.sources.some(source => source.text === act.source)) rows.push({ key: key('source'), field: 'source', label: 'Source', value: act.source, current: '', error: '', state: 'add' });
+      if (!item?.sources.some(source => source.text === act.source)) rows.push({ key: key('source'), field: 'source', label: t`Source`, value: act.source, current: '', error: '', state: 'add' });
     }
     return { marriage, ...finish(rows) };
   });
@@ -561,7 +570,7 @@ export function applyAct(project, plan, { note = '' } = {}) {
       ids.set(part.person.id, part.target);
       continue;
     }
-    if (!known && !rows.has('given') && !rows.has('surname')) throw new Error(`Garde au moins le prénom ou le nom ${ofName(actName(part.person))}, ou choisis « Ne pas l’ajouter ».`);
+    if (!known && !rows.has('given') && !rows.has('surname')) throw new Error(t`Garde au moins le prénom ou le nom ${ofName(actName(part.person))}, ou choisis « Ne pas l’ajouter ».`);
     const saved = fillPerson(next, part, rows, act, text);
     next = saved.project;
     ids.set(part.person.id, saved.id);

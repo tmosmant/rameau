@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { ageText, calendarDay, dayNumber, readDate, sortDay } from './dates.js';
 import { eventField, eventLabel, familyEventLabel, visibleEvents } from './events.js';
 import { formatGedcomDate, formatPlace } from './gedcom.js';
@@ -50,14 +51,14 @@ export function personTimeline(project, personId, now = new Date()) {
   }
 
   const seen = new Set([personId]);
-  const relative = (id, birthLabel, deathLabel, isChild = false) => {
+  const relative = (id, birthLabels, deathLabels, isChild = false) => {
     if (seen.has(id)) return;
     seen.add(id);
     const { node, sex } = project.people.get(id);
     const pick = ([female, male, other]) => sex === 'F' ? female : sex === 'M' ? male : other;
-    for (const [tag, words, noun] of [['BIRT', birthLabel, 'Naissance'], ['DEAT', deathLabel, 'Décès']]) {
+    for (const [tag, words] of [['BIRT', birthLabels], ['DEAT', deathLabels]]) {
       const event = words && node.children.find(child => child.tag === tag && readDate(eventField(child, 'DATE')));
-      if (event) add('relative', event, `${noun} ${pick(words)}`, { people: [id], home: isChild && tag === 'BIRT' });
+      if (event) add('relative', event, pick(words), { people: [id], home: isChild && tag === 'BIRT' });
     }
   };
   const { origins, unions } = familyOverview(project, personId);
@@ -66,19 +67,23 @@ export function personTimeline(project, personId, now = new Date()) {
       add('union', node, familyEventLabel(project, family, node), { people: partners, detail: node.value.trim() === 'Y' ? '' : node.value.trim() });
     }
   }
-  const child = ['de sa fille', 'de son fils', 'de son enfant'];
-  const grandchild = ['de sa petite-fille', 'de son petit-fils', 'de son petit-enfant'];
-  const sibling = ['de sa sœur', 'de son frère', 'dans sa fratrie'];
+  const childBirth = [t`Naissance de sa fille`, t`Naissance de son fils`, t`Naissance de son enfant`];
+  const childDeath = [t`Décès de sa fille`, t`Décès de son fils`, t`Décès de son enfant`];
+  const grandchildBirth = [t`Naissance de sa petite-fille`, t`Naissance de son petit-fils`, t`Naissance de son petit-enfant`];
+  const siblingBirth = [t`Naissance de sa sœur`, t`Naissance de son frère`, t`Naissance dans sa fratrie`];
+  const siblingDeath = [t`Décès de sa sœur`, t`Décès de son frère`, t`Décès dans sa fratrie`];
+  const parentDeath = [t`Décès de sa mère`, t`Décès de son père`, t`Décès de son parent`];
+  const partnerDeath = [t`Décès de sa partenaire`, t`Décès de son partenaire`, t`Décès de son partenaire`];
   for (const { parents, siblings } of origins) {
-    for (const id of parents) relative(id, null, ['de sa mère', 'de son père', 'de son parent']);
-    for (const id of siblings) relative(id, sibling, sibling);
+    for (const id of parents) relative(id, null, parentDeath);
+    for (const id of siblings) relative(id, siblingBirth, siblingDeath);
   }
   for (const { partners, children } of unions) {
-    for (const id of partners) relative(id, null, ['de sa partenaire', 'de son partenaire', 'de son partenaire']);
-    for (const id of children) relative(id, child, child, true);
+    for (const id of partners) relative(id, null, partnerDeath);
+    for (const id of children) relative(id, childBirth, childDeath, true);
   }
   for (const { children } of unions) for (const id of children) {
-    for (const { children: next } of familyOverview(project, id).unions) for (const grandId of next) relative(grandId, grandchild, null);
+    for (const { children: next } of familyOverview(project, id).unions) for (const grandId of next) relative(grandId, grandchildBirth, null);
   }
 
   // A life opens with the birth and closes with the death, however vague their dates are.

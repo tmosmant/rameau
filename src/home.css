@@ -10,6 +10,7 @@ body.welcoming { overflow: hidden; }
 .home ::before, .home ::after { box-sizing: border-box; }
 .home-hero { display: flex; flex-direction: column; min-height: min(100dvh, 860px); background: var(--page); color: var(--ink); }
 .home-top { display: flex; align-items: center; justify-content: space-between; padding: 14px 40px; }
+.home-doors { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .home-top .brand { font-size: 25px; }
 .home-top .home-second { min-height: 40px; padding: 0 14px; font-size: 15px; }
 .home-words { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 640px); align-items: end; justify-content: space-between; gap: 24px 48px; padding: clamp(6px, 3dvh, 44px) 40px 0; }

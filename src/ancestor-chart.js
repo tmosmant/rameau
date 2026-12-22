@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { ancestorSlots, formatNumber } from './sosa.js';
 import { clip, firstWords, shortName, textWidth, xml } from './svg-text.js';
 
@@ -23,7 +24,7 @@ const lineOf = number => number < 4 ? tint('parents-line', '#8f999b') : branchLi
 
 export const lifeYears = ({ birth, death }) => birth && death ? `${birth} – ${death}` : birth ? `° ${birth}` : death ? `† ${death}` : '';
 
-const linkAttributes = person => `class="chart-person" data-chart-person="${xml(person.id)}" tabindex="0" role="button" aria-label="${xml(`Ouvrir la fiche de ${person.name}`)}"`;
+const linkAttributes = person => `class="chart-person" data-chart-person="${xml(person.id)}" tabindex="0" role="button" aria-label="${xml(t`Ouvrir la fiche de ${person.name}`)}"`;
 
 const box = { width: 178, height: 42, gapX: 26, gapY: 8 };
 
@@ -64,7 +65,7 @@ export function ancestorTree(project, rootId, generations) {
     const label = formatNumber(number);
     const badge = textWidth(label, 9.5) + 8;
     const years = lifeYears(person);
-    const detail = first ? `Déjà au nº ${formatNumber(first)}` : [years, person.place.split(',')[0]].filter(Boolean).join(' · ');
+    const detail = first ? t`Déjà au nº ${formatNumber(first)}` : [years, person.place.split(',')[0]].filter(Boolean).join(' · ');
     return `<g ${linkAttributes(person)} transform="translate(${x} ${y})"><title>${xml([person.name, years, person.place].filter(Boolean).join(' · '))}</title>
       <rect width="${box.width}" height="${box.height}" rx="7" fill="${fillOf(number)}" stroke="${root ? rootColor : lineOf(number)}"${first ? ' stroke-dasharray="4 3"' : ''}/>
       <text x="10" y="17.5" font-size="12" font-weight="700" fill="${root ? '#fff' : ink}">${xml(shortName(person, box.width - badge - 16, 12.4))}</text>

@@ -1,3 +1,4 @@
+import { listText, t } from './i18n.js';
 import { buildProject, clearDisproven, freeId, isDisproven } from './gedcom.js';
 
 const partnerTags = ['HUSB', 'WIFE', 'PART'];
@@ -6,10 +7,10 @@ const node = (tag, value = '', children = [], id) => ({ tag, value, children, id
 const first = (record, tag) => record?.children.find(child => child.tag === tag);
 
 export const linkRoles = {
-  parent: 'Parent',
-  sibling: 'Frère ou sœur',
-  partner: 'Partenaire',
-  child: 'Enfant',
+  parent: t`Parent`,
+  sibling: t`Frère ou sœur`,
+  partner: t`Partenaire`,
+  child: t`Enfant`,
 };
 
 /** Families of origin and unions of a person, as the profile shows them. */
@@ -44,7 +45,7 @@ export function lineage(project, id, direction) {
   return found;
 }
 
-const name = (project, id) => project.people.get(id)?.name ?? 'Cette personne';
+const name = (project, id) => project.people.get(id)?.name ?? t`Cette personne`;
 const origins = (project, id) => familyOverview(project, id).origins.map(item => item.family);
 const unions = (project, id) => familyOverview(project, id).unions.map(item => item.family);
 
@@ -53,9 +54,9 @@ function ageWarning(project, parentId, childId) {
   const child = Number(project.people.get(childId)?.birth);
   if (!parent || !child) return [];
   const gap = child - parent;
-  if (gap < 0) return [`${name(project, parentId)} est né(e) après ${name(project, childId)}.`];
-  if (gap < 13) return [`${name(project, parentId)} n’aurait que ${gap} ans à la naissance de ${name(project, childId)}.`];
-  if (gap > 70) return [`${name(project, parentId)} aurait ${gap} ans à la naissance de ${name(project, childId)}.`];
+  if (gap < 0) return [t`${name(project, parentId)} est né(e) après ${name(project, childId)}.`];
+  if (gap < 13) return [t`${name(project, parentId)} n’aurait que ${gap} ans à la naissance de ${name(project, childId)}.`];
+  if (gap > 70) return [t`${name(project, parentId)} aurait ${gap} ans à la naissance de ${name(project, childId)}.`];
   return [];
 }
 
@@ -66,10 +67,10 @@ function ageWarning(project, parentId, childId) {
  */
 export function planLink(project, { anchorId, role, familyId = '', personId = null }) {
   const anchor = project.people.get(anchorId);
-  if (!anchor) return { error: 'La personne à relier n’est plus disponible.' };
-  if (!Object.hasOwn(linkRoles, role)) return { error: 'Ce lien n’est pas reconnu.' };
-  if (personId && !project.people.has(personId)) return { error: 'Cette personne n’existe plus.' };
-  if (personId === anchorId) return { error: 'Une personne ne peut pas être reliée à elle-même.' };
+  if (!anchor) return { error: t`La personne à relier n’est plus disponible.` };
+  if (!Object.hasOwn(linkRoles, role)) return { error: t`Ce lien n’est pas reconnu.` };
+  if (personId && !project.people.has(personId)) return { error: t`Cette personne n’existe plus.` };
+  if (personId === anchorId) return { error: t`Une personne ne peut pas être reliée à elle-même.` };
   const pick = (choices, test, missing) => {
     if (!familyId) return { family: null };
     const family = choices.find(item => item.id === familyId);
@@ -86,52 +87,52 @@ export function planLink(project, { anchorId, role, familyId = '', personId = nu
 
   if (role === 'parent') {
     const own = origins(project, anchorId);
-    target = familyId ? pick(own, family => family.parents.size >= 2 && `${anchor.name} a déjà deux parents dans cette famille.`,
-      'Cette famille d’origine n’est plus disponible.') : { family: own.find(family => family.parents.size < 2) ?? null };
-    if (!familyId && !target.family && own.length) return { error: `${anchor.name} a déjà deux parents.` };
+    target = familyId ? pick(own, family => family.parents.size >= 2 && t`${anchor.name} a déjà deux parents dans cette famille.`,
+      t`Cette famille d’origine n’est plus disponible.`) : { family: own.find(family => family.parents.size < 2) ?? null };
+    if (!familyId && !target.family && own.length) return { error: t`${anchor.name} a déjà deux parents.` };
     if (target.error) return target;
     if (personId) {
-      if (descendants.has(personId)) return { error: `${name(project, personId)} descend de ${anchor.name} : ce lien créerait une boucle.` };
-      if (target.family?.parents.has(personId)) return { error: `${name(project, personId)} est déjà parent de ${anchor.name}.` };
+      if (descendants.has(personId)) return { error: t`${name(project, personId)} descend de ${anchor.name} : ce lien créerait une boucle.` };
+      if (target.family?.parents.has(personId)) return { error: t`${name(project, personId)} est déjà parent de ${anchor.name}.` };
       warnings.push(...ageWarning(project, personId, anchorId));
     }
   } else if (role === 'child') {
     const own = unions(project, anchorId);
-    target = pick(own, null, 'Cette union n’est plus disponible.');
+    target = pick(own, null, t`Cette union n’est plus disponible.`);
     if (target.error) return target;
-    if (!familyId && own.length > 1) return { error: 'Choisis l’union dans laquelle ajouter cet enfant.' };
+    if (!familyId && own.length > 1) return { error: t`Choisis l’union dans laquelle ajouter cet enfant.` };
     if (!familyId && own.length === 1) target = { family: own[0] };
     if (personId) {
       const coParents = [...(target.family?.parents ?? [anchorId])];
       if (ancestors.has(personId) || coParents.some(id => id !== anchorId && lineage(project, id, 'up').has(personId))) {
-        return { error: `${name(project, personId)} est un ancêtre de ce couple : ce lien créerait une boucle.` };
+        return { error: t`${name(project, personId)} est un ancêtre de ce couple : ce lien créerait une boucle.` };
       }
-      if (target.family?.children.has(personId)) return { error: `${name(project, personId)} est déjà enfant de cette union.` };
-      if (coParents.includes(personId)) return { error: `${name(project, personId)} est parent dans cette union.` };
+      if (target.family?.children.has(personId)) return { error: t`${name(project, personId)} est déjà enfant de cette union.` };
+      if (coParents.includes(personId)) return { error: t`${name(project, personId)} est parent dans cette union.` };
       const withParents = personOrigins.find(family => family.parents.size);
       if (withParents) {
-        const parents = [...withParents.parents].map(id => name(project, id)).join(' et ');
-        return { error: `${name(project, personId)} a déjà des parents (${parents}). Complète plutôt ses parents depuis sa fiche.` };
+        const parents = listText([...withParents.parents].map(id => name(project, id)));
+        return { error: t`${name(project, personId)} a déjà des parents (${parents}). Complète plutôt ses parents depuis sa fiche.` };
       }
       merge = personOrigins.find(family => family !== target.family)?.id ?? null;
       for (const id of coParents) warnings.push(...ageWarning(project, id, personId));
     }
   } else if (role === 'sibling') {
     const own = origins(project, anchorId);
-    target = pick(own, null, 'Cette famille d’origine n’est plus disponible.');
+    target = pick(own, null, t`Cette famille d’origine n’est plus disponible.`);
     if (target.error) return target;
     if (!familyId) target = { family: own[0] ?? null };
     if (personId) {
       if (ancestors.has(personId) || descendants.has(personId)) {
-        return { error: `${name(project, personId)} est en ligne directe avec ${anchor.name}.` };
+        return { error: t`${name(project, personId)} est en ligne directe avec ${anchor.name}.` };
       }
-      if (target.family?.children.has(personId)) return { error: `${name(project, personId)} est déjà dans cette fratrie.` };
-      if (target.family?.parents.has(personId)) return { error: `${name(project, personId)} est parent de ${anchor.name}.` };
+      if (target.family?.children.has(personId)) return { error: t`${name(project, personId)} est déjà dans cette fratrie.` };
+      if (target.family?.parents.has(personId)) return { error: t`${name(project, personId)} est parent de ${anchor.name}.` };
       const other = personOrigins.find(family => family !== target.family);
       if (other && !target.family) target = { family: other };
       else if (other) {
         if (target.family.parents.size && other.parents.size) {
-          return { error: `${anchor.name} et ${name(project, personId)} ont déjà chacun des parents différents.` };
+          return { error: t`${anchor.name} et ${name(project, personId)} ont déjà chacun des parents différents.` };
         }
         // One of the two sibling groups has no parents: fold it into the other one.
         if (other.parents.size) {
@@ -142,20 +143,20 @@ export function planLink(project, { anchorId, role, familyId = '', personId = nu
     }
   } else {
     const own = unions(project, anchorId);
-    target = pick(own, family => family.parents.size > 1 && 'Cette union a déjà deux partenaires.', 'Cette union n’est plus disponible.');
+    target = pick(own, family => family.parents.size > 1 && t`Cette union a déjà deux partenaires.`, t`Cette union n’est plus disponible.`);
     if (target.error) return target;
     if (personId) {
       if (ancestors.has(personId) || descendants.has(personId)) {
-        return { error: `${name(project, personId)} est en ligne directe avec ${anchor.name}.` };
+        return { error: t`${name(project, personId)} est en ligne directe avec ${anchor.name}.` };
       }
       if (own.some(family => family.parents.has(personId))) {
-        return { error: `${anchor.name} et ${name(project, personId)} forment déjà une union.` };
+        return { error: t`${anchor.name} et ${name(project, personId)} forment déjà une union.` };
       }
     }
   }
   const child = role === 'child' || role === 'sibling' ? personId : anchorId;
   if (child && target.family?.refuted.has(child)) {
-    warnings.push(`Le fichier indique une filiation réfutée entre ${name(project, child)} et cette famille : la relier retirera cette mention.`);
+    warnings.push(t`Le fichier indique une filiation réfutée entre ${name(project, child)} et cette famille : la relier retirera cette mention.`);
   }
   return { familyId: target.family?.id ?? null, merge, warnings };
 }
@@ -184,7 +185,7 @@ export function editableCopy(project) {
       const sex = first(parent, 'SEX')?.value;
       const slots = sex === 'F' ? ['WIFE', 'HUSB'] : ['HUSB', 'WIFE'];
       const slot = slots.find(tag => !first(family, tag));
-      if (!slot) throw new Error('Cette famille contient déjà deux partenaires renseignés.');
+      if (!slot) throw new Error(t`Cette famille contient déjà deux partenaires renseignés.`);
       // Keep partners ahead of children, as genealogy software writes them.
       const child = family.children.findIndex(item => item.tag === 'CHIL');
       family.children.splice(child < 0 ? family.children.length : child, 0, node(slot, id));
@@ -206,7 +207,7 @@ export function linkPeople(project, request) {
   const plan = planLink(project, request);
   if (plan.error) throw new Error(plan.error);
   const { anchorId, role, personId } = request;
-  if (!personId) throw new Error('Choisis la personne à relier.');
+  if (!personId) throw new Error(t`Choisis la personne à relier.`);
   const copy = editableCopy(project);
   const { records, addFamily, addParent, addChild } = copy;
   const family = plan.familyId ? records.get(plan.familyId) : addFamily();
@@ -241,7 +242,7 @@ export function linkPeople(project, request) {
 export function unlinkPerson(project, familyId, personId) {
   const family = project.families.get(familyId);
   if (!family || !(family.parents.has(personId) || family.children.has(personId))) {
-    throw new Error('Ce lien n’existe plus.');
+    throw new Error(t`Ce lien n’existe plus.`);
   }
   const copy = editableCopy(project);
   const record = copy.records.get(familyId);

@@ -1,3 +1,4 @@
+import { listText, t } from './i18n.js';
 import { gedcomFieldLabel, pointedId } from './gedcom.js';
 
 // What an imported file holds that Rameau had to leave aside: unreadable lines and links that lead nowhere.
@@ -9,10 +10,10 @@ const shown = 50;
 export function importReport(project) {
   const group = title => ({ title, count: 0, items: [] });
   const groups = {
-    missing: group('Liens vers une fiche absente du fichier'),
-    wrong: group('Liens vers une fiche du mauvais type, ignorés'),
-    partners: group('Unions contradictoires, ignorées'),
-    twice: group('Numéros de fiche utilisés deux fois : seule la dernière fiche est affichée'),
+    missing: group(t`Liens vers une fiche absente du fichier`),
+    wrong: group(t`Liens vers une fiche du mauvais type, ignorés`),
+    partners: group(t`Unions contradictoires, ignorées`),
+    twice: group(t`Numéros de fiche utilisés deux fois : seule la dernière fiche est affichée`),
   };
   const add = (group, item) => {
     group.count++;
@@ -22,7 +23,7 @@ export function importReport(project) {
   const owner = record => {
     if (record.tag === 'INDI') return nameOf(record.id) ?? record.id;
     const couple = [...project.families.get(record.id)?.parents ?? []].map(nameOf);
-    return couple.length ? `Famille de ${couple.join(' et ')}` : [record.tag, record.id].filter(Boolean).join(' ');
+    return couple.length ? t`Famille de ${listText(couple)}` : [record.tag, record.id].filter(Boolean).join(' ');
   };
   const seen = new Set();
   for (const record of project.roots) {
@@ -40,13 +41,13 @@ export function importReport(project) {
       if (!target) add(groups.missing, text);
       else if (parent === record && expected[node.tag] && target.tag !== expected[node.tag]) add(groups.wrong, text);
       else if (node.tag === 'FAMS' && parent === record && !project.families.get(id).parents.has(record.id)) {
-        add(groups.partners, () => `${owner(record)} n’est pas dans le couple de la famille ${id}`);
+        add(groups.partners, () => t`${owner(record)} n’est pas dans le couple de la famille ${id}`);
       }
     }
   }
   const { count, lines } = project.skipped ?? { count: 0, lines: [] };
   return [
-    { title: 'Lignes illisibles, laissées de côté', count, items: lines.slice(0, shown).map(line => `Ligne ${line.number} : ${line.text}`) },
+    { title: t`Lignes illisibles, laissées de côté`, count, items: lines.slice(0, shown).map(line => t`Ligne ${line.number} : ${line.text}`) },
     ...Object.values(groups),
   ].filter(group => group.count);
 }

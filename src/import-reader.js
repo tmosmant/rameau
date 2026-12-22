@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { maxGedcomBytes, readGedcom } from './gedcom.js';
 import { adoptFiles, fileExtension, maxFileBytes, mediaTypes, missingPaths } from './media.js';
 import { isZip, readZip } from './zip.js';
@@ -18,11 +19,11 @@ function findGedcom(entries) {
 export async function readImport(file) {
   const files = new Map();
   if (!isZip(new Uint8Array(await file.slice(0, 4).arrayBuffer()))) return { project: await readGedcom(file), files };
-  if (file.size > maxArchiveBytes) throw new Error('Cette archive dépasse 256 Mio.');
+  if (file.size > maxArchiveBytes) throw new Error(t`Cette archive dépasse 256 Mio.`);
   const entries = readZip(new Uint8Array(await file.arrayBuffer())).filter(entry => !systemFile.test(entry.path));
   const gedcom = findGedcom(entries);
-  if (!gedcom) throw new Error('Cette archive ne contient pas de fichier GEDCOM (.ged).');
-  if (gedcom.size > maxGedcomBytes) throw new Error('Le fichier GEDCOM dans cette archive dépasse 32 Mio.');
+  if (!gedcom) throw new Error(t`Cette archive ne contient pas de fichier GEDCOM (.ged).`);
+  if (gedcom.size > maxGedcomBytes) throw new Error(t`Le fichier GEDCOM dans cette archive dépasse 32 Mio.`);
   const project = await readGedcom(new Blob([await gedcom.read()]));
   const supplied = new Map();
   let extracted = gedcom.size;
@@ -35,7 +36,7 @@ export async function readImport(file) {
       continue;
     }
     extracted += entry.size;
-    if (extracted > maxArchiveBytes) throw new Error('Le contenu décompressé de cette archive dépasse 256 Mio.');
+    if (extracted > maxArchiveBytes) throw new Error(t`Le contenu décompressé de cette archive dépasse 256 Mio.`);
     const bytes = await entry.read();
     const extension = fileExtension(bytes);
     if (extension) supplied.set(entry.path, { extension, bytes });

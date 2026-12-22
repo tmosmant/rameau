@@ -1,3 +1,4 @@
+import { t, tn } from './i18n.js';
 import { fanLimit } from './ancestor-chart.js';
 import { visibleBranch } from './branch.js';
 import { setMarkup } from './markup.js';
@@ -5,15 +6,15 @@ import { ancestorList, ancestorTreeDrawing, descendantDepth, descendantList, dra
 import { ancestorSlots } from './sosa.js';
 
 const kinds = {
-  tree: ['network', 'Arbre à l’écran'],
-  ancestorTree: ['git-fork', 'Arbre des ancêtres'],
-  fan: ['fan', 'Éventail des ancêtres'],
-  ancestors: ['list-ordered', 'Liste des ancêtres'],
-  descendants: ['list-tree', 'Liste des descendants'],
-  profile: ['file-text', 'Fiche'],
+  tree: ['network', t`Arbre à l’écran`],
+  ancestorTree: ['git-fork', t`Arbre des ancêtres`],
+  fan: ['fan', t`Éventail des ancêtres`],
+  ancestors: ['list-ordered', t`Liste des ancêtres`],
+  descendants: ['list-tree', t`Liste des descendants`],
+  profile: ['file-text', t`Fiche`],
 };
 const drawings = new Set(['tree', 'ancestorTree', 'fan']);
-const sheetWord = count => `${count} feuille${count > 1 ? 's' : ''}`;
+const sheetWord = count => tn(count, '{n} feuille', '{n} feuilles');
 
 /**
  * Printing, without a button: Ctrl+P (or Cmd+P) opens the window that offers the choices, and the browser's own
@@ -41,9 +42,9 @@ export function createPrinting(dialog, host) {
 
   function title() {
     const { mode } = host.view();
-    return { tree: mode === 'branch' ? `${host.treeName()} · autour de ${project().people.get(host.view().root)?.name ?? ''}` : `${host.treeName()} · arbre complet`,
-      ancestorTree: `Ancêtres de ${person()?.name}`, fan: `Ancêtres de ${person()?.name}`, ancestors: `Ancêtres de ${person()?.name}`,
-      descendants: `Descendants de ${person()?.name}`, profile: person()?.name }[kind];
+    return { tree: mode === 'branch' ? t`${host.treeName()} · autour de ${project().people.get(host.view().root)?.name ?? ''}` : t`${host.treeName()} · arbre complet`,
+      ancestorTree: t`Ancêtres de ${person()?.name}`, fan: t`Ancêtres de ${person()?.name}`, ancestors: t`Ancêtres de ${person()?.name}`,
+      descendants: t`Descendants de ${person()?.name}`, profile: person()?.name }[kind];
   }
   function makeDrawing(key) {
     if (kind === 'fan') return fanDrawing(project(), personId, counted(), key);
@@ -59,8 +60,8 @@ export function createPrinting(dialog, host) {
 
   /** In the ancestors view, both the root of the chart and the person last opened can be meant. */
   function personMarkup() {
-    if (candidates.length < 2) return `<p class="print-person">Pour <strong>${html(person().name)}</strong>, la personne choisie dans l’arbre.</p>`;
-    return `<label class="print-option print-person"><span>Personne</span><select id="print-person">${candidates.map(id =>
+    if (candidates.length < 2) return `<p class="print-person">${t`Pour`} <strong>${html(person().name)}</strong>, ${t`la personne choisie dans l’arbre.`}</p>`;
+    return `<label class="print-option print-person"><span>${t`Personne`}</span><select id="print-person">${candidates.map(id =>
       `<option value="${html(id)}"${id === personId ? ' selected' : ''}>${html(project().people.get(id).name)}</option>`).join('')}</select></label>`;
   }
 
@@ -71,19 +72,19 @@ export function createPrinting(dialog, host) {
     if (!['tree', 'profile'].includes(kind)) {
       const most = depth();
       if (generations >= most) generations = 0;
-      parts.push(select('print-generations', 'Générations', [[0, `Toutes (${most})`], ...Array.from({ length: Math.max(0, most - 2) }, (_, index) => [index + 2, index + 2])], generations));
+      parts.push(select('print-generations', t`Générations`, [[0, t`Toutes (${most})`], ...Array.from({ length: Math.max(0, most - 2) }, (_, index) => [index + 2, index + 2])], generations));
     }
     if (drawings.has(kind)) {
       const count = value => drawingSheets(drawing, planSheets(drawing, paper, value), '').length;
-      const choices = [['page', 'Sur une seule feuille']];
-      for (const [value, label] of [['small', 'Petits caractères'], ['large', 'Lisible']]) {
+      const choices = [['page', t`Sur une seule feuille`]];
+      for (const [value, label] of [['small', t`Petits caractères`], ['large', t`Lisible`]]) {
         const sheets = count(value);
-        if (sheets > 1) choices.push([value, `${label}, ${sheetWord(sheets)} à assembler`]);
+        if (sheets > 1) choices.push([value, t`${label}, ${sheetWord(sheets)} à assembler`]);
       }
       if (!choices.some(([value]) => value === size)) size = choices.at(-1)[0];
-      parts.push(select('print-size', 'Taille', choices, size));
+      parts.push(select('print-size', t`Taille|impression`, choices, size));
     }
-    parts.push(select('print-paper', 'Papier', Object.keys(papers).map(value => [value, value]), paper));
+    parts.push(select('print-paper', t`Papier`, Object.keys(papers).map(value => [value, value]), paper));
     return parts.join('');
   }
 
@@ -100,14 +101,14 @@ export function createPrinting(dialog, host) {
       const scale = Math.min((room.width - gap * (plan.columns - 1)) / (plan.columns * width), (room.height - gap * (plan.rows - 1)) / (plan.rows * height));
       setMarkup(box, `<div class="preview-sheets" data-style="grid-template-columns:repeat(${plan.columns},${width * scale}px);grid-auto-rows:${height * scale}px;gap:${gap}px">${sheets.map(sheet =>
         `<div class="preview-paper" data-style="grid-column:${sheet.column + 1};grid-row:${sheet.row + 1}"><div data-style="padding:${pageMargin}mm;transform:scale(${scale})">${sheet.html}</div></div>`).join('')}</div>
-        <p>${sheetWord(sheets.length)} ${paper}, ${plan.landscape ? 'paysage' : 'portrait'}${plan.unit < 0.13 ? ' · <strong>texte très petit</strong>' : ''}</p>`);
+        <p>${sheetWord(sheets.length)} ${paper}, ${plan.landscape ? t`paysage` : t`portrait`}${plan.unit < 0.13 ? ` · <strong>${t`texte très petit`}</strong>` : ''}</p>`);
     } else {
       const width = short * mm;
       const scale = Math.min(room.width / width, room.height / (long * mm));
       setMarkup(box, `<div class="preview-sheets"><div class="preview-paper" data-style="width:${width * scale}px;height:${long * mm * scale}px"><div data-style="width:${short}mm;padding:${pageMargin}mm;transform:scale(${scale})">${makeDocument()}</div></div></div><p></p>`);
       host.loadPictures(box);
       const pages = Math.ceil(box.querySelector('.paper-document').offsetHeight / ((long - 2 * pageMargin) * mm));
-      box.querySelector(':scope > p').textContent = `${pages > 1 ? 'Environ ' : ''}${sheetWord(pages)} ${paper}${pages > 1 ? ' · première page' : ''}`;
+      box.querySelector(':scope > p').textContent = pages > 1 ? t`Environ ${sheetWord(pages)} ${paper} · première page` : `${sheetWord(pages)} ${paper}`;
     }
   }
 
@@ -115,11 +116,11 @@ export function createPrinting(dialog, host) {
     drawing = drawings.has(kind) ? makeDrawing('preview-arc') : null;
     const { mode } = host.view();
     body.innerHTML = `<div class="print-choices">
-        <div class="print-kinds" role="radiogroup" aria-label="Que faut-il imprimer ?">${Object.entries(kinds).filter(([value]) => value === 'tree' || person()).map(([value, [symbol, label]]) =>
-    `<label><input type="radio" name="print-kind" value="${value}"${value === kind ? ' checked' : ''}><span>${icon(symbol)} ${value === 'tree' ? mode === 'branch' ? 'Proches' : 'Tout l’arbre' : label}</span></label>`).join('')}</div>
+        <div class="print-kinds" role="radiogroup" aria-label="${t`Que faut-il imprimer ?`}">${Object.entries(kinds).filter(([value]) => value === 'tree' || person()).map(([value, [symbol, label]]) =>
+    `<label><input type="radio" name="print-kind" value="${value}"${value === kind ? ' checked' : ''}><span>${icon(symbol)} ${value === 'tree' ? mode === 'branch' ? t`Proches` : t`Tout l’arbre` : label}</span></label>`).join('')}</div>
         ${kind === 'tree' ? '' : `${personMarkup()}`}
         <div class="print-options">${optionsMarkup()}</div>
-      </div><div class="print-preview" aria-label="Aperçu"></div>`;
+      </div><div class="print-preview" aria-label="${t`Aperçu`}"></div>`;
     preview();
     host.changed();
     if (focus) body.querySelector(focus)?.focus();

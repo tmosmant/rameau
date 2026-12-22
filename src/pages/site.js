@@ -5,6 +5,7 @@ import { blankChart, isLandscape } from './blank-chart.js';
 import { kinDegrees, kinTerm } from './kin-terms.js';
 import { longDate, republicanMonths } from './widgets.js';
 import { leaveFile } from '../handoff.js';
+import { saveLanguage } from '../language.js';
 import { lastRepublicanDay, republicanDay, roman, toRepublican } from '../republican.js';
 
 // These pages keep nothing: nothing to hand over from the old address.
@@ -31,16 +32,23 @@ const texts = {
     degrees: (civil, canon) => `Degree of kinship: ${civil} in civil law, ${canon} in canon law.`,
     noExtra: 'There are only 5 complementary days, 6 in Years III, VII and XI.', noDate: 'This date does not exist.', ended: 'The Republican calendar ended on 10 Nivôse Year XIV (31 December 1805).', before: 'The Republican calendar began on 22 September 1792.',
     republican: (day, month, year) => `${day} ${month} Year ${year}`, extra: (day, year) => `Complementary day ${day}, Year ${year}`,
-    opening: 'Opening…', failed: 'This browser will not pass the file on. Open Rameau, then choose “Importer un arbre”.', wrong: 'Choose a .ged, .gdz or .zip file.',
+    opening: 'Opening…', failed: 'This browser will not pass the file on. Open Rameau, then choose “Import a tree”.', wrong: 'Choose a .ged, .gdz or .zip file.',
   },
   es: {
     is: term => `Es tu <strong>${term}</strong>.`, same: 'Es la misma persona.',
     degrees: (civil, canon) => `Grado de parentesco: ${civil}.º en derecho civil, ${canon}.º en derecho canónico.`,
     noExtra: 'Solo hay 5 días complementarios, 6 en los años III, VII y XI.', noDate: 'Esta fecha no existe.', ended: 'El calendario republicano terminó el 10 de nivôse del año XIV (31 de diciembre de 1805).', before: 'El calendario republicano empezó el 22 de septiembre de 1792.',
     republican: (day, month, year) => `${day} de ${month.toLowerCase()} del año ${year}`, extra: (day, year) => `${day}.º día complementario del año ${year}`,
-    opening: 'Abriendo…', failed: 'Este navegador no deja pasar el archivo. Abre Rameau y elige «Importer un arbre».', wrong: 'Elige un archivo .ged, .gdz o .zip.',
+    opening: 'Abriendo…', failed: 'Este navegador no deja pasar el archivo. Abre Rameau y elige «Importar un árbol».', wrong: 'Elige un archivo .ged, .gdz o .zip.',
   },
 }[language];
+
+// The application opens in the language of the page that leads to it, or in the one just chosen at the bottom.
+for (const type of ['click', 'auxclick']) document.addEventListener(type, event => {
+  const link = event.target.closest('a');
+  if (link?.hreflang) saveLanguage(link.hreflang);
+  else if (/^\/(?:arbre\/|\?)/.test(link?.getAttribute('href') ?? '')) saveLanguage(language);
+});
 
 const weekday = days => longDate(days, language, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -102,6 +110,7 @@ if (opener) {
     say(texts.opening);
     try {
       await leaveFile(file);
+      saveLanguage(language);
       location.assign('/?ouvrir');
     } catch { say(texts.failed); }
   };

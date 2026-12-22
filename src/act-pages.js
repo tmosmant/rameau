@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { findGutter, isWide } from './gutter.js';
 
 // Turns the dropped files into page images that the reader model accepts, all in the browser.
@@ -96,7 +97,7 @@ export async function readPages(files, split = 'auto') {
         result = await pdfPages(file, room, split);
       } catch (error) {
         console.error(error);
-        throw new Error(`« ${file.name} » n’a pas pu être ouvert. S’il est protégé, dépose plutôt une capture de la page.`);
+        throw new Error(t`« ${file.name} » n’a pas pu être ouvert. S’il est protégé, dépose plutôt une capture de la page.`);
       }
       pages.push(...result.pages);
       total += result.total;
@@ -110,7 +111,7 @@ export async function readPages(files, split = 'auto') {
     try {
       bitmap = await createImageBitmap(file);
     } catch {
-      throw new Error(`« ${file.name} » n’est pas lisible par ce navigateur. Dépose une photo JPEG ou PNG, ou un PDF.`);
+      throw new Error(t`« ${file.name} » n’est pas lisible par ce navigateur. Dépose une photo JPEG ou PNG, ou un PDF.`);
     }
     const found = toPages(bitmap, bitmap.width, bitmap.height, split);
     pages.push(...found);

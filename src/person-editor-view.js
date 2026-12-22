@@ -1,6 +1,7 @@
+import { listText, t } from './i18n.js';
 import { describeDateInput, fieldKinds, itemKinds, kindsFor, newItem, newNote, newSource, readPersonForm } from './person-form.js';
 
-const sexes = [['F', 'Femme'], ['M', 'Homme'], ['X', 'Autre'], ['U', 'Inconnu']];
+const sexes = [['F', t`Femme`], ['M', t`Homme`], ['X', t`Autre`], ['U', t`Inconnu`]];
 const lifeOrder = ['BIRT', 'CHR', 'BAPM', 'CONF', 'FCOM', 'GRAD', 'ORDN', 'NATU', 'EMIG', 'IMMI', 'CENS', 'RETI', 'WILL', 'DEAT', 'BURI', 'CREM', 'PROB', 'EVEN'];
 const factOrder = ['OCCU', 'RESI', 'EDUC', 'TITL', 'RELI', 'NATI', 'DSCR'];
 const unionOrder = ['ENGA', 'MARB', 'MARC', 'MARR', 'DIVF', 'DIV', 'ANUL', 'EVEN'];
@@ -51,8 +52,8 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
   }
 
   function fieldLabel(item, tag) {
-    if (tag === 'AGNC' && item.tag !== 'DEAT') return 'Organisme responsable';
-    if (tag === 'DATE' && item.tag === 'RESI') return 'Date ou période';
+    if (tag === 'AGNC' && item.tag !== 'DEAT') return t`Organisme responsable`;
+    if (tag === 'DATE' && item.tag === 'RESI') return t`Date ou période`;
     return fieldKinds[tag].label;
   }
 
@@ -75,8 +76,8 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
   function removeButton(kind, uid, label) {
     const armed = state.armed === `${kind}:${uid}`;
     return `<button type="button" class="editor-remove${armed ? ' armed' : ''}" data-remove="${kind}" data-uid="${html(uid)}"
-      aria-label="${html(armed ? `Confirmer : supprimer ${label}` : `Supprimer ${label}`)}" title="${html(armed ? 'Cliquer encore pour supprimer' : `Supprimer ${label}`)}">
-      ${icon('trash-2')}${armed ? '<span>Supprimer ?</span>' : ''}</button>`;
+      aria-label="${html(armed ? t`Confirmer : supprimer ${label}` : t`Supprimer ${label}`)}" title="${html(armed ? t`Cliquer encore pour supprimer` : t`Supprimer ${label}`)}">
+      ${icon('trash-2')}${armed ? `<span>${t`Supprimer ?`}</span>` : ''}</button>`;
   }
 
   function extraRow(extra) {
@@ -86,7 +87,7 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
       ? (extra.multiline
         ? `<textarea id="${id}" data-extra="${html(extra.uid)}" rows="3">${html(extra.value)}</textarea>`
         : `<input id="${id}" data-extra="${html(extra.uid)}" value="${html(extra.value)}" autocomplete="off">`)
-      : extra.linked || !extra.children.length ? `<p class="extra-linked" id="${id}">${html(extra.linked || 'Sans valeur')}</p>` : '';
+      : extra.linked || !extra.children.length ? `<p class="extra-linked" id="${id}">${html(extra.linked || t`Sans valeur`)}</p>` : '';
     return `<div class="extra-row">
       <label class="extra-label"${input ? ` for="${id}"` : ''}>${html(extra.label)}</label>
       <div class="extra-value">${content}${extra.details ? `<small>${html(extra.details)}</small>` : ''}
@@ -97,9 +98,9 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
 
   function sourceRow(source, index, sources) {
     return `<div class="source-row">${textField({
-      label: sources.length > 1 ? `Source ${index + 1}` : 'Source', value: source.text, wide: true,
-      attrs: { id: `source-${source.uid}`, 'data-source': source.uid, 'data-suggest': 'source', placeholder: 'État civil de Bozel, livret de famille…' },
-    })}${removeButton('source', source.uid, 'cette source')}</div>`;
+      label: sources.length > 1 ? t`Source ${index + 1}` : t`Source`, value: source.text, wide: true,
+      attrs: { id: `source-${source.uid}`, 'data-source': source.uid, 'data-suggest': 'source', placeholder: t`État civil de Bozel, livret de famille…` },
+    })}${removeButton('source', source.uid, t`cette source`)}</div>`;
   }
 
   function itemCard(item, family) {
@@ -115,10 +116,10 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
       <header class="card-head"><h4 id="title-${html(item.uid)}">${html(label)}</h4>${removeButton('item', item.uid, label.toLocaleLowerCase('fr'))}</header>
       <div class="card-fields">${value}${fields.map(tag => itemField(item, tag)).join('')}</div>
       ${item.sources.map(sourceRow).join('')}
-      <div class="card-more"><span>Préciser</span>${hidden.map(tag =>
+      <div class="card-more"><span>${t`Préciser`}</span>${hidden.map(tag =>
         `<button type="button" class="chip" data-add-field="${tag}" data-uid="${html(item.uid)}">${icon('plus')}${html(fieldLabel(item, tag))}</button>`).join('')}
-        <button type="button" class="chip" data-add-source="${html(item.uid)}">${icon('plus')}${item.sources.length ? 'Autre source' : 'Source'}</button></div>
-      ${item.extras.length ? `<div class="card-extras"><p>Autres données de cet événement</p>${item.extras.map(extraRow).join('')}</div>` : ''}
+        <button type="button" class="chip" data-add-source="${html(item.uid)}">${icon('plus')}${item.sources.length ? t`Autre source` : t`Source`}</button></div>
+      ${item.extras.length ? `<div class="card-extras"><p>${t`Autres données de cet événement`}</p>${item.extras.map(extraRow).join('')}</div>` : ''}
     </article>`;
   }
 
@@ -127,7 +128,7 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
     // BAPM and CHR are both "Baptême": offer one of them only.
     const options = order.filter(tag => kinds[tag] && tag !== 'BAPM').map(tag => {
       const taken = kinds[tag].single && existing.some(item => item.tag === tag);
-      return `<button type="button" class="chip" data-add-item="${tag}" data-scope="${html(key)}"${taken ? ' disabled title="Déjà renseigné"' : ''}>${html(kinds[tag].label)}</button>`;
+      return `<button type="button" class="chip" data-add-item="${tag}" data-scope="${html(key)}"${taken ? ` disabled title="${t`Déjà renseigné`}"` : ''}>${html(kinds[tag].label)}</button>`;
     }).join('');
     return `<div class="editor-picker">
       <button type="button" class="add-button" data-picker="${html(key)}" aria-expanded="${open}">${icon('plus')} ${html(label)}</button>
@@ -152,18 +153,18 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
     const field = (key, label, extra = {}) => textField({
       label, value: name[key], attrs: { id: `name-${key}`, 'data-name': key, 'data-suggest': ['given', 'surname', 'suffix'].includes(key) ? key : undefined, ...extra },
     });
-    const optional = [['nickname', 'Surnom'], ['suffix', 'Suffixe']].filter(([key]) => !name[key] && !state.opened.has(key));
+    const optional = [['nickname', t`Surnom`], ['suffix', t`Suffixe`]].filter(([key]) => !name[key] && !state.opened.has(key));
     const known = sexes.some(([value]) => value === sex) || !sex;
     return `<div class="card-fields identity-fields">
-        ${field('given', 'Prénom(s)', { placeholder: 'Marie Louise' })}
-        ${field('surname', 'Nom de famille', { placeholder: 'Dumas' })}
-        ${name.nickname || state.opened.has('nickname') ? field('nickname', 'Surnom', { placeholder: 'Mimi' }) : ''}
-        ${name.suffix || state.opened.has('suffix') ? field('suffix', 'Suffixe', { placeholder: 'fils, II…' }) : ''}
+        ${field('given', t`Prénom(s)`, { placeholder: t`Marie Louise` })}
+        ${field('surname', t`Nom de famille`, { placeholder: 'Dumas' })}
+        ${name.nickname || state.opened.has('nickname') ? field('nickname', t`Surnom`, { placeholder: 'Mimi' }) : ''}
+        ${name.suffix || state.opened.has('suffix') ? field('suffix', t`Suffixe`, { placeholder: t`fils, II…` }) : ''}
       </div>
-      <fieldset class="sex-choice"><legend>Sexe</legend><div class="segmented">
+      <fieldset class="sex-choice"><legend>${t`Sexe`}</legend><div class="segmented">
         ${[...sexes, ...(known ? [] : [[sex, sex]])].map(([value, label]) => `<label><input type="radio" name="editor-sex" value="${html(value)}" data-sex${sex === value ? ' checked' : ''}><span>${html(label)}</span></label>`).join('')}
       </div></fieldset>
-      ${optional.length ? `<div class="card-more"><span>Préciser</span>${optional.map(([key, label]) =>
+      ${optional.length ? `<div class="card-more"><span>${t`Préciser`}</span>${optional.map(([key, label]) =>
         `<button type="button" class="chip" data-open-name="${key}">${icon('plus')}${label}</button>`).join('')}</div>` : ''}`;
   }
 
@@ -174,30 +175,30 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
     const factKinds = Object.fromEntries(factOrder.map(tag => [tag, itemKinds[tag]]));
     const lifeKinds = Object.fromEntries(lifeOrder.map(tag => [tag, itemKinds[tag]]));
     const list = [
-      ['identity', 'Identité', 'user', 1, section('identity', 'Identité', '', identity(), 'user')],
-      ['life', 'Événements', 'calendar', life.length, section('life', 'Événements de vie', life.length ? '' : 'Naissance, baptême, décès… Ajoute ce que tu sais, même une simple année.',
-        `<div class="card-list">${sorted(life, lifeOrder).map(item => itemCard(item)).join('')}</div>${picker('person', lifeOrder, lifeKinds, life, 'Ajouter un événement')}`, 'calendar')],
-      ['facts', 'Parcours', 'briefcase', facts.length, section('facts', 'Profession et parcours', facts.length ? '' : 'Métiers, lieux de vie, études, titres…',
-        `<div class="card-list">${sorted(facts, factOrder).map(item => itemCard(item)).join('')}</div>${picker('facts', factOrder, factKinds, facts, 'Ajouter une information')}`, 'briefcase')],
+      ['identity', t`Identité`, 'user', 1, section('identity', t`Identité`, '', identity(), 'user')],
+      ['life', t`Événements`, 'calendar', life.length, section('life', t`Événements de vie`, life.length ? '' : t`Naissance, baptême, décès… Ajoute ce que tu sais, même une simple année.`,
+        `<div class="card-list">${sorted(life, lifeOrder).map(item => itemCard(item)).join('')}</div>${picker('person', lifeOrder, lifeKinds, life, t`Ajouter un événement`)}`, 'calendar')],
+      ['facts', t`Parcours`, 'briefcase', facts.length, section('facts', t`Profession et parcours`, facts.length ? '' : t`Métiers, lieux de vie, études, titres…`,
+        `<div class="card-list">${sorted(facts, factOrder).map(item => itemCard(item)).join('')}</div>${picker('facts', factOrder, factKinds, facts, t`Ajouter une information`)}`, 'briefcase')],
     ];
     if (form.unions.length) {
-      list.push(['unions', 'Unions', 'heart', form.unions.length, section('unions', 'Unions', 'Mariages et autres événements du couple. Les partenaires et les enfants se gèrent dans la section Famille de la fiche.',
+      list.push(['unions', t`Unions`, 'heart', form.unions.length, section('unions', t`Unions`, t`Mariages et autres événements du couple. Les partenaires et les enfants se gèrent dans la section Famille de la fiche.`,
         form.unions.map((union, index) => `<div class="union-block">
-          <h4 class="union-title">${html(union.partners.length ? `Avec ${union.partners.join(' et ')}` : `Union ${index + 1}, partenaire non renseigné`)}</h4>
+          <h4 class="union-title">${html(union.partners.length ? t`Avec ${listText(union.partners)}` : t`Union ${index + 1}, partenaire non renseigné`)}</h4>
           <div class="card-list">${sorted(union.items, unionOrder).map(item => itemCard(item, union.familyId)).join('')}</div>
-          ${picker(`union:${union.familyId}`, unionOrder, kindsFor('union'), union.items, 'Ajouter un événement du couple')}
-          ${union.extras.length ? `<details class="card-extras"><summary>Autres données de l’union (${union.extras.length})</summary>${union.extras.map(extraRow).join('')}</details>` : ''}
+          ${picker(`union:${union.familyId}`, unionOrder, kindsFor('union'), union.items, t`Ajouter un événement du couple`)}
+          ${union.extras.length ? `<details class="card-extras"><summary>${t`Autres données de l’union (${union.extras.length})`}</summary>${union.extras.map(extraRow).join('')}</details>` : ''}
         </div>`).join(''), 'heart')]);
     }
-    list.push(['notes', 'Notes', 'sticky-note', form.notes.length, section('notes', 'Notes', form.notes.length ? '' : 'Anecdotes, souvenirs, pistes de recherche…',
+    list.push(['notes', t`Notes`, 'sticky-note', form.notes.length, section('notes', t`Notes`, form.notes.length ? '' : t`Anecdotes, souvenirs, pistes de recherche…`,
       `<div class="card-list">${form.notes.map((note, index) => `<div class="note-row">
-        ${textField({ label: form.notes.length > 1 ? `Note ${index + 1}` : 'Note', value: note.text, multiline: true, wide: true, attrs: { id: `note-${note.uid}`, 'data-note': note.uid } })}
-        ${removeButton('note', note.uid, 'cette note')}
+        ${textField({ label: form.notes.length > 1 ? t`Note ${index + 1}` : t`Note`, value: note.text, multiline: true, wide: true, attrs: { id: `note-${note.uid}`, 'data-note': note.uid } })}
+        ${removeButton('note', note.uid, t`cette note`)}
       </div>`).join('')}</div>
-      <button type="button" class="add-button" data-add-note>${icon('plus')} Ajouter une note</button>`, 'sticky-note')]);
+      <button type="button" class="add-button" data-add-note>${icon('plus')} ${t`Ajouter une note`}</button>`, 'sticky-note')]);
     if (form.extras.length) {
-      list.push(['extras', 'Autres', 'database', form.extras.length, section('extras', 'Autres données du fichier',
-        'Sources, documents, identifiants et champs propres au logiciel d’origine. Tu peux corriger leur texte ou les supprimer.',
+      list.push(['extras', t`Autres`, 'database', form.extras.length, section('extras', t`Autres données du fichier`,
+        t`Sources, documents, identifiants et champs propres au logiciel d’origine. Tu peux corriger leur texte ou les supprimer.`,
         `<div class="extras-list">${form.extras.map(extraRow).join('')}</div>`, 'database')]);
     }
     return list;
@@ -205,7 +206,7 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
 
   function renderHeader() {
     const name = fullName();
-    $('#editor-title').textContent = name || 'Nouvelle personne';
+    $('#editor-title').textContent = name || t`Nouvelle personne`;
     const initials = [state.form.name.given, state.form.name.surname].map(part => part.trim()[0] || '').join('').toLocaleUpperCase('fr');
     const avatar = $('#editor-avatar');
     avatar.textContent = initials || '?';
@@ -215,7 +216,7 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
 
   function renderStatus() {
     const changed = dirty();
-    $('#editor-status').textContent = changed ? 'Modifications non enregistrées' : state.form.id ? 'Aucune modification' : '';
+    $('#editor-status').textContent = changed ? t`Modifications non enregistrées` : state.form.id ? t`Aucune modification` : '';
     $('#editor-status').classList.toggle('is-dirty', changed);
   }
 
@@ -281,7 +282,7 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
   function setBusy(busy) {
     state.busy = busy;
     for (const control of dialog.querySelectorAll('button, input, textarea')) control.disabled = busy;
-    $('#save-person').textContent = busy ? 'Enregistrement…' : 'Enregistrer';
+    $('#save-person').textContent = busy ? t`Enregistrement…` : t`Enregistrer`;
   }
 
   async function save() {
@@ -299,7 +300,7 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
       const { uid, field } = error.field ?? {};
       const target = uid === 'name' ? body.querySelector(`[data-name="${field}"]`)
         : uid ? body.querySelector(`[data-item="${uid}"][data-field="${field}"], [data-note="${uid}"], [data-source="${uid}"]`) : null;
-      setError(error.message || 'Impossible d’enregistrer cette fiche.', target);
+      setError(error.message || t`Impossible d’enregistrer cette fiche.`, target);
     } finally {
       if (state) setBusy(false);
     }

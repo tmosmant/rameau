@@ -1,3 +1,5 @@
+import { language, ofName, ordinal, t, tn } from './i18n.js';
+import { bloodWords, contractedWords, inLawWords, spouseWords } from './kin-words.js';
 import { familyOverview } from './kinship.js';
 
 // How two people of the tree are related, by blood first, then by marriage.
@@ -5,9 +7,7 @@ import { familyOverview } from './kinship.js';
 const gendered = (sex, female, male, other) => sex === 'F' ? female : sex === 'M' ? male : other;
 const parentFamilies = (project, id) => [...project.people.get(id).families].filter(family => family.children.has(id));
 
-/** "de Marie", "d’Élise". */
-export const ofName = name => `${/^[aeiouyàâäéèêëîïôöùûüh]/i.test(name) ? 'd’' : 'de '}${name}`;
-const contracted = phrase => /^le /.test(phrase) ? `du ${phrase.slice(3)}` : `de ${phrase}`;
+const contracted = phrase => language !== 'fr' ? contractedWords(phrase) : /^le /.test(phrase) ? `du ${phrase.slice(3)}` : `de ${phrase}`;
 
 /**
  * Every ancestor of a person with the shortest way up: id -> { depth, child }.
@@ -96,6 +96,7 @@ const the = (word, sex) => /^[aeiouyéèêh]/.test(word) ? `l’${word}` : `${ge
 // the phrase being ready for "de Marie" to follow.
 function bloodTerm(project, { up, down, sideA, sideB, half }, b) {
   const { sex } = project.people.get(b);
+  if (language !== 'fr') return bloodWords({ up, down, half }, sex);
   const word = (female, male, other) => gendered(sex, female, male, other);
   const direct = title => ({ title, phrase: the(title, sex) });
   if (!down) {
@@ -147,21 +148,21 @@ function bloodDetails(project, link, a, b) {
   if (!up || !down) return [];
   const details = [];
   const { sex } = project.people.get(b);
-  if (up === down && up === 3) details.push(`On dit aussi « ${gendered(sex, 'petite-cousine', 'petit-cousin', 'petits-cousins')} ».`);
-  if (up === down && up === 4) details.push(`On dit aussi « ${gendered(sex, 'cousine issue', 'cousin issu', 'cousins issus')} d’issus de germains ».`);
+  if (language === 'fr' && up === down && up === 3) details.push(`On dit aussi « ${gendered(sex, 'petite-cousine', 'petit-cousin', 'petits-cousins')} ».`);
+  if (language === 'fr' && up === down && up === 4) details.push(`On dit aussi « ${gendered(sex, 'cousine issue', 'cousin issu', 'cousins issus')} d’issus de germains ».`);
   if (up > 1 && down > 1) {
     const [first, second] = [[sideB[0], b, down], [sideA[0], a, up]].map(([id, person, depth]) => {
       const { name, sex: own } = project.people.get(id);
       const role = bloodTerm(project, { up: depth - 1, down: 0 }, id).title;
       return { own, text: `${name} (${role} ${ofName(project.people.get(person).name)})` };
     });
-    const prefix = half ? 'demi-' : '';
     const [f, g] = [first.own, second.own];
-    const siblings = f === 'F' && g === 'F' ? `${prefix}sœurs` : f === 'M' && g === 'M' ? `${prefix}frères`
-      : 'FM'.includes(f || '?') && 'FM'.includes(g || '?') ? `${prefix}frère et ${prefix}sœur` : 'de la même fratrie';
-    details.push(`${first.text} et ${second.text} : ${siblings}.`);
+    const siblings = f === 'F' && g === 'F' ? half ? t`demi-sœurs` : t`sœurs` : f === 'M' && g === 'M' ? half ? t`demi-frères` : t`frères`
+      : 'FM'.includes(f || '?') && 'FM'.includes(g || '?') ? half ? t`demi-frère et demi-sœur` : t`frère et sœur` : t`de la même fratrie`;
+    details.push(t`${first.text} et ${second.text} : ${siblings}.`);
   }
-  details.push(`${down} génération${down > 1 ? 's' : ''} d’un côté, ${up} de l’autre : ${up + down}e degré de parenté en droit civil.`);
+  details.push(tn(down, '{n} génération d’un côté, {0} de l’autre : {1} degré de parenté en droit civil.',
+    '{n} générations d’un côté, {0} de l’autre : {1} degré de parenté en droit civil.', up, ordinal(up + down)));
   return details;
 }
 
@@ -175,6 +176,7 @@ function spouses(project, id) {
 
 function spouseTerm(project, family, id) {
   const { sex } = project.people.get(id);
+  if (language !== 'fr') return spouseWords(married(family), divorced(family), sex);
   const word = married(family) ? gendered(sex, 'épouse', 'époux', 'époux ou épouse') : 'partenaire';
   const title = divorced(family) ? `ex-${word}` : word;
   return { title, phrase: /^[ée]/.test(title) ? `l’${title}` : the(title, sex) };
@@ -186,6 +188,7 @@ function inLawTerm(project, kind, link, b) {
   const at = `${link.up},${link.down}`;
   const named = title => ({ title, phrase: the(title, sex) });
   if (sex !== 'F' && sex !== 'M') return null;
+  if (language !== 'fr') return inLawWords(kind, at, sex);
   if (at === '1,1' && kind !== 'both') return named(gendered(sex, 'belle-sœur', 'beau-frère'));
   if (at === '1,0') return kind === 'both' ? null : named(gendered(sex, 'belle-mère', 'beau-père'));
   if (at === '0,1') return kind === 'relativeSpouse' ? named(gendered(sex, 'belle-fille', 'gendre'))
@@ -228,9 +231,9 @@ function chainSteps(project, path) {
     const { origins, unions } = familyOverview(project, previous);
     const union = unions.find(item => item.partners.includes(id));
     if (union) return { id, role: spouseTerm(project, union.family, id).title };
-    if (unions.some(item => item.children.includes(id))) return { id, role: gendered(sex, 'fille', 'fils', 'enfant') };
-    if (origins.some(item => item.parents.includes(id))) return { id, role: gendered(sex, 'mère', 'père', 'parent') };
-    return { id, role: gendered(sex, 'sœur', 'frère', 'frère ou sœur') };
+    if (unions.some(item => item.children.includes(id))) return { id, role: gendered(sex, t`fille`, t`fils`, t`enfant`) };
+    if (origins.some(item => item.parents.includes(id))) return { id, role: gendered(sex, t`mère`, t`père`, t`parent`) };
+    return { id, role: gendered(sex, t`sœur`, t`frère`, t`frère ou sœur`) };
   });
 }
 
@@ -242,9 +245,9 @@ const bloodPath = ({ sideA, sideB, ancestors, up, down }, a, b) => up === 0 ? [a
  * { type: 'same' | 'blood' | 'marriage' | 'chain', title, sentence, link?, details?, others, steps, people }.
  */
 export function findRelationship(project, a, b) {
-  if (a === b) return { type: 'same', title: 'la même personne', sentence: 'C’est la même personne.', others: [], steps: [], people: [a] };
+  if (a === b) return { type: 'same', title: t`la même personne`, sentence: t`C’est la même personne.`, others: [], steps: [], people: [a] };
   const [nameA, nameB] = [a, b].map(id => project.people.get(id).name);
-  const say = phrase => `${nameB} est ${phrase} ${ofName(nameA)}.`;
+  const say = phrase => t`${nameB} est ${phrase} ${ofName(nameA)}.`;
   const links = bloodLinks(project, a, b);
   const couple = spouses(project, a).find(item => item.id === b);
   if (links.length) {
@@ -283,14 +286,14 @@ export function findRelationship(project, a, b) {
     if (link) parts.push(bloodTerm(project, link, end.id));
     if (start.spouse) parts.push(spouseTerm(project, start.family, start.id));
     const phrase = parts.map((part, index) => index ? contracted(part.phrase) : part.phrase).join(' ');
-    const spelled = { title: phrase.replace(/^(?:l’|le |la )/, ''), phrase };
+    const spelled = { title: phrase.replace(/^(?:l’|le |la |el |the )/, ''), phrase };
     const result = marriage(usual ?? spelled, path);
     if (usual) result.detail = `${phrase[0].toUpperCase()}${phrase.slice(1)} ${ofName(nameA)}.`;
     return result;
   }
   const path = shortestPath(project, a, b);
   return path && {
-    type: 'chain', title: 'liés par plusieurs alliances', sentence: `${nameA} et ${nameB} sont reliés par plusieurs mariages.`,
+    type: 'chain', title: t`liés par plusieurs alliances`, sentence: t`${nameA} et ${nameB} sont reliés par plusieurs mariages.`,
     others: [], steps: chainSteps(project, path), people: path,
   };
 }

@@ -1,3 +1,4 @@
+import { listText, t } from './i18n.js';
 import { buildProject, clearDisproven, formatGedcomDate, formatPlace, gedcomFieldLabel, isDisproven, nameKey } from './gedcom.js';
 import { editableCopy, familyOverview, lineage } from './kinship.js';
 
@@ -12,7 +13,7 @@ const singleTags = new Set(['TYPE', 'DATE', 'TIME', '_HOR', 'PLAC', 'AGE', 'CAUS
 /** Events a person has only once; the two baptism tags mean the same thing. */
 const singleEvents = [['BIRT'], ['BAPM', 'CHR'], ['DEAT'], ['BURI'], ['CREM']];
 const nameParts = new Set(['GIVN', 'SURN', 'NPFX', 'NSFX', 'SPFX']);
-const sexNames = { M: 'Homme', F: 'Femme', X: 'Autre' };
+const sexNames = { M: t`Homme`, F: t`Femme`, X: t`Autre` };
 
 const first = (record, tag) => record?.children.find(child => child.tag === tag);
 const clean = text => text.replace(/[/_]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -135,13 +136,13 @@ function sameFamily(project, id, familyA, familyB) {
 /** Why two records cannot be merged, or an empty string. */
 export function mergeError(project, keepId, dropId) {
   const [kept, other] = [project.people.get(keepId), project.people.get(dropId)];
-  if (!kept || !other) return 'Une des deux fiches n’existe plus.';
-  if (kept === other) return 'Choisis deux fiches différentes.';
+  if (!kept || !other) return t`Une des deux fiches n’existe plus.`;
+  if (kept === other) return t`Choisis deux fiches différentes.`;
   if (lineage(project, keepId, 'up').has(dropId) || lineage(project, dropId, 'up').has(keepId)) {
-    return `${kept.name} et ${other.name} sont en ligne directe : ce sont deux personnes différentes.`;
+    return t`${kept.name} et ${other.name} sont en ligne directe : ce sont deux personnes différentes.`;
   }
   if ([...kept.families].some(family => family.parents.has(keepId) && family.parents.has(dropId))) {
-    return `${kept.name} et ${other.name} forment un couple : ce sont deux personnes différentes.`;
+    return t`${kept.name} et ${other.name} forment un couple : ce sont deux personnes différentes.`;
   }
   return '';
 }
@@ -172,7 +173,7 @@ export function mergePeople(project, keepId, dropId, choices = {}) {
 
   // Name and sex.
   const [ownName, otherName] = [first(kept, 'NAME'), first(other, 'NAME')];
-  if (row('NAME', 'Nom', 'NAME', ownName, otherName)) {
+  if (row('NAME', t`Nom`, 'NAME', ownName, otherName)) {
     if (ownName) {
       const extra = ownName.children.filter(child => !nameParts.has(child.tag));
       Object.assign(ownName, { value: otherName.value, children: otherName.children });
@@ -180,7 +181,7 @@ export function mergePeople(project, keepId, dropId, choices = {}) {
     } else kept.children.unshift(otherName);
   } else for (const child of otherName?.children ?? []) if (!nameParts.has(child.tag)) absorbChild(ownName, child);
   const known = node => node && node.value.trim() !== 'U' ? node : undefined;
-  if (row('SEX', 'Sexe', 'SEX', known(first(kept, 'SEX')), known(first(other, 'SEX')))) {
+  if (row('SEX', t`Sexe`, 'SEX', known(first(kept, 'SEX')), known(first(other, 'SEX')))) {
     const value = first(other, 'SEX').value;
     if (first(kept, 'SEX')) first(kept, 'SEX').value = value;
     else kept.children.splice(kept.children.findIndex(child => child.tag === 'NAME') + 1, 0, { tag: 'SEX', value, children: [] });
@@ -196,7 +197,7 @@ export function mergePeople(project, keepId, dropId, choices = {}) {
     for (const tag of singleTags) {
       const [a, b] = [mine[0], theirs[0]].map(node => node && first(node, tag));
       const label = tag === 'DATE' || tag === 'PLAC' ? '' : gedcomFieldLabel(b ?? a ?? { tag, value: '' }, tags[0]);
-      if (row(`${tags[0]}.${tag}`, label ? `${event} · ${label}` : tag === 'PLAC' ? `${event} · Lieu` : event, tag, a, b)) taken.add(tag);
+      if (row(`${tags[0]}.${tag}`, label ? `${event} · ${label}` : tag === 'PLAC' ? `${event} · ${t`Lieu`}` : event, tag, a, b)) taken.add(tag);
     }
     if (!theirs.length) continue;
     done.add(theirs[0]);
@@ -220,9 +221,9 @@ export function mergePeople(project, keepId, dropId, choices = {}) {
 
   const warnings = [];
   const couples = familyOverview(merged, keepId).origins.filter(item => item.parents.length)
-    .map(item => item.parents.map(id => merged.people.get(id).name).join(' et '));
+    .map(item => listText(item.parents.map(id => merged.people.get(id).name)));
   if (couples.length > 1) {
-    warnings.push(`Les deux fiches n’ont pas les mêmes parents (${couples.join(' ; ')}). Si ces parents sont aussi en double, fusionne-les ensuite : les deux familles n’en feront plus qu’une.`);
+    warnings.push(t`Les deux fiches n’ont pas les mêmes parents (${couples.join(' ; ')}). Si ces parents sont aussi en double, fusionne-les ensuite : les deux familles n’en feront plus qu’une.`);
   }
   return { project: merged, id: keepId, rows, warnings };
 }

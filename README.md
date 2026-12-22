@@ -71,9 +71,19 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 
 `/arbres`, `/reglages`, `/raccourcis`, `/compte` et `/securite` marchent aussi sans `/arbre/…`, sur le dernier arbre ouvert ; `/connexion` et `/inscription`, sur la page d’accueil. Les adresses ne contiennent que des numéros de fiche, jamais de nom : le nom ou le lieu d’une liste est après le `#`, que le navigateur n’envoie pas au serveur. Le format est décrit dans [`src/router.js`](src/router.js), et l’historique du navigateur est tenu par [`src/navigation.js`](src/navigation.js).
 
+## Langues
+
+L’application existe en français, en anglais et en espagnol. La langue se choisit dans les réglages ; changer de langue recharge la page.
+
+- Le code est écrit en français, et chaque texte français est la clé de ses traductions : `` t`Ajouter ${nom}` `` cherche `Ajouter {0}` dans `src/lang/en.js` et `src/lang/es.js`. Un texte qui dépend d’un nombre s’écrit `tn(nombre, '{n} personne', '{n} personnes')`, et `` t`Taille|impression` `` distingue deux sens d’un même mot. Tout est expliqué dans `src/i18n.js`.
+- `npm test` échoue si un texte n’a pas ses deux traductions.
+- Les mots des dates, affichés et saisis, sont dans `src/date-words.js` ; les liens de parenté, dans `src/relationship.js` (français), `src/kin-words.js` et `src/pages/kin-terms.js`.
+- Première visite (`src/language.js`) : l’accueil est en français et propose la langue du navigateur ; les autres adresses s’ouvrent dans la langue du navigateur ; une page du site ouvre l’application dans sa langue.
+- Le serveur répond en français, et le navigateur traduit ses messages. Les adresses restent en français.
+
 ## Pages du site et référencement
 
-Autour de l’application, des pages ont leur propre HTML, écrit au moment du build (`build/pages.js`) et lisible sans JavaScript : accueil, ouverture d’un GEDCOM, lien de parenté, calendrier républicain, arbre vierge à imprimer, en français, anglais et espagnol, et une page Cent Familles en français. L’application elle-même reste en français.
+Autour de l’application, des pages ont leur propre HTML, écrit au moment du build (`build/pages.js`) et lisible sans JavaScript : accueil, ouverture d’un GEDCOM, lien de parenté, calendrier républicain, arbre vierge à imprimer, en français, anglais et espagnol, et une page Cent Familles en français.
 
 - Textes : `src/pages/content-fr.js`, `-en.js`, `-es.js`. Adresses et liens du bas de page : `src/pages/footer.js`. Outils : `src/pages/widgets.js` (HTML) et `src/pages/site.js` (navigateur).
 - `robots.txt`, `sitemap.xml`, les langues et les balises de partage sont écrits par `src/pages/render.js`. L’adresse officielle de l’accueil et l’interdiction d’indexer `/arbre/…` et les écrans du compte sont dans `public/_headers`.

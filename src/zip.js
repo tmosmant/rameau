@@ -1,4 +1,7 @@
 // Just enough ZIP to export a tree with its photos and read it back (GEDZIP layout: gedcom.ged + files).
+
+import { t } from './i18n.js';
+
 const table = Uint32Array.from({ length: 256 }, (_, index) => {
   let value = index;
   for (let bit = 0; bit < 8; bit++) value = value & 1 ? (value >>> 1) ^ 0xedb88320 : value >>> 1;
@@ -45,7 +48,7 @@ export function writeZip(entries) {
   return new Blob([...parts, ...directory, new Uint8Array(end.buffer)], { type: 'application/zip' });
 }
 
-const broken = () => new Error('Cette archive ZIP est abîmée ou utilise un format non pris en charge.');
+const broken = () => new Error(t`Cette archive ZIP est abîmée ou utilise un format non pris en charge.`);
 
 /** Lists an archive as [{ path, size, read() }]; files are only decompressed when read. */
 export function readZip(bytes) {

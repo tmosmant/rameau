@@ -1,3 +1,5 @@
+import { dateWords, linkDate, monthNumbers } from './date-words.js';
+import { t } from './i18n.js';
 import { eventChildren } from './events.js';
 import { buildProject, formatGedcomDate, formatPlace, freeId, gedcomFieldLabel, readableCode, surnameOf } from './gedcom.js';
 import { linkPeople } from './kinship.js';
@@ -14,66 +16,66 @@ const godparents = ['_GDD', '_GMM'];
 
 /** Sub-fields an event or fact card can show, in display order. */
 export const fieldKinds = {
-  TYPE: { label: 'Nom de l’événement', placeholder: 'Service militaire, communion…' },
-  DATE: { label: 'Date', kind: 'date', placeholder: '12/03/1890, vers 1890…' },
-  TIME: { label: 'Heure', kind: 'time', placeholder: '14:30' },
-  PLAC: { label: 'Lieu', kind: 'place', placeholder: 'Ville, département…' },
-  AGE: { label: 'Âge', placeholder: '42 ans' },
-  CAUS: { label: 'Cause' },
-  AGNC: { label: 'Circonstances' },
-  _GDD: { label: 'Parrain', kind: 'person' },
-  _GMM: { label: 'Marraine', kind: 'person' },
-  _WT1: { label: 'Témoin', kind: 'person' },
-  _WT2: { label: 'Second témoin', kind: 'person' },
-  _WGT: { label: 'Poids', placeholder: '3,2 kg' },
-  _SIZ: { label: 'Taille', placeholder: '50 cm' },
-  NOTE: { label: 'Note', kind: 'text' },
+  TYPE: { label: t`Nom de l’événement`, placeholder: t`Service militaire, communion…` },
+  DATE: { label: t`Date`, kind: 'date', placeholder: t`12/03/1890, vers 1890…` },
+  TIME: { label: t`Heure`, kind: 'time', placeholder: '14:30' },
+  PLAC: { label: t`Lieu`, kind: 'place', placeholder: t`Ville, département…` },
+  AGE: { label: t`Âge`, placeholder: t`42 ans` },
+  CAUS: { label: t`Cause` },
+  AGNC: { label: t`Circonstances` },
+  _GDD: { label: t`Parrain`, kind: 'person' },
+  _GMM: { label: t`Marraine`, kind: 'person' },
+  _WT1: { label: t`Témoin`, kind: 'person' },
+  _WT2: { label: t`Second témoin`, kind: 'person' },
+  _WGT: { label: t`Poids`, placeholder: t`3,2 kg` },
+  _SIZ: { label: t`Taille`, placeholder: '50 cm' },
+  NOTE: { label: t`Note`, kind: 'text' },
 };
 
 const event = (label, more = ['TIME', ...witnesses, 'NOTE'], extra = {}) =>
   ({ label, fields: ['DATE', 'PLAC'], more, ...extra });
 const fact = (label, valueLabel, placeholder) =>
   ({ label, group: 'facts', valueLabel, placeholder, fields: ['DATE', 'PLAC'], more: ['NOTE'] });
-const baptism = () => event('Baptême', ['TIME', ...godparents, ...witnesses, 'NOTE']);
+const baptism = () => event(t`Baptême`, ['TIME', ...godparents, ...witnesses, 'NOTE']);
 
 /** What can be recorded about a person or a union. */
 export const itemKinds = {
-  BIRT: event('Naissance', ['TIME', '_WGT', '_SIZ', ...witnesses, 'NOTE'], { single: true }),
+  BIRT: event(t`Naissance`, ['TIME', '_WGT', '_SIZ', ...witnesses, 'NOTE'], { single: true }),
   CHR: baptism(),
   BAPM: baptism(),
-  CONF: event('Confirmation', [...godparents, 'NOTE']),
-  FCOM: event('Première communion'),
-  DEAT: event('Décès', ['TIME', 'AGE', 'CAUS', 'AGNC', ...witnesses, 'NOTE'], { single: true }),
-  BURI: event('Inhumation', ['TIME', 'NOTE']),
-  CREM: event('Crémation', ['NOTE']),
-  GRAD: event('Diplôme', ['NOTE']),
-  ORDN: event('Ordination', ['NOTE']),
-  NATU: event('Naturalisation', ['NOTE']),
-  EMIG: event('Émigration', ['NOTE']),
-  IMMI: event('Immigration', ['NOTE']),
-  CENS: event('Recensement', ['NOTE']),
-  WILL: event('Testament', ['NOTE']),
-  PROB: event('Homologation du testament', ['NOTE']),
-  RETI: event('Retraite', ['NOTE']),
-  EVEN: event('Autre événement', ['TIME', ...witnesses, 'NOTE'], { typed: true }),
-  OCCU: fact('Profession', 'Métier', 'Menuisier, institutrice…'),
-  RESI: { label: 'Résidence', group: 'facts', fields: ['PLAC', 'DATE'], more: ['NOTE'] },
-  EDUC: fact('Études', 'Formation'),
-  TITL: fact('Titre', 'Titre', 'Docteur, comte…'),
-  RELI: fact('Religion', 'Religion'),
-  NATI: fact('Nationalité', 'Nationalité'),
-  DSCR: fact('Description physique', 'Description'),
+  CONF: event(t`Confirmation`, [...godparents, 'NOTE']),
+  FCOM: event(t`Première communion`),
+  DEAT: event(t`Décès`, ['TIME', 'AGE', 'CAUS', 'AGNC', ...witnesses, 'NOTE'], { single: true }),
+  BURI: event(t`Inhumation`, ['TIME', 'NOTE']),
+  CREM: event(t`Crémation`, ['NOTE']),
+  GRAD: event(t`Diplôme`, ['NOTE']),
+  ORDN: event(t`Ordination`, ['NOTE']),
+  NATU: event(t`Naturalisation`, ['NOTE']),
+  EMIG: event(t`Émigration`, ['NOTE']),
+  IMMI: event(t`Immigration`, ['NOTE']),
+  CENS: event(t`Recensement`, ['NOTE']),
+  WILL: event(t`Testament`, ['NOTE']),
+  PROB: event(t`Homologation du testament`, ['NOTE']),
+  RETI: event(t`Retraite`, ['NOTE']),
+  EVEN: event(t`Autre événement`, ['TIME', ...witnesses, 'NOTE'], { typed: true }),
+  OCCU: fact(t`Profession`, t`Métier`, t`Menuisier, institutrice…`),
+  RESI: { label: t`Résidence`, group: 'facts', fields: ['PLAC', 'DATE'], more: ['NOTE'] },
+  EDUC: fact(t`Études`, t`Formation`),
+  TITL: fact(t`Titre`, t`Titre`, t`Docteur, comte…`),
+  RELI: fact(t`Religion`, t`Religion`),
+  NATI: fact(t`Nationalité`, t`Nationalité`),
+  DSCR: fact(t`Description physique`, t`Description`),
 };
 
 export const unionKinds = {
-  ENGA: event('Fiançailles', ['NOTE']),
-  MARB: event('Publication des bans', ['NOTE']),
-  MARC: event('Contrat de mariage', ['NOTE']),
-  MARR: event('Mariage', ['TIME', ...witnesses, 'NOTE']),
-  DIVF: event('Demande de divorce', ['NOTE']),
-  DIV: event('Divorce', ['NOTE']),
-  ANUL: event('Annulation', ['NOTE']),
-  EVEN: event('Autre événement', ['TIME', ...witnesses, 'NOTE'], { typed: true }),
+  ENGA: event(t`Fiançailles`, ['NOTE']),
+  MARB: event(t`Publication des bans`, ['NOTE']),
+  MARC: event(t`Contrat de mariage`, ['NOTE']),
+  MARR: event(t`Mariage`, ['TIME', ...witnesses, 'NOTE']),
+  DIVF: event(t`Demande de divorce`, ['NOTE']),
+  DIV: event(t`Divorce`, ['NOTE']),
+  ANUL: event(t`Annulation`, ['NOTE']),
+  EVEN: event(t`Autre événement`, ['TIME', ...witnesses, 'NOTE'], { typed: true }),
 };
 
 export const kindsFor = scope => scope === 'union' ? unionKinds : itemKinds;
@@ -83,21 +85,15 @@ const memberTags = new Set(['HUSB', 'WIFE', 'PART', 'CHIL']);
 // Dates: GEDCOM <-> what people type.
 
 const gedcomMonths = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-const frenchMonths = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
-const monthWords = {
-  janvier: 1, janv: 1, jan: 1, fevrier: 2, fevr: 2, fev: 2, feb: 2, mars: 3, mar: 3, avril: 4, avr: 4, apr: 4,
-  mai: 5, may: 5, juin: 6, jun: 6, juillet: 7, juil: 7, jul: 7, aout: 8, aug: 8, septembre: 9, sept: 9, sep: 9,
-  octobre: 10, oct: 10, novembre: 11, nov: 11, decembre: 12, dec: 12,
-};
 const plain = text => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
   .replace(/[’']/g, '\'').replace(/\s+/g, ' ').trim();
 
 function checkedDate(day, month, year, source) {
-  if (month < 1 || month > 12) throw new Error(`La date « ${source} » a un mois invalide.`);
+  if (month < 1 || month > 12) throw new Error(t`La date « ${source} » a un mois invalide.`);
   if (day === undefined) return `${gedcomMonths[month - 1]} ${year}`;
   const date = new Date(Date.UTC(Number(year), month - 1, day));
   date.setUTCFullYear(Number(year));
-  if (date.getUTCDate() !== day) throw new Error(`La date « ${source} » n’existe pas.`);
+  if (date.getUTCDate() !== day) throw new Error(t`La date « ${source} » n’existe pas.`);
   return `${day} ${gedcomMonths[month - 1]} ${year}`;
 }
 
@@ -106,22 +102,25 @@ function simpleDate(text, source) {
   if ((match = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) return checkedDate(Number(match[3]), Number(match[2]), match[1], source);
   if ((match = text.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{3,4})$/))) return checkedDate(Number(match[1]), Number(match[2]), match[3], source);
   if ((match = text.match(/^(\d{1,2})[/.-](\d{3,4})$/))) return checkedDate(undefined, Number(match[1]), match[2], source);
-  if ((match = text.match(/^(\d{1,2})(?:er)? ([a-z]+)\.? (\d{3,4})$/)) && monthWords[match[2]]) {
-    return checkedDate(Number(match[1]), monthWords[match[2]], match[3], source);
+  if ((match = text.match(/^(\d{1,2})(?:er|st|nd|rd|th)? (?:de |of )?([a-z]+)\.?,? (?:del? )?(\d{3,4})$/)) && monthNumbers[match[2]]) {
+    return checkedDate(Number(match[1]), monthNumbers[match[2]], match[3], source);
   }
-  if ((match = text.match(/^([a-z]+)\.? (\d{3,4})$/)) && monthWords[match[1]]) return checkedDate(undefined, monthWords[match[1]], match[2], source);
+  if ((match = text.match(/^([a-z]+)\.? (\d{1,2})(?:st|nd|rd|th)?,? (\d{3,4})$/)) && monthNumbers[match[1]]) {
+    return checkedDate(Number(match[2]), monthNumbers[match[1]], match[3], source);
+  }
+  if ((match = text.match(/^([a-z]+)\.? (?:del? )?(\d{3,4})$/)) && monthNumbers[match[1]]) return checkedDate(undefined, monthNumbers[match[1]], match[2], source);
   if ((match = text.match(/^(\d{3,4})$/))) return match[1];
   return null;
 }
 
 const prefixes = [
-  [/^(?:vers|env\.?|environ|circa|ca\.?|~|abt|about)\s*(.+)$/, 'ABT'],
-  [/^(?:avant|av\.?|bef|before)\s+(.+)$/, 'BEF'],
-  [/^(?:apres|ap\.?|aft|after)\s+(.+)$/, 'AFT'],
-  [/^(?:estime|est)\s+(.+)$/, 'EST'],
-  [/^(?:calcule|cal)\s+(.+)$/, 'CAL'],
-  [/^(?:depuis|a partir de|des|from)\s+(.+)$/, 'FROM'],
-  [/^(?:jusqu'(?:a|au|en)|to)\s+(.+)$/, 'TO'],
+  [/^(?:vers|env\.?|environ|circa|ca\.?|~|abt|about|around|hacia|alrededor de|sobre)\s*(.+)$/, 'ABT'],
+  [/^(?:avant|av\.?|bef|before|antes del?)\s+(.+)$/, 'BEF'],
+  [/^(?:apres|ap\.?|aft|after|despues del?)\s+(.+)$/, 'AFT'],
+  [/^(?:estime|est|estimated|estimado)\s+(.+)$/, 'EST'],
+  [/^(?:calcule|cal|calculated|calculado)\s+(.+)$/, 'CAL'],
+  [/^(?:depuis|a partir de|des|from|since|desde(?: el)?)\s+(.+)$/, 'FROM'],
+  [/^(?:jusqu'(?:a|au|en)|to|until|hasta(?: el)?)\s+(.+)$/, 'TO'],
 ];
 
 /**
@@ -133,11 +132,11 @@ export function parseDateInput(input) {
   if (!source) return { value: '', recognized: true };
   const text = plain(source);
   let match;
-  if ((match = text.match(/^(?:entre|bet)\s+(.+?)\s+(?:et|and)\s+(.+)$/))) {
+  if ((match = text.match(/^(?:entre|bet|between)\s+(.+?)\s+(?:et|and|y)\s+(.+)$/))) {
     const [a, b] = [simpleDate(match[1], source), simpleDate(match[2], source)];
     if (a && b) return { value: `BET ${a} AND ${b}`, recognized: true };
   }
-  if ((match = text.match(/^(?:de|du|from)\s+(.+?)\s+(?:a|au|to)\s+(.+)$/))) {
+  if ((match = text.match(/^(?:du|from|desde(?: el)?|del?)\s+(.+?)\s+(?:au|to|hasta(?: el)?|al?)\s+(.+)$/))) {
     const [a, b] = [simpleDate(match[1], source), simpleDate(match[2], source)];
     if (a && b) return { value: `FROM ${a} TO ${b}`, recognized: true };
   }
@@ -156,7 +155,7 @@ function simpleDateText(gedcom) {
     return `${match[1].padStart(2, '0')}/${String(gedcomMonths.indexOf(match[2]) + 1).padStart(2, '0')}/${match[3]}`;
   }
   if ((match = gedcom.match(/^([A-Z]{3}) (\d{3,4})$/)) && gedcomMonths.includes(match[1])) {
-    return `${frenchMonths[gedcomMonths.indexOf(match[1])]} ${match[2]}`;
+    return linkDate(`${dateWords.months[gedcomMonths.indexOf(match[1])]} ${match[2]}`);
   }
   return /^\d{3,4}$/.test(gedcom) ? gedcom : null;
 }
@@ -172,13 +171,13 @@ export function dateInputText(value) {
   let match;
   if ((match = upper.match(/^BET (.+) AND (.+)$/))) {
     const [a, b] = [simpleDateText(match[1]), simpleDateText(match[2])];
-    if (a && b) text = `entre ${a} et ${b}`;
+    if (a && b) text = `${dateWords.terms.BET} ${a} ${dateWords.terms.AND} ${b}`;
   } else if ((match = upper.match(/^FROM (.+) TO (.+)$/))) {
     const [a, b] = [simpleDateText(match[1]), simpleDateText(match[2])];
-    if (a && b) text = `de ${a} à ${b}`;
+    if (a && b) text = `${dateWords.terms.FROM} ${a} ${dateWords.terms.TO} ${b}`;
   } else if ((match = upper.match(/^(ABT|BEF|AFT|EST|CAL|FROM|TO) (.+)$/))) {
     const date = simpleDateText(match[2]);
-    const words = { ABT: 'vers', BEF: 'avant', AFT: 'après', EST: 'estimé', CAL: 'calculé', FROM: 'depuis', TO: 'jusqu’à' };
+    const words = { ...dateWords.terms, FROM: dateWords.since, TO: dateWords.until };
     if (date) text = `${words[match[1]]} ${date}`;
   } else {
     text = simpleDateText(upper);
@@ -198,7 +197,7 @@ export function describeDateInput(input) {
     const { value, recognized } = parseDateInput(input);
     return recognized
       ? { text: formatGedcomDate(value), error: false }
-      : { text: 'Format non reconnu : la date sera gardée telle quelle.', error: false, warning: true };
+      : { text: t`Format non reconnu : la date sera gardée telle quelle.`, error: false, warning: true };
   } catch (error) {
     return { text: error.message, error: true };
   }
@@ -279,9 +278,9 @@ function describeNode(child, project, parentTag) {
   const target = project.records.get(child.value);
   const label = gedcomFieldLabel(child, parentTag);
   if (!target) return { label, linked: '' };
-  if (target.tag === 'INDI') return { label, linked: project.people.get(target.id)?.name || 'Personne' };
+  if (target.tag === 'INDI') return { label, linked: project.people.get(target.id)?.name || t`Personne` };
   const title = first(target, 'TITL')?.value || first(target, 'FILE')?.value || target.value || first(target, 'NAME')?.value || '';
-  return { label, linked: title.trim() || 'Fiche liée' };
+  return { label, linked: title.trim() || t`Fiche liée` };
 }
 
 function summarize(children, project, parentTag, depth = 0) {
@@ -341,7 +340,7 @@ function readItem(child, index, scope, project, family) {
 function itemLabel(child, kind, family, project) {
   if (child.tag === 'MARR' && family && /^CENT FAMILLES\b/i.test(project.software)) {
     const marriages = family.children.filter(item => item.tag === 'MARR');
-    if (marriages.length === 2) return child === marriages[0] ? 'Mariage civil' : 'Mariage religieux';
+    if (marriages.length === 2) return child === marriages[0] ? t`Mariage civil` : t`Mariage religieux`;
   }
   return kind.label;
 }
@@ -362,13 +361,13 @@ function readRecord(record, scope, project, family) {
 /** Everything the editor shows for a person, or an empty form for a new one. */
 export function readPersonForm(project, id = null, prefill = {}) {
   const record = id ? project.people.get(id)?.node : null;
-  if (id && !record) throw new Error('Cette fiche n’existe plus.');
+  if (id && !record) throw new Error(t`Cette fiche n’existe plus.`);
   const person = record ? readRecord(record, 'person', project) : { items: [], notes: [], extras: [] };
   const unions = record ? [...project.families.values()]
     .filter(family => family.parents.has(id) && !family.children.has(id))
     .map(family => ({
       familyId: family.id,
-      partners: [...family.parents].filter(other => other !== id).map(other => project.people.get(other)?.name || 'Personne sans nom'),
+      partners: [...family.parents].filter(other => other !== id).map(other => project.people.get(other)?.name || t`Personne sans nom`),
       ...readRecord(family.node, 'union', project, family.node),
     })) : [];
   const name = nameParts(first(record, 'NAME'));
@@ -391,7 +390,7 @@ export function readPersonForm(project, id = null, prefill = {}) {
 /** A new, empty card for an event or fact. */
 export function newItem(tag, scope = 'person') {
   const kind = kindsFor(scope)[tag];
-  if (!kind) throw new Error(`Type d’information inconnu : ${tag}.`);
+  if (!kind) throw new Error(t`Type d’information inconnu : ${tag}.`);
   return {
     uid: nextUid(), index: null, tag, scope, label: kind.label, value: '', residenceInValue: false,
     fields: Object.fromEntries(['TYPE', ...kind.fields, ...kind.more].map(field => [field, ''])),
@@ -448,7 +447,7 @@ function writeField(target, tag, input, context, uid) {
   }
   if (tag === 'PLAC') return updateValue(target, first(target, 'PLAC'), 'PLAC', placeValue(value, context));
   if (tag === 'NOTE') {
-    if (pointer.test(value)) throw fieldError('Ajoute du texte à la note pour la distinguer d’une référence GEDCOM.', uid, 'NOTE');
+    if (pointer.test(value)) throw fieldError(t`Ajoute du texte à la note pour la distinguer d’une référence GEDCOM.`, uid, 'NOTE');
     const note = target.children.find(child => child.tag === 'NOTE' && !pointer.test(child.value));
     return updateValue(target, note, 'NOTE', value);
   }
@@ -480,7 +479,7 @@ function itemIsEmpty(item) {
 
 /** What to write after SOUR: a link to a source record where the file uses them, plain text otherwise. */
 function citationValue(text, context, uid) {
-  if (pointer.test(text)) throw fieldError('Ajoute du texte à la source pour la distinguer d’une référence GEDCOM.', uid, 'SOUR');
+  if (pointer.test(text)) throw fieldError(t`Ajoute du texte à la source pour la distinguer d’une référence GEDCOM.`, uid, 'SOUR');
   const { records, roots } = context;
   const sources = roots.filter(record => record.id && record.tag === 'SOUR');
   const known = sources.find(record => sourceTitle(record) === text);
@@ -518,7 +517,7 @@ function writeItem(target, item, original, context) {
   const removed = new Set();
   writeExtras([...target.children], item.extras, original?.extras ?? [], removed);
   writeSources(target, item, original, context);
-  if (kind.typed && !item.fields.TYPE.trim()) throw fieldError('Donne un nom à cet événement.', item.uid, 'TYPE');
+  if (kind.typed && !item.fields.TYPE.trim()) throw fieldError(t`Donne un nom à cet événement.`, item.uid, 'TYPE');
   if (kind.valueLabel && item.value !== (original?.value ?? '')) target.value = item.value.trim();
   for (const tag of ['TYPE', ...kind.fields, ...kind.more]) {
     const value = item.fields[tag] ?? '';
@@ -562,7 +561,7 @@ function writeRecord(record, part, initialPart, scope, context) {
   for (const note of part.notes) {
     if (note.index === null || note.text === initialNotes.get(note.index)?.text) continue;
     const text = note.text.replace(/\s+$/, '');
-    if (pointer.test(text)) throw fieldError('Ajoute du texte à la note pour la distinguer d’une référence GEDCOM.', note.uid, 'text');
+    if (pointer.test(text)) throw fieldError(t`Ajoute du texte à la note pour la distinguer d’une référence GEDCOM.`, note.uid, 'text');
     if (!text && !originalChildren[note.index].children.length) removed.add(originalChildren[note.index]);
     else originalChildren[note.index].value = text;
   }
@@ -578,7 +577,7 @@ function writeRecord(record, part, initialPart, scope, context) {
   insertNew(record, created, scope);
   for (const note of part.notes) {
     if (note.index !== null || !note.text.trim()) continue;
-    if (pointer.test(note.text.trim())) throw fieldError('Ajoute du texte à la note pour la distinguer d’une référence GEDCOM.', note.uid, 'text');
+    if (pointer.test(note.text.trim())) throw fieldError(t`Ajoute du texte à la note pour la distinguer d’une référence GEDCOM.`, note.uid, 'text');
     const position = record.children.findIndex(child => child.tag === 'CHAN');
     record.children.splice(position < 0 ? record.children.length : position, 0, node('NOTE', note.text.replace(/\s+$/, '')));
   }
@@ -593,7 +592,7 @@ function writeName(person, name, initial) {
   const changed = key => name[key].trim() !== initial[key];
   for (const key of ['given', 'surname', 'suffix']) {
     if (changed(key) && /[/\r\n]/.test(name[key])) {
-      throw fieldError('Le prénom, le nom et le suffixe doivent tenir sur une ligne, sans barre oblique.', 'name', key);
+      throw fieldError(t`Le prénom, le nom et le suffixe doivent tenir sur une ligne, sans barre oblique.`, 'name', key);
     }
   }
   let record = first(person, 'NAME');
@@ -618,12 +617,12 @@ function writeName(person, name, initial) {
 /** Saves an edited form. Returns the new project and the id of the person. */
 export function savePersonForm(project, form, initial, relationship) {
   if (!form.name.given.trim() && !form.name.surname.trim()) {
-    throw fieldError('Saisis au moins un prénom ou un nom.', 'name', 'given');
+    throw fieldError(t`Saisis au moins un prénom ou un nom.`, 'name', 'given');
   }
   const roots = structuredClone(project.roots);
   const records = new Map(roots.filter(item => item.id).map(item => [item.id, item]));
   const existing = form.id ? records.get(form.id) : null;
-  if (form.id && !existing) throw new Error('Cette fiche n’existe plus.');
+  if (form.id && !existing) throw new Error(t`Cette fiche n’existe plus.`);
   const person = existing ?? node('INDI', '', [], freeId(roots, 'I'));
   const version = first(first(roots.find(item => item.tag === 'HEAD'), 'GEDC'), 'VERS')?.value ?? '';
   const context = {

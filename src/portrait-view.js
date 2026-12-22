@@ -1,3 +1,4 @@
+import { t } from './i18n.js';
 import { addMedia, clearPortrait, cropOfLink, portraitChoices, portraitOf, setPortrait } from './media.js';
 import { prepareFile } from './media-view.js';
 import { cropOf, fitFrame, frameOf, resizeFrame, sideAt, zoomOf } from './portrait-crop.js';
@@ -15,27 +16,27 @@ export function createPortrait(dialog, host) {
 
   dialog.innerHTML = `
     <header class="editor-head">
-      <div class="editor-heading"><h2 id="portrait-title">Photo de profil</h2><p class="sheet-meta"></p></div>
-      <button class="icon-button" type="button" data-close aria-label="Fermer">${icon('x')}</button>
+      <div class="editor-heading"><h2 id="portrait-title">${t`Photo de profil`}</h2><p class="sheet-meta"></p></div>
+      <button class="icon-button" type="button" data-close aria-label="${t`Fermer`}">${icon('x')}</button>
     </header>
     <div class="sheet-body portrait-body">
-      <div class="portrait-stage" tabindex="0" role="group" aria-label="Cadrage de la photo : flèches pour déplacer, plus et moins pour zoomer">
+      <div class="portrait-stage" tabindex="0" role="group" aria-label="${t`Cadrage de la photo : flèches pour déplacer, plus et moins pour zoomer`}">
         <img alt="" draggable="false" hidden><span class="portrait-ring" aria-hidden="true"></span><p></p>
       </div>
       <div class="portrait-zoom">
-        <button type="button" class="icon-button" data-zoom="-1" aria-label="Dézoomer">${icon('minus')}</button>
-        <input type="range" min="0" max="1" step="0.01" value="0" aria-label="Zoom">
-        <button type="button" class="icon-button" data-zoom="1" aria-label="Zoomer">${icon('plus')}</button>
+        <button type="button" class="icon-button" data-zoom="-1" aria-label="${t`Dézoomer`}">${icon('minus')}</button>
+        <input type="range" min="0" max="1" step="0.01" value="0" aria-label="${t`Zoom`}">
+        <button type="button" class="icon-button" data-zoom="1" aria-label="${t`Zoomer`}">${icon('plus')}</button>
       </div>
-      <div class="portrait-choices" role="group" aria-label="Choisir la photo"></div>
+      <div class="portrait-choices" role="group" aria-label="${t`Choisir la photo`}"></div>
       <input type="file" accept="image/*" hidden>
     </div>
     <p class="media-error" role="alert"></p>
     <footer class="editor-foot"><div class="editor-foot-row">
-      <button type="button" class="delete-link" data-clear title="La photo reste dans la fiche">${icon('user')} Retirer</button>
+      <button type="button" class="delete-link" data-clear title="${t`La photo reste dans la fiche`}">${icon('user')} ${t`Retirer`}</button>
       <div class="editor-buttons">
-        <button type="button" class="secondary" data-close>Annuler</button>
-        <button type="button" class="import" data-save>Enregistrer</button>
+        <button type="button" class="secondary" data-close>${t`Annuler`}</button>
+        <button type="button" class="import" data-save>${t`Enregistrer`}</button>
       </div>
     </div></footer>`;
   const stage = $('.portrait-stage');
@@ -67,8 +68,8 @@ export function createPortrait(dialog, host) {
 
   function renderChoices() {
     const list = state.choices;
-    $('.portrait-choices').innerHTML = `${list.map(({ key, item }) => `<button type="button" class="media-thumb" data-choice="${html(String(key))}" aria-pressed="${key === state.key}" aria-label="${html(item?.label || (item ? 'Photo' : 'Nouvelle photo'))}" title="${html(item?.label || (item ? 'Photo' : 'Nouvelle photo'))}"><span class="media-frame">${icon('image')}</span></button>`).join('')}
-      ${host.canAdd() ? `<button type="button" class="media-thumb portrait-add" data-add><span class="media-frame">${icon('image-plus')}<span>${list.length ? 'Ajouter' : 'Choisir une photo'}</span></span></button>` : ''}`;
+    $('.portrait-choices').innerHTML = `${list.map(({ key, item }) => `<button type="button" class="media-thumb" data-choice="${html(String(key))}" aria-pressed="${key === state.key}" aria-label="${html(item?.label || (item ? t`Photo` : t`Nouvelle photo`))}" title="${html(item?.label || (item ? t`Photo` : t`Nouvelle photo`))}"><span class="media-frame">${icon('image')}</span></button>`).join('')}
+      ${host.canAdd() ? `<button type="button" class="media-thumb portrait-add" data-add><span class="media-frame">${icon('image-plus')}<span>${list.length ? t`Ajouter` : t`Choisir une photo`}</span></span></button>` : ''}`;
     for (const button of dialog.querySelectorAll('[data-choice]')) {
       const choice = list.find(({ key }) => String(key) === button.dataset.choice);
       choice.source().then(source => {
@@ -86,7 +87,7 @@ export function createPortrait(dialog, host) {
     for (const button of dialog.querySelectorAll('[data-choice]')) button.setAttribute('aria-pressed', String(button.dataset.choice === String(key)));
     const choice = current();
     $('.portrait-body').classList.toggle('is-empty', !choice);
-    say(choice ? 'Chargement…' : 'Aucune photo pour l’instant.');
+    say(choice ? t`Chargement…` : t`Aucune photo pour l’instant.`);
     draw();
     if (!choice) return;
     try {
@@ -102,7 +103,7 @@ export function createPortrait(dialog, host) {
       say('');
       draw();
     } catch (error) {
-      if (state === mine && state.key === key) say(error.name === 'EncodingError' ? 'Cette photo est illisible.' : error.message || 'Cette photo est introuvable.');
+      if (state === mine && state.key === key) say(error.name === 'EncodingError' ? t`Cette photo est illisible.` : error.message || t`Cette photo est introuvable.`);
     }
   }
 
@@ -142,7 +143,7 @@ export function createPortrait(dialog, host) {
     try {
       const prepared = await prepareFile(file);
       if (state !== mine) return;
-      if (!prepared.blob.type.startsWith('image/')) throw new Error('Choisis une photo, pas un PDF.');
+      if (!prepared.blob.type.startsWith('image/')) throw new Error(t`Choisis une photo, pas un PDF.`);
       if (state.fresh) URL.revokeObjectURL(state.fresh);
       const source = state.fresh = URL.createObjectURL(prepared.blob);
       state.choices = [{ key: 'new', file: prepared, source: async () => source }, ...state.choices.filter(({ key }) => key !== 'new')];
@@ -151,7 +152,7 @@ export function createPortrait(dialog, host) {
       show('new');
       stage.focus();
     } catch (error) {
-      if (state === mine) $('.media-error').textContent = error.message || 'Impossible de lire cette photo.';
+      if (state === mine) $('.media-error').textContent = error.message || t`Impossible de lire cette photo.`;
     }
   }
 
@@ -167,7 +168,7 @@ export function createPortrait(dialog, host) {
       host.refresh();
     } catch (error) {
       state.busy = false;
-      $('.media-error').textContent = error.message || 'Impossible d’enregistrer cette photo.';
+      $('.media-error').textContent = error.message || t`Impossible d’enregistrer cette photo.`;
       draw();
     }
   }
