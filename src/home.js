@@ -1,7 +1,7 @@
 // The home page, at /bienvenue: what Rameau is, and the ways in.
 // Its picture is the example tree drawn as a map of lines: one line for each life, from left to right along the years.
 
-const at = year => Math.round(70 + (year - 1925) * 12.1);
+export const at = year => Math.round(70 + (year - 1925) * 12.1);
 const edge = 1400;
 const bend = (x1, y1, x2, y2) => `C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}`;
 
@@ -32,8 +32,8 @@ function lifeMap() {
     const path = [`M${start} ${from ?? y}`, from === undefined ? '' : bend(start, from, settled, y),
       wedding ? `H${at(wedding) - 60}${bend(at(wedding) - 60, y, at(wedding) - 8, after)}` : '', `H${end}`].join('');
     const finalY = after ?? y;
-    return `<a class="map-life is-${tone} g${birth < 1950 ? 0 : birth < 1980 ? 1 : 2}" href="/arbre/exemple/personne/${id}" aria-label="Ouvrir la fiche de ${name}, dans l’arbre d’exemple">
-      <path class="map-touch" d="${path}"/><path class="map-line" pathLength="1" d="${path}"/>
+    return `<a class="map-life is-${tone}" href="/arbre/exemple/personne/${id}" aria-label="Ouvrir la fiche de ${name}, dans l’arbre d’exemple">
+      <path class="map-touch" d="${path}"/><path class="map-line" d="${path}"/>
       ${death ? `<path class="map-end" d="M${end} ${finalY - 9}V${finalY + 9}"/>` : ''}
       <circle cx="${start}" cy="${from ?? y}" r="6"/>
       <text x="${from === undefined ? start - 6 : settled + 8}" y="${y - 13}"><tspan>${name}</tspan> ${death ? `${birth} – ${death}` : birth}</text></a>`;
@@ -41,8 +41,10 @@ function lifeMap() {
   const stations = weddings.map(({ year, top, bottom, label, after }) => `<g class="map-wedding"><rect x="${at(year) - 9}" y="${top - 9}" width="18" height="${bottom - top + 18}" rx="9"/>
     <text x="${at(year) + (after ? -12 : 9)}" y="${label}"${after ? ' class="is-after"' : ''}>Mariage, ${year}</text></g>`).join('');
   return `<div class="home-map-wrap"><div class="home-map" tabindex="0" role="group" aria-label="Trois générations de l’arbre d’exemple, de 1928 à aujourd’hui">
-    <svg viewBox="0 0 1366 384">${years}${lines}${stations}</svg></div>
-    <p class="home-map-link"><a href="/arbre/exemple/ancetres/I8?forme=frise">Ouvrir cette frise</a></p></div>`;
+    <svg viewBox="0 0 1366 384"><defs><clipPath id="map-time"><rect y="-20" width="1366" height="424"/></clipPath></defs>
+      ${years}<g clip-path="url(#map-time)">${lines}${stations}</g>
+      <g class="map-now" aria-hidden="true"><path d="M0 24V352"/><rect x="-27" y="0" width="54" height="25" rx="12.5"/><text y="17.5"></text></g></svg></div>
+    <p class="home-map-link"><button class="home-map-play" type="button">Rejouer</button><a href="/arbre/exemple/ancetres/I8?forme=frise">Ouvrir cette frise</a></p></div>`;
 }
 
 function fanPicture() {
@@ -73,9 +75,9 @@ export function homeMarkup(icon) {
         <a id="welcome-sign-in" class="home-second" href="/api/auth/login">${icon('log-in')} Se connecter</a>
       </header>
       <div class="home-words">
-        <h1 id="welcome-title">D’où viens-tu&nbsp;?</h1>
+        <h1 id="welcome-title">Ton arbre généalogique, simple et gratuit</h1>
         <div>
-          <p class="home-lead">Chaque vie est une ligne. Rameau les relie : parents, cousins, photos et histoires, toute ta famille sur un seul arbre.</p>
+          <p class="home-lead">Ajoute tes parents, tes grands-parents, tes cousins, avec leurs photos et leurs histoires. Tu peux commencer tout de suite, même sans compte.</p>
           <p id="welcome-notice" class="home-notice" role="status" hidden></p>
           <div class="home-actions">
             <button id="welcome-continue" type="button" class="home-main" hidden>${icon('arrow-right')} <span></span></button>
@@ -103,7 +105,7 @@ export function homeMarkup(icon) {
         <h3>Avec un compte</h3>
         <p>Tes arbres te suivent sur tous tes appareils, et tu les partages avec tes proches. Un email et un mot de passe suffisent, ou une passkey (Touch ID, Face ID).</p>
       </div>
-      <p class="home-format">Dans les deux cas, tu importes et tu exportes tes fichiers GEDCOM, le format que lisent tous les logiciels de généalogie.</p>
+      <p class="home-format">C’est gratuit dans les deux cas. Tu importes et tu exportes tes fichiers GEDCOM, le format que lisent tous les logiciels de généalogie.</p>
     </div>
   </section>`;
 }

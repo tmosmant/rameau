@@ -20,7 +20,8 @@ import { createAuth } from './auth-view.js';
 import { emailCodeUrl, signOutAccount } from './account.js';
 import { addMedia, mediaFolder, mediaItems, storedNames } from './media.js';
 import { deleteFile, forgetTree, readFile, writeFile } from './media-store.js';
-import { homeMarkup } from './home.js';
+import { at as homeMapYear, homeMarkup } from './home.js';
+import { createHomeMap } from './home-map.js';
 import { neighbour, shortcutFor, shortcutHelp } from './shortcuts.js';
 import { setMarkup } from './markup.js';
 import { createMedia } from './media-view.js';
@@ -2547,18 +2548,22 @@ async function signOut() {
 // Without an account or a tree on this device, Rameau starts by explaining the two ways to use it.
 // waiting: the route it stands in front of, whose address stays, so that signing in leads there.
 let waitingRoute = null;
+const homeMap = createHomeMap($('.home-map-wrap'), homeMapYear);
+
 function showWelcome(notice = '', waiting = null) {
   waitingRoute = waiting;
   $('#welcome-notice').textContent = notice;
   $('#welcome-notice').hidden = !notice;
   renderWelcome();
   $('#welcome').hidden = false;
+  if (!document.body.classList.contains('welcoming')) homeMap.show();
   document.body.classList.add('welcoming');
   closeWindows();
   navigation.sync();
 }
 function hideWelcome() {
   waitingRoute = null;
+  homeMap.stop();
   $('#welcome').hidden = true;
   document.body.classList.remove('welcoming');
   syncProfile();
@@ -2854,7 +2859,7 @@ const navigation = createNavigation({
   title(route) {
     const top = route.windows?.at(-1);
     const screen = top && opened.at(-1);
-    if (!screen && (route.welcome || waitingRoute)) return 'Rameau — Arbre généalogique';
+    if (!screen && (route.welcome || waitingRoute)) return 'Rameau — Arbre généalogique simple et gratuit';
     return `${screen ? screen.title(top) : data.people.get(activePersonId())?.name ?? sourceName} · Rameau`;
   },
 });

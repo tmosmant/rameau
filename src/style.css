@@ -326,7 +326,7 @@ dialog p { color: var(--muted); font-size: 16px; line-height: 1.4; margin: 6px 0
   .viewport > .ancestor-bar { gap: 0; }
   #sosa-root { padding: 0 6px; }
 }
-@media (max-width: 355px) { #sosa-root { display: none; } }
+@media (max-width: 355px) { .ancestor-bar #sosa-root { display: none; } }
 
 .link-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--field-edge); border-radius: 8px; background: var(--card); }
 .link-search svg { width: 15px; height: 15px; color: var(--muted); flex: none; }

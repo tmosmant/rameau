@@ -156,6 +156,10 @@ test('the tree can be explored with the keyboard alone', async ({ page }) => {
 
 test('the lines of the home page lead to the same drawing in the tree', async ({ page }) => {
   await page.goto('/bienvenue');
+  // The years go by once, then the whole drawing stays.
+  const curtain = page.locator('#map-time rect');
+  await expect(page.locator('.map-now')).toHaveClass(/is-shown/);
+  await expect(curtain).toHaveAttribute('width', '1366', { timeout: 15000 });
   await page.getByRole('link', { name: 'Ouvrir cette frise' }).click();
   await expect(page).toHaveURL(/ancetres\/I8\?forme=frise/);
   await expect(page.locator('#chart-lives')).toHaveAttribute('aria-pressed', 'true');
