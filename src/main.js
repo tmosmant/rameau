@@ -4,6 +4,7 @@ import './home.css';
 import { demo } from './demo.js';
 import { branchNeighbors, initialBranch, visibleBranch } from './branch.js';
 import { associationRole, buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel, isDisproven, nameKey, namedRoles, parseGedcom, readableCode } from './gedcom.js';
+import { exportCsv } from './csv-export.js';
 import { hasConfidential, shareableCopy } from './share-export.js';
 import { ancestorLives } from './ancestor-lives.js';
 import { cardDetailZoom, cardWidth, layoutTree, paintTree } from './tree.js';
@@ -44,7 +45,7 @@ import { bindTouchNavigation } from './touch-navigation.js';
 import { matchRanges, searchPeople, searchTerms } from './person-search.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
-const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,chart-no-axes-gantt,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down,merge,link,undo-2,redo-2,scan-text,arrow-right,keyboard,key-round,fingerprint,shield-check,smartphone,eye-off,copy,lock-keyhole,mail-check,badge-check}.svg', { eager: true, query: '?raw', import: 'default' });
+const icons = import.meta.glob('/node_modules/lucide-static/icons/{sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,chart-no-axes-gantt,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,file-spreadsheet,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down,merge,link,undo-2,redo-2,scan-text,arrow-right,keyboard,key-round,fingerprint,shield-check,smartphone,eye-off,copy,lock-keyhole,mail-check,badge-check}.svg', { eager: true, query: '?raw', import: 'default' });
 const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '';
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -2698,6 +2699,7 @@ function openExport() {
     storedNames(data).size && choice('files', 'file-archive', 'Avec les photos (.zip)', `Une sauvegarde complète, que Rameau sait réimporter.${kept}`),
     choice('tree', 'file-text', confidential ? 'Tout l’arbre (GEDCOM)' : 'L’arbre seul (GEDCOM)', `Un fichier .ged, lu par tous les logiciels de généalogie.${kept}`),
     confidential && choice('share', 'share-2', 'Pour partager (GEDCOM)', 'Un fichier .ged sans les données marquées confidentielles.'),
+    choice('csv', 'file-spreadsheet', 'Liste des personnes (CSV)', `Prénoms, nom, année et lieu de naissance, pour Excel ou un autre tableur.${kept}`),
   ].filter(Boolean).join('');
   openPlain(exportDialog);
 }
@@ -2705,11 +2707,15 @@ $('#export-choices').addEventListener('click', event => {
   const kind = event.target.closest('[data-kind]')?.dataset.kind;
   if (!kind) return;
   exportDialog.close();
-  ({ files: exportWithFiles, tree: exportTree, share: exportForSharing })[kind]();
+  ({ files: exportWithFiles, tree: exportTree, share: exportForSharing, csv: exportList })[kind]();
 });
 
 function exportTree() {
   download(new Blob([exportGedcom(data)], { type: 'text/plain;charset=utf-8' }), '.ged');
+}
+
+function exportList() {
+  download(new Blob([exportCsv(data)], { type: 'text/csv;charset=utf-8' }), '.csv');
 }
 
 function exportForSharing() {

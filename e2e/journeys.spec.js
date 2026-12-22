@@ -94,6 +94,13 @@ test('the export for sharing leaves confidential data out, the full export keeps
   expect(await exported(page, /Tout l’arbre/)).toContain('Un secret de famille');
 });
 
+test('the list of people is exported for a spreadsheet', async ({ page }) => {
+  await importTree(page);
+  const list = await exported(page, /CSV/);
+  expect(list).toContain('Prénoms;Nom;Année de naissance;Lieu de naissance');
+  expect(list).toContain('Luc;Rivet;');
+});
+
 test('a refuted filiation is told on the profile, not shown as a parent', async ({ page }) => {
   await importTree(page);
   await page.locator('#search').fill('Marc');
