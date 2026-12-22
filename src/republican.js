@@ -3,11 +3,22 @@
 const months = ['vendemiaire', 'brumaire', 'frimaire', 'nivose', 'pluviose', 'ventose', 'germinal', 'floreal', 'prairial', 'messidor', 'thermidor', 'fructidor'];
 // Day of September on which each year begins, from year I (1792).
 const newYears = [22, 22, 22, 23, 22, 22, 22, 23, 23, 23, 23, 24, 23, 23];
-const roman = { i: 1, v: 5, x: 10 };
+const digitsOfRoman = { i: 1, v: 5, x: 10 };
+
+const numerals = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV'];
+export const roman = year => numerals[year] || String(year);
+
+/** Days since 1970 for a Republican day, month from 0 to 12 (12 being the complementary days), or null. */
+export function republicanDay(year, month, day) {
+  const first = newYears[year - 1];
+  // Year III, VII and XI have a sixth complementary day.
+  if (!first || day < 1 || day > (month < 12 ? 30 : year % 4 === 3 ? 6 : 5)) return null;
+  return Date.UTC(1791 + year, 8, first + month * 30 + day - 1) / 864e5;
+}
 
 function yearNumber(text) {
   if (/^\d+$/.test(text)) return Number(text);
-  const digits = [...text].map(letter => roman[letter]);
+  const digits = [...text].map(letter => digitsOfRoman[letter]);
   return digits.reduce((sum, digit, index) => sum + (digit < digits[index + 1] ? -digit : digit), 0);
 }
 

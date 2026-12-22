@@ -1,5 +1,5 @@
 import { eventChildren } from './events.js';
-import { buildProject, formatGedcomDate, formatPlace, freeId, gedcomFieldLabel } from './gedcom.js';
+import { buildProject, formatGedcomDate, formatPlace, freeId, gedcomFieldLabel, readableCode, surnameOf } from './gedcom.js';
 import { linkPeople } from './kinship.js';
 
 // The editor works on a plain "form" read from a person's GEDCOM record and the
@@ -208,11 +208,11 @@ export function describeDateInput(input) {
 // Reading a record into a form.
 
 function nameParts(name) {
-  const [before = '', surname = '', after = ''] = (name?.value || '').split('/');
+  const [before = '', , after = ''] = (name?.value || '').split('/');
   const clean = text => text.replaceAll('_', ' ').replace(/\s+/g, ' ').trim();
   return {
     given: clean(first(name, 'GIVN')?.value || before),
-    surname: clean(first(name, 'SURN')?.value || surname),
+    surname: surnameOf(name),
     suffix: clean(after),
     nickname: first(name, 'NICK')?.value.trim() || '',
   };
@@ -287,7 +287,7 @@ function describeNode(child, project, parentTag) {
 function summarize(children, project, parentTag, depth = 0) {
   return children.filter(child => child.value.trim() || child.children.length).map(child => {
     const { label, linked } = describeNode(child, project, parentTag);
-    const text = linked || (child.tag === 'DATE' ? formatGedcomDate(child.value) : child.value.trim());
+    const text = linked || (child.tag === 'DATE' ? formatGedcomDate(child.value) : readableCode(child, parentTag).trim());
     const nested = depth < 1 && child.children.length ? summarize(child.children, project, child.tag, depth + 1) : '';
     return [label + (text ? ` : ${text}` : ''), nested && `(${nested})`].filter(Boolean).join(' ');
   }).join(' · ');

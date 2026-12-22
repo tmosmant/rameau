@@ -13,7 +13,7 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 
 ## Fonctionnalités
 
-- **Import et export GEDCOM** : le fichier `.ged` est lu localement, modifié dans l’appli, puis réexporté. Un arbre importé sans compte s’enregistre sur l’appareil en un clic. Les lignes illisibles et les liens sans destination sont signalés à l’import.
+- **Import et export GEDCOM** : le fichier `.ged` est lu localement, modifié dans l’appli, puis réexporté. Un arbre importé sans compte s’enregistre sur l’appareil en un clic. Les lignes illisibles et les liens sans destination sont signalés à l’import. GEDCOM 5.5.1 et 7 sont lus, ainsi que les archives GEDZIP (`.gdz`) avec leurs photos.
 - **Export pour partager** : quand le fichier contient des données marquées confidentielles (`RESN`), un second export les laisse de côté, avec les liens, notes, sources et événements de couple qui ne concernaient qu’elles. Les textes libres ne sont pas relus.
 - **Arbre interactif** sur Canvas, en **vue centrée** sur une personne ou en **arbre complet**, avec zoom, recentrage, plein écran et navigation au pavé tactile ou au doigt.
 - **Interface compacte** : une barre (arbre ouvert, recherche, outils, ajout, compte) et une ligne pour la personne active et le choix de la vue, pour laisser la place à l’arbre sur les petits écrans.
@@ -44,7 +44,7 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 
 ## Utiliser Rameau
 
-1. Clique sur le nom de l’arbre en haut à gauche, puis sur **Importer un fichier GEDCOM**, et sélectionne ton fichier `.ged`. Un arbre de démonstration est chargé au démarrage.
+1. Clique sur le nom de l’arbre en haut à gauche, puis sur **Importer un fichier GEDCOM**, et sélectionne ton fichier `.ged`, `.gdz` ou `.zip`. Un arbre de démonstration est chargé au démarrage.
 2. Recherche une personne dans la barre du haut, puis ouvre sa fiche pour consulter ses événements et ses liens familiaux.
 3. Choisis **Proches** pour explorer la famille autour d’une personne, ou **Tout l’arbre** pour voir l’ensemble. Le plein écran conserve la recherche et les commandes de navigation.
 4. Ajoute une personne avec **Ajouter**, ou modifie une fiche ouverte avec **Modifier** (le crayon d’une section mène directement à ses champs). La fiche se modifie en entier : identité, événements de vie (naissance, baptême avec parrain et marraine, décès, inhumation…), professions et résidences, événements de chaque union (mariages, témoins…), notes et autres données du fichier (sources, identifiants). Une ou plusieurs **sources** s’ajoutent à chaque événement, en choisissant parmi celles déjà utilisées dans l’arbre. Les dates se tapent librement (« 12/03/1890 », « vers 1890 », « entre 1890 et 1895 ») et le formulaire propose des valeurs issues de l’arbre.
@@ -86,6 +86,8 @@ Le GEDCOM ne contient que des références (`OBJE` / `FILE medias/<identifiant>.
 - **Arbre en ligne** : ils sont envoyés dans Cloudflare R2, avec les mêmes droits que l’arbre. Limites : 10 Mo par fichier, 1 Go par compte et 8 Go au total, pour rester dans l’offre gratuite de R2 (10 Go). Un fichier est compté avant son envoi et jusqu’à son effacement réel.
 
 L’export `.zip` suit la structure GEDZIP (`gedcom.ged` et ses fichiers) et peut être réimporté.
+
+À l’import d’une archive `.gdz` ou `.zip` (256 Mio au plus, décompressée), les fichiers JPEG, PNG, WebP et PDF cités par l’arbre sont gardés, qu’ils soient attachés à une personne, un événement, une famille ou une source. Les autres formats, les fichiers trop gros et les fichiers absents sont signalés.
 
 ### Sauvegardes
 

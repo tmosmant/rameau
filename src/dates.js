@@ -1,3 +1,6 @@
+import { readOtherCalendar } from './calendars.js';
+import { dayNumber } from './day-number.js';
+
 // GEDCOM dates as periods that can be compared: "ABT 1890" or "BET 1890 AND 1895" are
 // ranges, not days, so that a vague date never looks like a contradiction.
 
@@ -6,12 +9,7 @@ export const monthNames = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin'
 export const daysPerYear = 365.2425;
 const aboutMargin = Math.round(5 * daysPerYear);
 
-/** Days since 1970 for a calendar day; month from 1 to 12. */
-export function dayNumber(year, month, day) {
-  const date = new Date(Date.UTC(2000, month - 1, day));
-  date.setUTCFullYear(year, month - 1, day);
-  return Math.round(date.getTime() / 864e5);
-}
+export { dayNumber };
 
 export function calendarDay(date = new Date()) {
   return { year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate() };
@@ -21,7 +19,7 @@ const lastDay = (year, month) => month === 12 ? 31 : dayNumber(year, month + 1, 
 
 function simple(text) {
   const match = text.match(/^(?:(?:(\d{1,2}) )?([A-Z]{3}) )?(\d{3,4})(?:\/\d{2})?$/);
-  if (!match) return null;
+  if (!match) return readOtherCalendar(text);
   const year = Number(match[3]);
   if (!match[2]) return { year, start: dayNumber(year, 1, 1), end: dayNumber(year, 12, 31) };
   const month = months.indexOf(match[2]) + 1;
@@ -38,7 +36,7 @@ function simple(text) {
  * first and last possible days. Returns null when the date is missing or cannot be placed in time.
  */
 export function readDate(value) {
-  const text = String(value ?? '').toUpperCase().replace(/^@#DGREGORIAN@/, '').replace(/^INT /, '').replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+  const text = String(value ?? '').toUpperCase().replace(/^@#DGREGORIAN@/, '').replace(/\bGREGORIAN /g, '').replace(/^INT /, '').replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
   let match;
   if ((match = text.match(/^BET (.+) AND (.+)$/)) || (match = text.match(/^FROM (.+) TO (.+)$/))) {
     const [from, to] = [simple(match[1]), simple(match[2])];
