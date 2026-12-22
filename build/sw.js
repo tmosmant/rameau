@@ -1,6 +1,8 @@
 // Offline mode: the files of this version are kept on the device. Written to dist/sw.js by build/service-worker.js.
 const cacheName = 'rameau-__VERSION__';
 const files = __FILES__;
+// Pages of the site with their own HTML: only the application opens offline.
+const pages = __PAGES__;
 const patience = 4000;
 
 self.addEventListener('install', event => {
@@ -28,7 +30,7 @@ self.addEventListener('fetch', event => {
   const { request } = event;
   const url = new URL(request.url);
   // The API, the sign-in pages and the move from the old address always go straight to the server.
-  if (request.method !== 'GET' || url.origin !== location.origin || /^\/(?:api\/|cdn-cgi\/|transfert$)/.test(url.pathname)) return;
+  if (request.method !== 'GET' || url.origin !== location.origin || /^\/(?:api\/|cdn-cgi\/|transfert$)/.test(url.pathname) || pages.includes(url.pathname)) return;
   if (request.mode === 'navigate') event.respondWith(openPage(request));
   else if (files.includes(url.pathname)) event.respondWith(caches.match(url.pathname, { cacheName }).then(kept => kept ?? fetch(request)));
 });

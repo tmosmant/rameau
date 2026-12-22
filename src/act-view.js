@@ -1,12 +1,13 @@
 import { maxPages, readPages } from './act-pages.js';
-import { actKinds, actName, applyAct, checkDate, correctAct, ofName, planAct, planSize, readAct, roleText, treeSurnames } from './acts.js';
-import { formatGedcomDate } from './gedcom.js';
+import { actKinds, actName, applyAct, checkDate, correctAct, joinActs, ofName, planAct, planSize, readAct, roleText, splitActs, treeSurnames } from './acts.js';
+import { formatGedcomDate, nameKey } from './gedcom.js';
 import { prepareFile } from './media-view.js';
 import { searchPeople } from './person-search.js';
 
 /**
  * The window that reads an act and proposes what it adds to the tree. Nothing is saved before the last button.
- * host: { icon, html, avatarTone, lifespan, getProject, access() → '' or why acts cannot be read, signInUrl,
+ * It can be put aside: the reading goes on, and the strip in the page tells where it is and brings it back.
+ * host: { icon, html, avatarTone, lifespan, getProject, treeKey() → changes with the tree on screen, access() → '' or why acts cannot be read, signInUrl,
  *   signedOut(), canAttach(), transcribe(request, onText, signal), extract(text, signal), save({ files, change, subject }) }
  */
 const sheet = `<svg class="act-art" viewBox="0 0 132 104" aria-hidden="true">
@@ -22,7 +23,7 @@ const maxZoom = 4;
 const steps = [['open', 'Ouvrir le document'], ['text', 'Lire le texte'], ['facts', 'Retrouver les personnes et les dates']];
 const plural = (count, one, many) => `${count} ${count > 1 ? many : one}`;
 
-export function createActReader(dialog, input, host) {
+export function createActReader(dialog, input, strip, host) {
   const { icon, html } = host;
   const $ = selector => dialog.querySelector(selector);
   const body = $('.act-body');
@@ -33,12 +34,28 @@ export function createActReader(dialog, input, host) {
   const shownTab = () => narrow.matches || state.tab !== 'result' ? state.tab : 'image';
 
   const fresh = () => ({
-    step: 'choose', files: [], images: [], skipped: 0, zoom: 1, tab: 'image', text: '', hint: '', busy: '', error: '', act: null, plan: null,
-    targets: new Map(), checks: new Map(), searching: null, attach: true, keepText: false, armed: false,
+    step: 'choose', files: [], split: 'auto', pages: [], skipped: 0, page: 0, zoom: 1, tab: 'image', hint: '', busy: '', error: '', notice: '',
+    // The text while it comes, then the acts found in it. current: the one on screen, or null to choose among several.
+    draft: '', acts: [], current: null, tree: '', searching: null, armed: false, saving: false,
   });
+  const newEntry = ({ title, text }) => ({ title, text, act: null, plan: null, targets: new Map(), checks: new Map(), attach: true, keepText: false, done: false });
+  const entry = () => state.acts[state.current] ?? null;
+  const several = () => state.acts.length > 1;
+  const left = () => state.acts.filter(act => !act.done);
+  /** One act at least is in the tree, and none is being read: the others may not matter. */
+  const finished = () => !state.busy && !entry() && left().length < state.acts.length;
+  /** Something would be lost by closing: a reading takes time, and there are only so many a day. */
+  const busy = () => Boolean(state && (state.busy || running || state.saving || left().some(({ act }) => !act || act.people.length)));
 
   function compute() {
-    state.plan = planAct(host.getProject(), state.act, state);
+    const current = entry();
+    const project = host.getProject();
+    // Put aside, the window may come back over another tree, or over one that has changed.
+    if (state.tree !== host.treeKey()) for (const act of state.acts) act.targets.clear();
+    state.tree = host.treeKey();
+    if (!current?.act) return;
+    for (const [person, target] of current.targets) if (!project.people.has(target) && !['new', 'skip'].includes(target)) current.targets.delete(person);
+    current.plan = planAct(project, current.act, current);
   }
 
   // --- Markup ---------------------------------------------------------------
@@ -54,7 +71,7 @@ export function createActReader(dialog, input, host) {
         ${sheet}<strong>Dépose un acte ici</strong>
         <span class="import">${icon('upload')} Choisir une photo ou un PDF</span></button>
       <ul class="act-tips">
-        <li>${icon('image')}<span><strong>Un seul acte à la fois</strong>, bien droit et net, sur ${maxPages} pages au plus.</span></li>
+        <li>${icon('image')}<span><strong>Une page, ou un registre ouvert sur deux pages</strong>, bien droit et net. ${maxPages} pages au plus.</span></li>
         <li>${icon('pencil')}<span><strong>Tu pourras tout corriger.</strong> Sur une écriture ancienne, des noms peuvent être mal lus.</span></li>
         <li>${icon('cloud')}<span>L’image est envoyée à l’IA de Cloudflare pour être lue.</span></li>
       </ul>`;
@@ -64,27 +81,41 @@ export function createActReader(dialog, input, host) {
     const again = kind => `<button type="button" class="${kind}" data-retry>Réessayer</button>`;
     const other = kind => `<button type="button" class="${kind}" data-choose>Choisir un autre fichier</button>`;
     return `<div class="act-message" role="alert">${icon('circle-alert')}<h3>La lecture n’a pas abouti</h3><p>${html(state.error)}</p>
-      <div class="act-choices">${state.images.length ? again('import') + other('secondary') : other('import') + again('secondary')}</div></div>`;
+      <div class="act-choices">${state.pages.length ? again('import') + other('secondary') : other('import') + again('secondary')}</div></div>`;
+  }
+
+  const plainWords = text => ` ${nameKey(text).replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+  const pageName = index => state.pages[index].side ? `Page de ${state.pages[index].side}` : `Page ${index + 1}`;
+
+  function viewMarkup() {
+    if (!state.pages.length) return '<div class="act-view"><span class="act-blank" aria-hidden="true"></span></div>';
+    const { pages, page } = state;
+    // A wide picture may have been cut in two by mistake, or the reverse.
+    const cut = pages.some(({ side }) => side);
+    const other = state.busy || !pages.some(({ wide }) => wide) ? '' : `<p class="act-split">${cut ? 'Deux pages séparées pour mieux les lire.' : 'Lu comme une seule page.'}
+      <button type="button" class="link-button" data-split="${cut ? 'never' : 'always'}">${cut ? 'Relire en une seule page' : 'Ce sont deux pages : relire'}</button></p>`;
+    return `<div class="act-view">
+        <div class="act-pages" tabindex="0" role="group" aria-label="${pageName(page)} du document"><span class="act-sheet"><img data-page alt="${pageName(page)} du document" draggable="false">${state.busy ? '<span class="act-beam" aria-hidden="true"></span>' : ''}</span></div>
+      </div>
+      <div class="act-view-bar">
+        ${pages.length > 1 ? `<div class="act-thumbs" role="group" aria-label="Pages du document">${pages.map((_, index) => `<button type="button" data-thumb="${index}" aria-pressed="${index === page}"><img alt="" draggable="false">${pages[index].side ? `<span><span class="act-long">Page de </span>${pages[index].side}</span>` : `<span>${pageName(index)}</span>`}</button>`).join('')}</div>` : ''}
+        <span class="act-zoom"><button type="button" data-zoom="-1" aria-label="Réduire l’image">${icon('minus')}</button><button type="button" data-zoom="1" aria-label="Agrandir l’image">${icon('plus')}</button></span>
+      </div>${other}`;
   }
 
   function sourceMarkup() {
     const shown = shownTab();
     const tab = (id, symbol, label) => `<button type="button" data-tab="${id}" aria-pressed="${shown === id}">${icon(symbol)} ${label}</button>`;
-    const pages = state.images.length
-      ? `<div class="act-pages" tabindex="0" aria-label="Pages du document">${state.images.map((_, index) => `<img data-page="${index}" alt="Page ${index + 1} du document">`).join('')}</div>
-        ${state.busy ? '<span class="act-beam" aria-hidden="true"></span>' : `<span class="act-zoom"><button type="button" data-zoom="-1" aria-label="Réduire">${icon('minus')}</button>
-          <button type="button" data-zoom="1" aria-label="Agrandir">${icon('plus')}</button></span>`}`
-      : '<span class="act-blank" aria-hidden="true"></span>';
     return `<section class="act-source" aria-label="Document">
       ${state.busy ? '' : `<div class="mode-switch" role="group" aria-label="Afficher">${tab('result', 'list-checks', 'Résultat')}${tab('image', 'image', 'Document')}${tab('text', 'file-text', 'Texte lu')}</div>`}
       ${shown === 'text' && !state.busy ? `<div class="act-text">
-          <label for="act-text">Corrige le texte si des mots sont mal lus, puis cherche à nouveau les personnes.</label>
-          <textarea id="act-text">${html(state.text)}</textarea>
-          <button type="button" class="secondary" data-extract>${icon('users')} Chercher avec ce texte</button>
+          <label for="act-text">${several() && !entry() ? 'Corrige le texte si des mots sont mal lus. Chaque acte commence par une ligne « ## ».' : 'Corrige le texte si des mots sont mal lus, puis cherche à nouveau les personnes.'}</label>
+          <textarea id="act-text">${html(entry()?.text ?? state.draft)}</textarea>
+          <button type="button" class="secondary" data-extract>${several() && !entry() ? `${icon('list')} Séparer à nouveau les actes` : `${icon('users')} Chercher avec ce texte`}</button>
           <div class="act-hint"><label for="act-hint">Ou relis l’image avec un indice</label>
             <span><input id="act-hint" maxlength="300" value="${html(state.hint)}" placeholder="Nom, commune, année…" autocomplete="off">
             <button type="button" class="secondary" data-reread>Relire</button></span></div>
-        </div>` : `<div class="act-view">${pages}</div>`}
+        </div>` : viewMarkup()}
     </section>`;
   }
 
@@ -106,7 +137,7 @@ export function createActReader(dialog, input, host) {
   }
 
   const initials = person => html([person.given, person.surname].map(text => text[0] ?? '').join('') || '?');
-  const aboutPerson = person => html([roleText(state.act, person), person.age && `${person.age.replace(/^(\d+)$/, '$1 ans')} dans l’acte`].filter(Boolean).join(' · '));
+  const aboutPerson = person => html([roleText(entry().act, person), person.age && `${person.age.replace(/^(\d+)$/, '$1 ans')} dans l’acte`].filter(Boolean).join(' · '));
 
   function targetMarkup({ person, target, candidates }, unsure) {
     const project = host.getProject();
@@ -145,33 +176,50 @@ export function createActReader(dialog, input, host) {
 
   function marriageMarkup({ marriage, rows }) {
     if (!rows.length) return '';
-    const name = id => actName(state.act.people.find(person => person.id === id));
+    const name = id => actName(entry().act.people.find(person => person.id === id));
     return `<section class="act-person" aria-label="Mariage"><header><span class="avatar rose" aria-hidden="true">${icon('heart')}</span>
       <div><h4>${html(`${name(marriage.husband)} et ${name(marriage.wife)}`)}</h4><small>Mariage</small></div></header><div class="act-rows">${rows.map(rowMarkup).join('')}</div></section>`;
   }
 
   function busyMarkup() {
     const current = steps.findIndex(([id]) => id === state.busy);
-    return `<div class="act-progress"><h3>Lecture de l’acte</h3><p>Compte une demi-minute par page.</p>
+    const text = entry()?.text ?? state.draft;
+    return `<div class="act-progress"><h3>Lecture de l’acte</h3><p>Compte une demi-minute par page. Tu peux réduire cette fenêtre et continuer à utiliser l’arbre.</p>
       <ol>${steps.map(([, label], index) => `<li class="${index < current ? 'is-done' : index === current ? 'is-current' : ''}"${index === current ? ' aria-current="step"' : ''}>
         <span class="act-step" aria-hidden="true">${index < current ? icon('check') : ''}</span>${label}</li>`).join('')}</ol>
-      <p class="act-live" aria-hidden="true"${state.text ? '' : ' hidden'}>${html(state.text)}</p>
+      <p class="act-live" aria-hidden="true"${text ? '' : ' hidden'}>${html(text)}</p>
       <p class="sr-only" role="status">${steps[current][1]}…</p></div>`;
+  }
+
+  function pickMarkup() {
+    const names = treeSurnames(host.getProject(), 400).filter(name => name.length > 2).map(name => [name, plainWords(name)]);
+    const done = state.acts.length - left().length;
+    return `<header class="act-summary"><h3>${done ? `Encore ${plural(left().length, 'acte', 'actes')} dans ce document` : `${state.acts.length} actes dans ce document`}</h3>
+        <p>${done ? 'Choisis le suivant, ou ferme cette fenêtre si tu as fini.' : 'Choisis celui à lire. Tu pourras faire les autres ensuite.'}</p></header>
+      <ul class="act-list">${state.acts.map(({ title, text, done }, index) => {
+        const words = plainWords(`${title} ${text}`);
+        const known = names.filter(([, key]) => words.includes(key)).slice(0, 4).map(([name]) => name);
+        return `<li><button type="button" data-act="${index}"><span><strong>${html(title || `Acte ${index + 1}`)}</strong>
+          ${done ? `<small class="act-done">${icon('check')} Ajouté à l’arbre</small>` : known.length ? `<small class="act-known">${icon('users')} Noms de ton arbre : ${html(known.join(', '))}</small>` : ''}
+          <small class="act-extract">${html(text.replace(/\s+/g, ' ').slice(0, 180))}</small></span>${icon('chevron-right')}</button></li>`;
+      }).join('')}</ul>`;
   }
 
   function resultMarkup() {
     if (state.busy) return busyMarkup();
-    if (!state.act) return failedMarkup();
-    const { act, plan } = state;
+    if (several() && !entry()) return pickMarkup();
+    const back = several() ? `<button type="button" class="act-back" data-pick>${icon('arrow-left')} Les ${state.acts.length} actes du document</button>` : '';
+    if (!entry()?.act) return back + failedMarkup();
+    const { act, plan } = entry();
     if (!act.people.length) {
-      return `<div class="act-message">${icon('users')}<h3>Aucune personne trouvée</h3><p>Corrige le texte lu, ou relis l’image avec un indice comme un nom ou une commune.</p>
+      return `${back}<div class="act-message">${icon('users')}<h3>Aucune personne trouvée</h3><p>Corrige le texte lu, ou relis l’image avec un indice comme un nom ou une commune.</p>
         <div class="act-choices"><button type="button" class="import" data-tab="text">Voir le texte lu</button>
           <button type="button" class="secondary" data-choose>Choisir un autre fichier</button></div></div>`;
     }
     const active = plan.people.filter(part => part.target !== 'skip');
     const skipped = plan.people.filter(part => part.target === 'skip');
     const written = checkDate(act.date).value;
-    return `<header class="act-summary"><h3>${html(actKinds[act.kind])}</h3>
+    return `${back}<header class="act-summary"><h3>${html(actKinds[act.kind])}</h3>
         <p>${html([act.place, written ? formatGedcomDate(written) : act.date, plural(act.people.length, 'personne', 'personnes')].filter(Boolean).join(' · '))}</p></header>
       <p class="act-warning">${icon('eye')}<span>Compare avec le document : l’IA peut mal lire, surtout les noms et une écriture ancienne.</span></p>
       ${state.skipped ? `<p class="act-warning is-strong">${icon('triangle-alert')}<span>Seules les ${maxPages} premières pages ont été lues.</span></p>` : ''}
@@ -180,35 +228,70 @@ export function createActReader(dialog, input, host) {
   }
 
   function renderFoot() {
-    const found = Boolean(state.act?.people.length);
-    const ready = state.step === 'read' && found && !state.busy;
+    const current = entry();
+    const ready = state.step === 'read' && Boolean(current?.act?.people.length) && !state.busy;
+    const blocked = ready ? host.access() : '';
     // Nothing to save yet: the window only needs its way out while it reads.
-    $('.editor-foot').hidden = !ready && !state.busy;
-    $('#act-error').textContent = ready ? state.error : '';
-    const subject = state.act?.people.find(person => person.id === state.act.subject);
-    const attach = ready && host.canAttach() && state.plan.people.find(part => part.person === subject)?.target !== 'skip';
+    $('.editor-foot').hidden = !ready && !state.busy && !state.armed && !state.notice;
+    $('#act-error').textContent = state.notice || (ready ? state.error || blocked : '');
+    $('#act-minimize').hidden = !busy() || state.saving;
+    const subject = current?.act?.people.find(person => person.id === current.act.subject);
+    const attach = ready && host.canAttach() && current.plan.people.find(part => part.person === subject)?.target !== 'skip';
     $('.act-options').innerHTML = !ready || !subject ? '' : `
-      ${attach ? `<label><input type="checkbox" data-option="attach"${state.attach ? ' checked' : ''}> <span>Joindre le document<span class="act-whose"> à la fiche ${html(ofName(actName(subject)))}</span></span></label>` : ''}
-      <label><input type="checkbox" data-option="keepText"${state.keepText ? ' checked' : ''}> Garder le texte lu en note</label>`;
-    const count = ready ? planSize(state.plan) : 0;
-    const saveable = count || attach && state.attach || state.keepText;
+      ${attach ? `<label><input type="checkbox" data-option="attach"${current.attach ? ' checked' : ''}> <span>Joindre le document<span class="act-whose"> à la fiche ${html(ofName(actName(subject)))}</span></span></label>` : ''}
+      <label><input type="checkbox" data-option="keepText"${current.keepText ? ' checked' : ''}> Garder le texte lu en note</label>`;
+    const count = ready ? planSize(current.plan) : 0;
+    const saveable = count || attach && current?.attach || current?.keepText;
     $('#act-save').hidden = !ready;
-    $('#act-save').disabled = !saveable || state.saving;
+    $('#act-save').disabled = !saveable || state.saving || Boolean(blocked);
     $('#act-save').innerHTML = state.saving ? '<span class="act-spinner" aria-hidden="true"></span> Enregistrement…' : `Ajouter à l’arbre${count ? ` <span class="act-count">${count}</span>` : ''}`;
     $('#act-cancel').disabled = Boolean(state.saving);
     $('#act-cancel').textContent = state.busy ? 'Arrêter la lecture' : 'Annuler';
     $('.act-options').hidden = $('.editor-buttons').hidden = state.armed;
     $('.editor-confirm').hidden = !state.armed;
     body.inert = Boolean(state.saving);
+    renderStrip();
+  }
+
+  /** What the page shows while the window is put aside. */
+  function renderStrip() {
+    guard();
+    strip.hidden = !state || dialog.open || state.step === 'choose';
+    if (strip.hidden) return strip.replaceChildren();
+    const act = entry()?.act;
+    const [symbol, title, text, action] = state.busy ? ['', 'Lecture de l’acte…', steps.find(([id]) => id === state.busy)[1], 'Rouvrir']
+      : several() && !entry() ? ['list', left().length < state.acts.length ? `Encore ${plural(left().length, 'acte', 'actes')} à lire` : `${state.acts.length} actes trouvés`, '', 'Choisir un acte']
+        : act?.people.length ? ['circle-check', `${actKinds[act.kind]} à vérifier`, 'Rien n’est encore ajouté à l’arbre', 'Vérifier']
+          : ['circle-alert', act ? 'Aucune personne trouvée' : 'La lecture n’a pas abouti', act ? 'Le texte lu peut être corrigé' : state.error, 'Voir'];
+    const markup = `${symbol ? icon(symbol) : '<span class="act-spinner" aria-hidden="true"></span>'}<p><strong>${html(title)}</strong>${text ? ` <span>${html(text)}</span>` : ''}</p>`;
+    // Kept as it is while nothing changes, so that it is announced once and keeps the focus.
+    if (strip.dataset.shown !== title + text || !strip.firstChild) strip.innerHTML = `<div role="status">${markup}</div><button type="button" class="${state.busy ? 'secondary' : 'import'}">${action}</button>${finished() ? `<button type="button" class="icon-button" data-end aria-label="Fermer cette lecture" title="Fermer cette lecture">${icon('x')}</button>` : ''}`;
+    strip.dataset.shown = title + text;
+  }
+
+  // Leaving the page would lose the reading: the browser asks first.
+  let guarded = false;
+  const warn = event => {
+    event.preventDefault();
+    event.returnValue = true;
+  };
+  function guard() {
+    if (guarded === busy()) return;
+    guarded = !guarded;
+    window[guarded ? 'addEventListener' : 'removeEventListener']('beforeunload', warn);
   }
 
   function drawPages() {
-    for (const image of body.querySelectorAll('[data-page]')) {
-      image.src = state.images[image.dataset.page];
-      image.style.width = `${state.zoom * 100}%`;
+    const image = body.querySelector('[data-page]');
+    if (!image) return;
+    const { src } = state.pages[state.page];
+    if (image.getAttribute('src') !== src) image.src = src;
+    image.parentElement.style.width = `${state.zoom * 100}%`;
+    for (const thumb of body.querySelectorAll('[data-thumb]')) {
+      thumb.firstChild.src = state.pages[thumb.dataset.thumb].src;
+      thumb.setAttribute('aria-pressed', String(Number(thumb.dataset.thumb) === state.page));
     }
     const [less, more] = body.querySelectorAll('[data-zoom]');
-    if (!less) return;
     less.disabled = state.zoom <= 1;
     more.disabled = state.zoom >= maxZoom;
   }
@@ -226,7 +309,7 @@ export function createActReader(dialog, input, host) {
     const scroll = result?.scrollTop ?? 0;
     const focused = dialog.contains(document.activeElement) ? document.activeElement.id : '';
     // Without a page to show, the window keeps the size of its message.
-    const compact = state.step === 'choose' || !state.busy && !state.images.length;
+    const compact = state.step === 'choose' || !state.busy && !state.pages.length;
     if (state.step === 'choose') body.innerHTML = chooseMarkup();
     else if (compact) body.innerHTML = failedMarkup();
     else if (!result) {
@@ -256,7 +339,7 @@ export function createActReader(dialog, input, host) {
   }, true);
   function renderLater() {
     waiting = pressed;
-    if (!waiting && state?.act && dialog.open) render();
+    if (!waiting && state && entry()?.act && dialog.open) render();
   }
 
   // --- Reading ----------------------------------------------------------------
@@ -266,7 +349,7 @@ export function createActReader(dialog, input, host) {
     const control = running = new AbortController();
     const mine = state;
     const live = () => state === mine && running === control;
-    Object.assign(state, { error: '', armed: false });
+    Object.assign(state, { error: '', notice: '', armed: false });
     try {
       await steps(control.signal, live);
     } catch (error) {
@@ -281,12 +364,12 @@ export function createActReader(dialog, input, host) {
   }
 
   async function transcribe(signal, active) {
-    Object.assign(state, { busy: 'text', text: '' });
+    Object.assign(state, { busy: 'text', draft: '', current: null });
     renderSource();
     render();
-    const text = await host.transcribe({ images: state.images, names: treeSurnames(host.getProject()), hint: state.hint }, partial => {
+    const text = await host.transcribe({ images: state.pages.map(({ src }) => src), names: treeSurnames(host.getProject()), hint: state.hint }, partial => {
       if (!active()) return;
-      state.text = partial;
+      state.draft = partial;
       const live = $('.act-live');
       if (!live) return;
       live.hidden = false;
@@ -295,34 +378,75 @@ export function createActReader(dialog, input, host) {
     }, signal);
     if (!active()) return;
     if (!text) throw new Error('Aucun texte n’a été trouvé dans ce document.');
-    state.text = text;
-    await extract(signal, active);
+    await separate(text, signal, active);
   }
 
-  async function extract(signal, live) {
+  /** Takes the acts out of the text; a single one is read at once. */
+  async function separate(text, signal, active) {
+    state.acts = splitActs(text).map(newEntry);
+    state.draft = joinActs(state.acts);
+    state.current = several() ? null : 0;
+    if (!several()) await extract(signal, active);
+  }
+
+  async function extract(signal, active) {
+    const current = entry();
+    if (!current) return separate(state.draft, signal, active);
     const again = !state.busy;
     state.busy = 'facts';
     if (again) renderSource();
     render();
-    const facts = await host.extract(state.text, signal);
-    if (!live()) return;
-    Object.assign(state, { act: readAct(facts), targets: new Map(), checks: new Map(), searching: null });
+    const facts = await host.extract([current.title, current.text].filter(Boolean).join('\n'), signal);
+    if (!active()) return;
+    Object.assign(current, { act: readAct(facts), targets: new Map(), checks: new Map() });
+    state.searching = null;
     compute();
   }
 
-  const start = files => {
-    state = { ...fresh(), step: 'read', files, busy: 'open' };
+  const start = (files, split = 'auto') => {
+    state = { ...fresh(), step: 'read', files, split, busy: 'open' };
     body.replaceChildren();
     render();
     return run(async (signal, live) => {
-      const { images, skipped } = await readPages(files);
+      const { pages, skipped } = await readPages(files, split);
       if (!live()) return;
-      Object.assign(state, { images, skipped });
+      Object.assign(state, { pages, skipped });
       await transcribe(signal, live);
     });
   };
 
+  /** Puts the window aside; the reading goes on. */
+  function minimize() {
+    if (!busy() || state.saving) return;
+    state.armed = false;
+    dialog.close();
+    renderFoot();
+  }
+
+  function restore() {
+    compute();
+    if (!dialog.open) dialog.showModal();
+    renderSource();
+    render();
+    $('.act-result')?.focus({ preventScroll: true });
+  }
+
+  /** Stops what is being read, and keeps what was read before. */
+  function stop() {
+    running?.abort();
+    running = null;
+    if (!state.acts.length) return close(true);
+    Object.assign(state, { busy: '', tab: 'result', current: several() && !entry()?.act ? null : state.current ?? 0 });
+    if (!several() && !entry().act) return close(true);
+    renderSource();
+    render();
+  }
+
   function open(files = []) {
+    if (busy()) {
+      if (files.length) state.notice = 'Termine ou abandonne cette lecture avant de déposer un autre document.';
+      return restore();
+    }
     running?.abort();
     state = fresh();
     body.replaceChildren();
@@ -336,32 +460,40 @@ export function createActReader(dialog, input, host) {
 
   function close(force = false) {
     if (state?.saving) return;
-    if (!force && state?.act?.people.length && !state.armed) {
-      state.armed = true;
+    if (!force && busy() && !finished() && !state.armed) {
+      Object.assign(state, { armed: true, notice: '' });
       renderFoot();
       return $('[data-keep]').focus();
     }
     running?.abort();
     running = null;
     state = null;
-    dialog.close();
+    if (dialog.open) dialog.close();
+    renderStrip();
   }
 
   async function save() {
     if (state.saving || running) return;
-    const { act, plan, text, files } = state;
+    const current = entry();
+    const { act, plan, text } = current;
     state.saving = true;
     state.error = '';
     renderFoot();
     try {
       const subject = act.people.find(person => person.id === act.subject);
-      const attached = state.attach && host.canAttach() && plan.people.find(part => part.person === subject)?.target !== 'skip';
+      const attached = current.attach && host.canAttach() && plan.people.find(part => part.person === subject)?.target !== 'skip';
       const prepared = [];
-      if (attached) for (const file of files) prepared.push({ ...await prepareFile(file), title: act.source || actKinds[act.kind] });
-      const note = state.keepText ? `${act.source}\n${text}` : '';
+      if (attached) for (const file of state.files) prepared.push({ ...await prepareFile(file), title: act.source || actKinds[act.kind] });
+      const note = current.keepText ? `${act.source}\n${text}` : '';
       await host.save({ files: prepared, subject: actName(subject), change: project => applyAct(project, plan, { note }) });
       state.saving = false;
-      close(true);
+      current.done = true;
+      if (!left().length) return close(true);
+      // The other acts of the document wait in the strip, under the profile just completed.
+      Object.assign(state, { current: null, armed: false, tab: 'result' });
+      renderSource();
+      render();
+      minimize();
     } catch (error) {
       if (!state) return;
       state.saving = false;
@@ -379,7 +511,7 @@ export function createActReader(dialog, input, host) {
   });
 
   function choosePerson(id, target) {
-    state.targets.set(id, target);
+    entry().targets.set(id, target);
     state.searching = null;
     compute();
     render();
@@ -389,6 +521,8 @@ export function createActReader(dialog, input, host) {
     if (!state) return;
     const button = event.target.closest('button');
     if (!button) return;
+    if (button.id === 'act-cancel' && state.busy) return stop();
+    if (button.id === 'act-minimize') return minimize();
     if (button.hasAttribute('data-close')) return close();
     if (state.saving) return;
     if (button.hasAttribute('data-choose')) return input.click();
@@ -403,18 +537,41 @@ export function createActReader(dialog, input, host) {
       renderSource();
       return $(`.act-source [data-tab="${state.tab}"]`).focus();
     }
+    if (button.dataset.thumb) {
+      state.page = Number(button.dataset.thumb);
+      renderSource();
+      return $(`[data-thumb="${state.page}"]`).focus();
+    }
+    if (button.dataset.split) return start(state.files, button.dataset.split);
+    if (button.hasAttribute('data-pick')) {
+      Object.assign(state, { current: null, error: '', searching: null });
+      renderSource();
+      render();
+      return $('.act-list button')?.focus();
+    }
+    if (button.dataset.act) {
+      Object.assign(state, { current: Number(button.dataset.act), error: '' });
+      if (!entry().act) return run(extract);
+      compute();
+      renderSource();
+      render();
+      return $('.act-result').focus();
+    }
     if (button.dataset.zoom) {
       state.zoom = Math.min(maxZoom, Math.max(1, state.zoom * (button.dataset.zoom > 0 ? 1.4 : 1 / 1.4)));
       return drawPages();
     }
     if (button.dataset.found) return choosePerson(state.searching, button.dataset.found);
-    if (button.hasAttribute('data-retry')) return state.images.length ? run(state.text ? extract : transcribe) : start(state.files);
+    if (button.hasAttribute('data-retry')) return state.pages.length ? run(state.acts.length ? extract : transcribe) : start(state.files, state.split);
     if (button.hasAttribute('data-extract')) return run(extract);
     if (button.hasAttribute('data-reread')) return run(transcribe);
   });
   dialog.addEventListener('input', event => {
     if (!state) return;
-    if (event.target.id === 'act-text') state.text = event.target.value;
+    if (event.target.id === 'act-text') {
+      if (entry()) entry().text = event.target.value;
+      else state.draft = event.target.value;
+    }
     if (event.target.id === 'act-hint') state.hint = event.target.value;
     if (event.target.id === 'act-search') {
       const { matches } = searchPeople(host.getProject().people.values(), event.target.value, 6);
@@ -424,16 +581,16 @@ export function createActReader(dialog, input, host) {
   });
   dialog.addEventListener('change', event => {
     const field = event.target;
-    if (!state?.act || state.busy) return;
-    state.armed = false;
+    if (!state || !entry()?.act || state.busy) return;
+    Object.assign(state, { armed: false, notice: '' });
     if (field.dataset.option) {
-      state[field.dataset.option] = field.checked;
+      entry()[field.dataset.option] = field.checked;
       return renderFoot();
     }
-    if (field.dataset.check) state.checks.set(field.dataset.check, field.checked);
+    if (field.dataset.check) entry().checks.set(field.dataset.check, field.checked);
     else if (field.dataset.value) {
-      correctAct(state.act, field.dataset.value, field.value);
-      state.checks.set(field.dataset.value, Boolean(field.value.trim()));
+      correctAct(entry().act, field.dataset.value, field.value);
+      entry().checks.set(field.dataset.value, Boolean(field.value.trim()));
     } else if (field.hasAttribute('data-target')) {
       const { person } = field.closest('[data-person]').dataset;
       if (field.value !== 'search') return choosePerson(person, field.value);
@@ -452,8 +609,29 @@ export function createActReader(dialog, input, host) {
   narrow.addEventListener('change', () => { if (state && !state.busy) renderSource(); });
   dialog.addEventListener('cancel', event => {
     event.preventDefault();
-    close();
+    // Escape never loses a reading: it puts the window aside.
+    if (busy()) minimize();
+    else close();
+  });
+  strip.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (button) button.hasAttribute('data-end') ? close() : restore();
   });
 
-  return { open, close: () => { if (dialog.open) close(true); }, requestClose: () => close(), busy: () => Boolean(state?.act || state?.saving || running) };
+  // The mouse drags a page larger than its frame; fingers already do.
+  let grip = null;
+  body.addEventListener('pointerdown', event => {
+    const frame = event.target.closest('.act-pages');
+    if (!frame || event.pointerType !== 'mouse' || event.button) return;
+    grip = { frame, x: event.clientX + frame.scrollLeft, y: event.clientY + frame.scrollTop };
+    frame.setPointerCapture(event.pointerId);
+  });
+  body.addEventListener('pointermove', event => {
+    if (!grip) return;
+    grip.frame.scrollLeft = grip.x - event.clientX;
+    grip.frame.scrollTop = grip.y - event.clientY;
+  });
+  for (const name of ['pointerup', 'pointercancel']) body.addEventListener(name, () => { grip = null; });
+
+  return { open, busy, minimize, close: () => busy() ? minimize() : dialog.open && close(true) };
 }

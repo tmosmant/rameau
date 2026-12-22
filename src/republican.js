@@ -35,3 +35,16 @@ export function fromRepublican(text) {
   const date = new Date(Date.UTC(1791 + year, 8, first + month * 30 + day - 1));
   return [String(date.getUTCDate()).padStart(2, '0'), String(date.getUTCMonth() + 1).padStart(2, '0'), date.getUTCFullYear()].join('/');
 }
+
+/** The last day in force: 31 December 1805, before the Gregorian calendar came back. */
+export const lastRepublicanDay = Date.UTC(1805, 11, 31) / 864e5;
+
+/** Days since 1970 → { year, month, day }, month from 0 to 12 as above; null out of the calendar. */
+export function toRepublican(days) {
+  if (days > lastRepublicanDay) return null;
+  for (let year = newYears.length; year > 0; year--) {
+    const since = days - republicanDay(year, 0, 1);
+    if (since >= 0) return { year, month: Math.floor(since / 30), day: since % 30 + 1 };
+  }
+  return null;
+}

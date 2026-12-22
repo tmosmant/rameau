@@ -543,10 +543,10 @@ test('acts are read by the model for signed-in accounts, within a daily limit', 
   assert.match(asked[0].messages[1].content[1].text, /Martin[^]*Vouvray/);
   assert.deepEqual(await (await call('/api/acts/facts', { method: 'POST', cookie, body: { text: 'Le douze mars' } })).json(), facts);
 
-  for (const body of [{}, { images: [] }, { images: ['https://example.org/a.jpg'] }, { images: ['data:image/svg+xml;base64,AAAA'] }, { images: [page, page, page, page] }]) {
+  for (const body of [{}, { images: [] }, { images: ['https://example.org/a.jpg'] }, { images: ['data:image/svg+xml;base64,AAAA'] }, { images: [page, page, page, page, page] }]) {
     assert.equal((await call('/api/acts/text', { method: 'POST', cookie, body })).status, 400);
   }
-  assert.equal((await call('/api/acts/facts', { method: 'POST', cookie, body: { text: 'x'.repeat(13_000) } })).status, 400);
+  assert.equal((await call('/api/acts/facts', { method: 'POST', cookie, body: { text: 'x'.repeat(25_000) } })).status, 400);
 
   env.DB.raw.exec('UPDATE act_reads SET count = 40');
   assert.equal((await call('/api/acts/facts', { method: 'POST', cookie, body: { text: 'Le douze mars' } })).status, 429);

@@ -19,3 +19,26 @@ https://rameau.mosmant.fr/*
 
 https://*.workers.dev/*
   X-Robots-Tag: noindex
+
+# What search engines may show: the home page and the pages of src/pages. Trees and the screens of an account never.
+# These addresses are not blocked in robots.txt, or this header would not be read.
+/arbre/*
+  X-Robots-Tag: noindex
+/connexion
+  X-Robots-Tag: noindex
+/inscription
+  X-Robots-Tag: noindex
+/securite
+  X-Robots-Tag: noindex
+/compte
+  X-Robots-Tag: noindex
+/reglages
+  X-Robots-Tag: noindex
+/transfert
+  X-Robots-Tag: noindex
+
+# index.html answers for every screen, so its official address is given here, for the home page only.
+/
+  Link: <https://rameau.org/>; rel="canonical"
+/bienvenue
+  Link: <https://rameau.org/>; rel="canonical"

@@ -1,0 +1,103 @@
+/* The pages around the application: tools and guides. */
+:root {
+  --display: "Bricolage Grotesque", "Atkinson Hyperlegible Next", -apple-system, "Segoe UI", sans-serif;
+  background: var(--page); color: var(--ink); font-family: "Atkinson Hyperlegible Next", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-synthesis: none;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; font-size: 18px; line-height: 1.6; }
+a { color: var(--link); text-underline-offset: 4px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+button, select, input { font: inherit; color: inherit; }
+
+.site-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 40px; }
+.brand { display: flex; align-items: center; gap: 8px; color: inherit; font: 600 25px/1 var(--display); letter-spacing: -.03em; text-decoration: none; }
+.brand-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--primary); color: var(--on-primary); }
+.brand-icon svg { width: 18px; height: 18px; }
+.brand-dot { color: var(--leaf); }
+.home-main, .home-second { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 20px; border-radius: 10px; font-size: 18px; font-weight: 600; text-decoration: none; cursor: pointer; }
+.home-main { border: 0; background: var(--primary); color: var(--on-primary); }
+.home-main:hover { background: var(--primary-hover); }
+.home-second { border: 1px solid var(--field-edge); background: var(--surface); color: var(--ink); }
+.home-second:hover { background: var(--hover); }
+.site-top .home-second { min-height: 40px; padding: 0 14px; font-size: 15px; }
+
+main { padding: clamp(16px, 4vw, 44px) 0 56px; }
+main > * { width: min(960px, 100% - 80px); margin-inline: auto; }
+h1 { margin-block: 0 14px; font: 600 clamp(34px, 4vw, 52px)/1.08 var(--display); letter-spacing: -.03em; text-wrap: balance; color: var(--title); }
+h2 { margin-block: 48px 10px; font: 600 clamp(24px, 2.4vw, 30px)/1.15 var(--display); letter-spacing: -.02em; color: var(--title); }
+h3 { margin-block: 26px 4px; font: 600 20px/1.25 var(--display); color: var(--title); }
+main > p, main > ul, main > ol { margin-block: 0 14px; color: var(--soft); }
+main li { margin-bottom: 6px; }
+main .lead { margin-bottom: 26px; font-size: 21px; line-height: 1.45; text-wrap: pretty; }
+main .note { margin-top: 18px; padding: 12px 16px; border: 1px solid var(--edge); border-radius: 10px; background: var(--surface); font-size: 16px; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-block: 20px; }
+
+.tool { padding: 24px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-s); }
+.tool h2 { margin: 0 0 14px; font-size: 22px; }
+.tool-fields { display: flex; flex-wrap: wrap; align-items: end; gap: 14px; }
+.tool-fields label { display: grid; flex: 1 1 130px; gap: 5px; font-size: 16px; font-weight: 600; }
+.tool-fields select { width: 100%; min-height: 48px; padding: 0 38px 0 12px; border: 1px solid var(--field-edge); border-radius: 9px; background: var(--field) var(--select-arrow) no-repeat right 12px center; appearance: none; font-weight: 400; font-size: 17px; }
+.tool-result { display: block; margin-top: 18px; color: var(--soft); }
+.tool-result:empty { display: none; }
+.tool-result p { margin: 0; font: 600 clamp(22px, 2.4vw, 28px)/1.25 var(--display); letter-spacing: -.02em; color: var(--title); }
+.tool-result strong { font-weight: 600; color: var(--link); }
+.tool-result small { font-size: 16px; }
+.tool-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; }
+[data-tool="kinship"] .tool-fields label { flex-basis: 220px; }
+.tool-pair .tool-fields label:nth-child(2) { flex-basis: 170px; }
+.file-tool { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 32px 24px; border: 2px dashed var(--dash); box-shadow: none; }
+.file-tool input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.file-tool label:focus-within { outline: 2px solid var(--focus); outline-offset: 3px; }
+.file-tool output { flex-basis: 100%; margin: 0; }
+
+main > table { width: min(960px, 100% - 80px); }
+.table-scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 16px; line-height: 1.4; }
+th, td { padding: 10px 12px; border-bottom: 1px solid var(--edge); text-align: left; vertical-align: top; }
+th { font-weight: 600; }
+td { color: var(--soft); }
+.kin-table { min-width: 760px; }
+.kin-table small { color: var(--muted); font-weight: 400; font-size: 14px; }
+.table-pair { display: grid; grid-template-columns: 1.3fr 1fr; align-items: start; gap: 36px; }
+
+.chart-sheet { margin-top: 22px; padding: 20px; border: 1px solid var(--edge); border-radius: 8px; background: #fff; }
+.blank-chart { display: block; width: 100%; height: auto; max-height: 620px; }
+.blank-chart path, .blank-chart rect, .blank-chart circle { fill: none; stroke: #7f8b8e; stroke-width: 1.2; }
+.blank-chart text { fill: #5a6568; font: 11px "Atkinson Hyperlegible Next", sans-serif; text-anchor: middle; }
+.blank-chart .is-label { text-anchor: start; }
+.blank-chart .is-number { text-anchor: end; }
+.blank-chart .is-me { font-size: 15px; font-weight: 700; }
+
+.home-map-wrap { width: 100%; margin-top: 28px; }
+.home-map { overflow: auto hidden; scrollbar-width: none; }
+.home-map svg { display: block; width: 100%; min-width: 1040px; height: auto; }
+.home-map text { fill: var(--muted); font: 400 14px "Atkinson Hyperlegible Next", sans-serif; }
+.map-year path { stroke: var(--edge); }
+.map-year text { text-anchor: middle; }
+.map-life { --tone: var(--descent); }
+.map-life.is-side { --tone: var(--dash); }
+.map-life.is-now { --tone: var(--link); }
+.map-line, .map-end { fill: none; stroke: var(--tone); stroke-width: 3; }
+.map-touch { fill: none; stroke: transparent; stroke-width: 26; pointer-events: stroke; }
+.map-life circle { fill: var(--page); stroke: var(--tone); stroke-width: 3; }
+.map-life tspan { fill: var(--ink); font-weight: 600; font-size: 15px; }
+.map-life:hover tspan { text-decoration: underline; }
+.map-wedding rect { fill: var(--page); stroke: var(--union); stroke-width: 3; }
+.home-map .map-wedding text { font-size: 13px; text-anchor: end; }
+.home-map .map-wedding .is-after { text-anchor: start; }
+.map-now { display: none; }
+
+@media (max-width: 720px) {
+  .site-top { padding: 12px 20px; }
+  main > *, main > table { width: calc(100% - 40px); }
+  .tool { padding: 18px; }
+  .tool-pair, .table-pair { grid-template-columns: minmax(0, 1fr); }
+}
+@media print {
+  :root { background: #fff; }
+  .site-top, .site-footer, main > :not([data-tool="print"]), .tool-fields { display: none !important; }
+  main { padding: 0; }
+  main > .tool { width: 100%; padding: 0; box-shadow: none; }
+  .chart-sheet { margin: 0; padding: 0; border: 0; }
+  .blank-chart { max-height: calc(100vh - 2mm); }
+}
