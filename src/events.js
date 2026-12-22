@@ -33,9 +33,21 @@ export function visibleEvents(nodes) {
   });
 }
 
-/** Cent Familles writes the civil marriage first and the religious one second, both as MARR. */
+/** 'civil' or 'religious' for the marriages that say so, whatever the language it was written in. */
+export function marriageKind(type) {
+  return /^civil/i.test(type.trim()) ? 'civil' : /^(?:relig|église|church|iglesia)/i.test(type.trim()) ? 'religious' : '';
+}
+
+const marriageLabels = { civil: t`Mariage civil`, religious: t`Mariage religieux` };
+
+/** The name of an event of a couple. Cent Familles writes the civil marriage first and the religious one second, both as MARR. */
 export function familyEventLabel(project, family, node) {
+  if (node.tag !== 'MARR') return eventLabel(node);
+  const kindOf = marriage => marriageKind(eventField(marriage, 'TYPE'));
+  const type = eventField(node, 'TYPE');
+  if (type) return marriageLabels[kindOf(node)] ?? `${eventLabel(node)} · ${type}`;
   const marriages = family.node.children.filter(child => child.tag === 'MARR');
-  if (node.tag !== 'MARR' || marriages.length !== 2 || !/^CENT FAMILLES\b/i.test(project.software)) return eventLabel(node);
-  return node === marriages[0] ? t`Mariage civil` : t`Mariage religieux`;
+  if (marriages.length !== 2 || !/^CENT FAMILLES\b/i.test(project.software)) return eventLabel(node);
+  const kind = node === marriages[0] ? 'civil' : 'religious';
+  return marriages.some(marriage => kindOf(marriage) === kind) ? eventLabel(node) : marriageLabels[kind];
 }

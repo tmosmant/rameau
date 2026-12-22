@@ -750,13 +750,13 @@ function profile(person, sections) {
     const date = children.find(isPlainDate);
     const time = children.find(child => (child.tag === 'TIME' || child.tag === '_HOR' && isClockTime(child.value)) && !child.children.length);
     const place = children.find(child => child.tag === 'PLAC' && child.value.trim() && !child.children.length);
-    // « Mariage · Civil »: the kind of marriage goes with its name.
-    const ceremony = node.tag === 'MARR' && children.find(child => child.tag === 'TYPE' && child.value.trim() && !child.children.length);
     const extra = children.filter(child => child !== date && child !== time && child !== place &&
-      child !== ceremony && !(node.tag === 'EVEN' && child.tag === 'TYPE' && child.value.trim() === eventLabel(node)));
+      !(node.tag === 'EVEN' && child.tag === 'TYPE' && child.value.trim() === eventLabel(node)) &&
+      // The name of a marriage says its kind.
+      !(node.tag === 'MARR' && child.tag === 'TYPE' && !child.children.length));
     const when = dateText(date, time?.value.trim());
     return `<li class="life-event">
-      <div class="life-heading"><strong>${html(ceremony ? `${label} · ${readableValue(ceremony.value.trim())}` : label)}</strong>${when ? `<span>${html(when)}</span>` : ''}</div>
+      <div class="life-heading"><strong>${html(label)}</strong>${when ? `<span>${html(when)}</span>` : ''}</div>
       ${place ? `<div class="life-place datum-value">${html(formatPlace(place.value, data.placesReversed))}</div>` : ''}
       ${node.value.trim() && node.value.trim() !== 'Y' ? `<div class="life-place datum-value">${html(readableValue(node.value))}</div>` : ''}
       ${extra.some(hasContent) ? `<dl>${details(extra, node)}</dl>` : ''}
@@ -829,7 +829,8 @@ function profile(person, sections) {
     </div>`).join('');
   const unionGroups = unions.map(({ family, partners, children }) => `
     <div class="family-group">
-      <h4>${partners.length ? t`Union avec ${html(listText(partners.map(id => data.people.get(id).name)))}` : t`Union, partenaire non renseigné`}</h4>
+      <div class="union-head"><h4>${partners.length ? t`Union avec ${html(listText(partners.map(id => data.people.get(id).name)))}` : t`Union, partenaire non renseigné`}</h4>
+        ${canEdit() ? `<button type="button" class="section-edit" data-edit-section="unions" data-union="${html(family.id)}" aria-label="${t`Modifier cette union`}">${icon('pencil')} ${t`Mariage`}</button>` : ''}</div>
       ${partners.map(id => member(id, t`Partenaire`)).join('')}
       ${familyExtra(family, true)}
       ${children.map(id => member(id, gendered(id, t`Fille`, t`Fils`, t`Enfant`))).join('')}
@@ -846,7 +847,7 @@ function profile(person, sections) {
   const list = (nodes, render) => `<ol class="life-events">${nodes.map(node => render(node)).join('')}</ol>`;
   return `      ${events.length ? section(t`Événements`, 'calendar', list(events, node => lifeEvent(node)), 'life')
         : section(t`Événements`, 'calendar', `<p class="profile-empty">${t`Aucune date connue pour l’instant.`}</p>`, 'life', t`Ajouter`)}
-      ${section(t`Famille`, 'users', familyDetails, 'family', origins.length || unions.length ? t`Modifier` : t`Ajouter`)}
+      ${section(t`Famille`, 'users', familyDetails, origins.length || !unions.length ? 'family' : 'unions', origins.length || unions.length ? t`Modifier` : t`Ajouter`)}
       ${media.markup(person.id)}
       ${sections.facts.length ? section(t`Profession et parcours`, 'briefcase', list(sections.facts, fact), 'facts') : ''}
       ${sections.notes.length ? section(t`Notes`, 'sticky-note', `<dl class="profile-notes">${details(sections.notes)}</dl>`, 'notes') : ''}
@@ -1312,7 +1313,7 @@ $('.chart').addEventListener('keydown', event => {
 profileDialog.addEventListener('click', event => {
   if (event.target === profileDialog) return closeProfile();
   const section = event.target.closest('[data-edit-section]');
-  if (section) return openEditor(selected, null, {}, section.dataset.editSection);
+  if (section) return openEditor(selected, null, {}, section.dataset.editSection, null, section.dataset.union);
   const link = event.target.closest('[data-link]');
   if (link) {
     const anchorId = selected;
@@ -1928,7 +1929,7 @@ function leaveEditor(closeAll) {
   else if (profileDialog.open) profileBody.focus({ preventScroll: true });
 }
 
-function openEditor(id = null, link = null, prefill = {}, section = '', adding = null) {
+function openEditor(id = null, link = null, prefill = {}, section = '', adding = null, union = '') {
   if (storingImport) return;
   importVersion++;
   stopImportRead();
@@ -1938,7 +1939,7 @@ function openEditor(id = null, link = null, prefill = {}, section = '', adding =
   if (person && selected !== id) openPerson(id, true, false);
   personEditor.show({
     project: editing.newTree ? emptyTree() : data, id: person ? id : null, prefill,
-    canLink: canEdit() && !link, adding, section, existing: Boolean(person), canHide: canEdit(),
+    canLink: canEdit() && !link, adding, union, section, existing: Boolean(person), canHide: canEdit(),
     eyebrow: person ? '' : link ? linkTitle(link) : t`Ajouter une personne`,
     context: person ? personMeta(person, profileSections(person)) : link ? linkContext(link) : editing.newTree ? t`Cette fiche commencera un nouvel arbre local.` : '',
   });
@@ -2754,7 +2755,7 @@ const screens = {
 screens.signup = { ...screens.signin, open: () => account ? undefined : auth.open('signup') };
 // One form serves three screens.
 screens.new = { ...screens.edit, open: () => canEdit() && openEditor() };
-screens.link = { ...screens.edit, open: ({ id, role, familyId }) => canEdit() && data.people.has(id) && openEditor(id, null, {}, 'family', { role, familyId }) };
+screens.link = { ...screens.edit, open: ({ id, role, familyId }) => canEdit() && data.people.has(id) && openEditor(id, null, {}, ['parent', 'sibling'].includes(role) ? 'family' : 'unions', { role, familyId }) };
 screens.relative = {
   ...screens.edit,
   open({ id, role, familyId }) {

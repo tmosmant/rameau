@@ -434,9 +434,9 @@ body:has(#person-profile[open]) .tree-hint { display: none; }
 #editor-eyebrow { margin: 0; font-size: 14px; font-weight: 700; color: var(--muted); }
 .editor-head h2 { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 23px/1.25 var(--display); letter-spacing: -.02em; color: var(--title); }
 .editor-head .icon-button { display: grid; place-items: center; flex: none; width: 42px; height: 42px; }
-.editor-tabs { flex: none; display: flex; gap: 4px; padding: 0 18px 10px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
+.editor-tabs { flex: none; display: flex; gap: 2px; padding: 0 14px 10px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
 .editor-tabs button {
-  display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 42px; padding: 0 11px;
+  display: inline-flex; align-items: center; gap: 5px; flex: none; min-height: 42px; padding: 0 8px;
   border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 16px; font-weight: 600;
 }
 /* The strip scrolls sideways, so it would cut an outline drawn outside. */
@@ -552,6 +552,11 @@ body:has(#person-profile[open]) .tree-hint { display: none; }
 .kin-warning { margin-top: 6px; padding: 10px 12px; border-radius: 8px; background: var(--warn-bg); }
 #person-editor .kin-warning p { margin: 0; color: var(--warn); }
 #person-editor .kin-panel .form-error:empty { display: none; }
+.union-actions + .family-card { margin-top: 10px; }
+.marriage-choice { margin: 0 0 12px; padding: 0; border: 0; }
+.marriage-choice .segmented span { padding-block: 5px; }
+#person-editor .marriage-hint { margin: 12px 0 0; color: var(--muted); font-size: 15px; }
+.union-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .union-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .union-actions > * { flex: 1 1 230px; margin-top: 0; }
 .union-actions > :is(.kin-panel, .editor-picker:has(.picker-options)) { flex-basis: 100%; }

@@ -543,7 +543,7 @@ test('a marriage and relatives are added from Modifier, and saved together', asy
   await page.goto('/arbre/exemple/personne/I7');
   const profile = page.locator('#person-profile');
   await expect(profile.getByRole('heading', { name: 'Mathieu Moreau' })).toBeVisible();
-  await expect(profile.getByRole('button', { name: /Détacher|Ajouter un (parent|enfant)|union/ })).toHaveCount(0);
+  await expect(profile.getByRole('button', { name: /Détacher|Ajouter un (parent|enfant)|Ajouter une union/ })).toHaveCount(0);
   await profile.getByRole('button', { name: 'Modifier : Famille' }).click();
   const editor = page.locator('#person-editor');
   const press = name => editor.getByRole('button', { name, exact: true }).click();
@@ -552,8 +552,7 @@ test('a marriage and relatives are added from Modifier, and saved together', asy
   await press('Créer une nouvelle personne');
   await editor.locator('#kin-surname').fill('Durand');
   await press('Ajouter');
-  await press('Ajouter un mariage');
-  await page.keyboard.type('12/06/2015');
+    await page.keyboard.type('12/06/2015');
   await press('Ajouter un enfant');
   await press('Créer une nouvelle personne');
   await expect(editor.locator('#kin-surname')).toHaveValue('Moreau');
@@ -565,8 +564,7 @@ test('a marriage and relatives are added from Modifier, and saved together', asy
 });
 
 test('cancelling leaves the family as it was', async ({ page }) => {
-  await page.goto('/arbre/exemple/personne/I7/modifier/unions');
-  await expect(page).toHaveURL(/modifier\/famille$/);
+  await page.goto('/arbre/exemple/personne/I7/modifier/famille');
   const editor = page.locator('#person-editor');
   await editor.getByRole('button', { name: 'Détacher Philippe Moreau de cette famille', exact: true }).click();
   await editor.getByRole('button', { name: 'Confirmer : Détacher Philippe Moreau de cette famille' }).click();
@@ -574,4 +572,26 @@ test('cancelling leaves the family as it was', async ({ page }) => {
   await editor.getByRole('button', { name: 'Annuler' }).click();
   await editor.getByRole('button', { name: 'Abandonner' }).click();
   await expect(page.locator('#person-profile').getByText('Philippe Moreau')).toBeVisible();
+});
+
+test('the date of a marriage is one click away, and an empty one writes nothing', async ({ page }) => {
+  await page.goto('/arbre/exemple/personne/I7/modifier/unions');
+  const editor = page.locator('#person-editor');
+  const profile = page.locator('#person-profile');
+  await editor.getByRole('button', { name: 'Ajouter une union' }).click();
+  await editor.getByRole('button', { name: 'Créer une nouvelle personne' }).click();
+  await editor.locator('#kin-given').fill('Claire');
+  await page.keyboard.press('Enter');
+  await editor.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(profile.getByText('Claire').last()).toBeVisible();
+  await expect(profile.locator('.family-events')).toHaveCount(0);
+  await profile.getByRole('button', { name: 'Modifier cette union' }).click();
+  await expect(editor.locator('[data-family] [data-field="DATE"]')).toBeFocused();
+  await page.keyboard.type('juin 1950');
+  await editor.getByLabel('Témoin', { exact: true }).fill('Luc Petit');
+  await editor.getByRole('radio', { name: 'Religieux' }).check();
+  await editor.getByRole('button', { name: 'Ajouter un autre mariage' }).click();
+  await page.keyboard.type('mai 1950');
+  await editor.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(profile.locator('.family-events')).toContainText(/Mariage religieux\s*juin 1950[\s\S]*Luc Petit[\s\S]*Mariage civil\s*mai 1950/);
 });

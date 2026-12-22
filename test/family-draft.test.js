@@ -121,3 +121,16 @@ test('a relative to create starts with what the family tells', () => {
   assert.deepEqual(relativePrefill(tree, { anchorId: '@I5@', role: 'parent', familyId: '@F2@' }), { sex: 'M', surname: 'Colin' });
   assert.deepEqual(relativePrefill(tree, { anchorId: '@I6@', role: 'child', familyId: '' }, { surname: 'Neuf', sex: 'M' }), { surname: 'Neuf' });
 });
+
+test('a marriage says whether it is civil or religious, and the repeated event of Cent Familles is no card', () => {
+  const cent = parseGedcom('0 HEAD\n1 SOUR CENT FAMILLES\n' + person('I1', 'Paul /Rivet/', 'M', '1 FAMS @F1@\n') +
+    '0 @F1@ FAM\n1 HUSB @I1@\n1 MARR\n2 DATE 1920\n1 MARR\n1 EVEN\n2 TYPE Mariage\n0 TRLR');
+  const labels = project => readPersonForm(project, '@I1@').form.unions[0].items.map(item => item.label);
+  assert.deepEqual(labels(cent), ['Mariage civil', 'Mariage religieux']);
+  const { form, initial } = readPersonForm(cent, '@I1@');
+  form.unions[0].items[1].fields.TYPE = 'Civil';
+  form.unions[0].items[1].fields.DATE = '1921';
+  const { project } = saveEditedPerson(cent, form, initial);
+  assert.deepEqual(labels(project), ['Mariage', 'Mariage civil']);
+  assert.match(exportGedcom(project), /1 EVEN\r\n2 TYPE Mariage/);
+});
