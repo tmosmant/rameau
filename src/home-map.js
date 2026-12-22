@@ -10,7 +10,6 @@ export function createHomeMap(wrap, at) {
   const curtain = wrap.querySelector('#map-time rect');
   const cursor = wrap.querySelector('.map-now');
   const year = cursor.querySelector('text');
-  const replay = wrap.querySelector('.home-map-play');
   const full = drawing.viewBox.baseVal.width;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let frame = 0;
@@ -48,7 +47,6 @@ export function createHomeMap(wrap, at) {
   }
 
   for (const type of ['pointerdown', 'wheel', 'keydown']) scroller.addEventListener(type, () => { follow = false; }, { passive: true });
-  replay.addEventListener('click', play);
 
   const seen = new IntersectionObserver(entries => {
     if (!entries.some(entry => entry.isIntersecting && entry.intersectionRatio >= 0.45)) return;
