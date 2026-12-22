@@ -460,7 +460,7 @@ async function readAct(request, env, user, step) {
   const body = await readJson(request);
   if (step === 'text') {
     const input = readingInput(body);
-    if (!input) throw new HttpError(400, 'Document illisible : dépose une à trois pages en photo ou en PDF.');
+    if (!input) throw new HttpError(400, 'Document illisible : dépose une à quatre pages en photo ou en PDF.');
     await countActCall(env, user);
     // Le texte est transmis au fil de la lecture.
     return new Response(await askModel(() => transcribe(env.AI, input)), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8' } });

@@ -109,6 +109,7 @@ document.querySelector('#app').innerHTML = `
       </div>
       <p id="file-status" role="status"></p>
       <div id="import-notice" role="status" hidden></div>
+      <div id="act-strip" hidden></div>
       <div class="viewport" id="viewport" aria-label="Arbre généalogique interactif">
         <canvas aria-hidden="true"></canvas>
         <div class="cards"></div>
@@ -221,6 +222,7 @@ document.querySelector('#app').innerHTML = `
   <dialog id="act-dialog" class="person-sheet" aria-labelledby="act-title">
     <header class="editor-head">
       <div class="editor-heading"><h2 id="act-title">Compléter l’arbre avec un acte</h2></div>
+      <button id="act-minimize" class="secondary" type="button" title="Continuer dans l’arbre pendant ce temps" hidden>${icon('minus')} <span>Réduire</span></button>
       <button class="icon-button" type="button" data-close aria-label="Fermer">${icon('x')}</button>
     </header>
     <div class="editor-body act-body"></div>
@@ -2136,9 +2138,9 @@ async function saveAct({ files, subject, change }) {
   openPerson(id, true, true);
 }
 
-const actReader = createActReader($('#act-dialog'), $('#act-file'), {
+const actReader = createActReader($('#act-dialog'), $('#act-file'), $('#act-strip'), {
   icon, html, avatarTone, lifespan: fields.dates[1], signInUrl,
-  getProject: actProject, canAttach: () => canStoreFiles(), save: saveAct,
+  getProject: actProject, treeKey: () => treeSession, canAttach: () => canStoreFiles(), save: saveAct,
   transcribe: transcribeAct, extract: extractAct,
   signedOut: () => !account,
   access: () => !account ? 'La lecture se fait en ligne : connecte-toi pour l’utiliser.'
@@ -2150,7 +2152,7 @@ const actReader = createActReader($('#act-dialog'), $('#act-file'), {
 const dropHint = $('#drop-hint');
 const carriesFiles = event => event.dataTransfer?.types.includes('Files');
 // A window with unsaved work keeps the page: the drop is ignored rather than losing it.
-const canDrop = () => !document.body.classList.contains('welcoming') && !savingPerson && !actReader.busy() &&
+const canDrop = () => !document.body.classList.contains('welcoming') && !savingPerson && !($('#act-dialog').open && actReader.busy()) &&
   [...document.querySelectorAll('dialog[open]')].every(open => [profileDialog, $('#act-dialog'), $('#tools-dialog')].includes(open));
 function showDropHint(shown) {
   // The window that reads an act lights up its own drop area.
@@ -2975,8 +2977,11 @@ const navigation = createNavigation({
   hold() {
     if (savingPerson || storingImport || renaming || mergeDialog.busy()) return true;
     if (editor.open && personEditor.dirty()) personEditor.requestClose();
-    else if (actReader.busy()) actReader.requestClose();
-    else return false;
+    else {
+      // The way back leaves the window that reads an act without losing it.
+      if ($('#act-dialog').open) actReader.minimize();
+      return false;
+    }
     return true;
   },
   title(route) {
