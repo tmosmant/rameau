@@ -500,3 +500,38 @@ test('a reading put aside keeps its corrections, and the tab does not close with
   await expect(dialog).toBeHidden();
   await expect(strip).toBeVisible();
 });
+
+test('a failure in the browser is reported without any name', async ({ page }) => {
+  const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+  const reports = [];
+  await page.route('**/api/errors', route => {
+    reports.push(route.request().postDataJSON());
+    return route.fulfill({ status: 204 });
+  });
+  // The browser cannot draw the photo: the person is told, and so is the server.
+  await page.addInitScript(() => { HTMLCanvasElement.prototype.toBlob = () => { throw new TypeError('Rose Secret'); }; });
+  await page.goto('/arbre/exemple/personne/I1');
+  await page.locator('#profile-photo').click();
+  await page.locator('#portrait-dialog input[type="file"]').setInputFiles({ name: 'Rose Secret.png', mimeType: 'image/png', buffer: Buffer.from(pixel, 'base64') });
+  await expect(page.locator('#portrait-dialog .media-error')).toHaveText('Rose Secret');
+  await expect.poll(() => reports).toHaveLength(1);
+  expect(reports[0]).toEqual({ name: 'TypeError', place: 'portrait', at: expect.any(Array) });
+  for (const frame of reports[0].at) expect(frame).toMatch(/^[\w-]+\.js:\d+:\d+$/);
+});
+
+test('a crash while a file is read is reported, although its worker stops at once', async ({ page, context }) => {
+  const reports = [];
+  await context.route('**/api/errors', route => {
+    reports.push(route.request().postDataJSON());
+    return route.fulfill({ status: 204 });
+  });
+  // The first thing the reader of files needs is broken.
+  await context.route('**/assets/import-worker-*.js', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: `self.TextDecoder = class { constructor() { throw new TypeError('Rose Secret'); } };\n${await response.text()}` });
+  });
+  await page.goto('/arbre/exemple');
+  await page.locator('#file').setInputFiles({ name: 'Rivet.ged', mimeType: 'text/plain', buffer: Buffer.from(gedcom) });
+  await expect(page.locator('#file-status')).toHaveText('Rose Secret');
+  await expect.poll(() => reports).toEqual([{ name: 'TypeError', place: 'import', at: expect.any(Array) }]);
+});

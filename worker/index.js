@@ -8,7 +8,8 @@ import { planLink } from '../src/kinship.js';
 import { fileExtension, maxFileBytes, mediaNamePattern, mediaTypes, storedNames } from '../src/media.js';
 import { hasConfidential, shareableCopy } from '../src/share-export.js';
 import { authRoute, currentUser, requireUser, withSession } from './auth.js';
-import { HttpError, json, normalizeEmail, readJson, secure } from './http.js';
+import { HttpError, json, logError, normalizeEmail, readJson, secure } from './http.js';
+import { reportBrowserError } from './errors.js';
 import { backUpTrees } from './backups.js';
 import { maxPreviewFileBytes, maxTotalFileBytes } from './limits.js';
 import { explainFailure, extract, extractionInput, readingInput, transcribe } from './acts.js';
@@ -520,8 +521,10 @@ async function askModel(action) {
   try {
     return await action();
   } catch (error) {
-    console.error('Lecture d’acte impossible', error);
     const { status, message } = explainFailure(error);
+    // Le quota gratuit épuisé est prévu : inutile d'en faire une alerte.
+    if (status === 429) console.warn('Lecture d’acte refusée : quota gratuit du jour épuisé.');
+    else logError('Lecture d’acte impossible', error);
     throw new HttpError(status, message);
   }
 }
@@ -562,6 +565,7 @@ async function route(request, env) {
   if (!['GET', 'HEAD'].includes(method) && request.headers.get('Origin') !== url.origin) {
     throw new HttpError(403, 'Requête refusée.');
   }
+  if (pathname === '/api/errors' && method === 'POST') return reportBrowserError(request);
   const auth = await authRoute(request, env, url);
   if (auth) return auth;
   if (pathname === '/api/me' && method === 'GET') {
@@ -591,7 +595,8 @@ async function route(request, env) {
     if (section === '/shares') {
       if (!extra && method === 'GET') return (await requireTree(env, user, id, true), listShares(env, id));
       if (!extra && method === 'POST') return addReader(request, env, user, id);
-      if (extra && method === 'DELETE') return removeReader(env, user, id, decodeURIComponent(extra));
+      // L'adresse vient dans le corps : une URL se retrouve dans les logs et les alertes.
+      if (!extra && method === 'DELETE') return removeReader(env, user, id, (await readJson(request)).email);
     }
     if (section === '/grants' && !extra) {
       if (method === 'POST') return addGrant(request, env, user, id);
@@ -619,7 +624,7 @@ export default {
       return secure(withSession(request, await route(request, env)));
     } catch (error) {
       if (error instanceof HttpError) return secure(json({ error: error.message, ...error.extra }, error.status));
-      console.error(error);
+      logError('Erreur du serveur', error);
       return secure(json({ error: 'Erreur du serveur. Réessaie plus tard.' }, 500));
     }
   },

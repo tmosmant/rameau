@@ -3,6 +3,7 @@
 // Without any, it sends the visitor on. Otherwise it opens /transfert at the new address, in a window,
 // and hands the trees over with their files and history. The originals stay where they are.
 import { t } from './i18n.js';
+import { reportError } from './error-report.js';
 import { listLocalTrees, loadLocalTree, receiveLocalTree } from './local-trees.js';
 import { listLocalChanges, receiveLocalChanges } from './local-history.js';
 import { listFiles, readFile, writeFile } from './media-store.js';
@@ -108,6 +109,7 @@ function offer(icon, trees, target) {
         localStorage.setItem(movedKey, startedAt);
         location.replace(target);
       } catch (error) {
+        reportError(error, 'move');
         say(t`${error.message} Rien n’est perdu : tes arbres sont toujours ici.`);
         go.disabled = stay.disabled = false;
       }
@@ -191,6 +193,7 @@ function receive({ say }) {
     try {
       reply = { done: true, ...await steps[event.data.step](event.data) };
     } catch (error) {
+      reportError(error, 'move');
       reply = { error: error.message || t`Le transfert a échoué.` };
     }
     opener.postMessage(reply, oldAddress);

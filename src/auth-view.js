@@ -1,6 +1,7 @@
 // Fenêtres de connexion, d'inscription et de sécurité du compte.
 // host: { icon(name), html(text), back() → adresse où revenir, changed() → la fenêtre a changé d'écran }
 import { locale, t, tn } from './i18n.js';
+import { reportError } from './error-report.js';
 import { renderSVG } from 'uqr';
 import {
   addPasskey, changePassword, disableTotp, emailCodeUrl, enableTotp, minPasswordLength, normalizeEmail, passkeysSupported,
@@ -104,6 +105,7 @@ export function createAuth({ icon, html, back, changed }) {
     try {
       await action();
     } catch (failure) {
+      reportError(failure, 'account');
       if (failure.reason === 'cancelled') return;
       const claim = failure.reason === 'claim' ? { href: emailCodeUrl(back()), label: t`Recevoir un code` } : null;
       if (failure.reason === 'exists') {
@@ -304,6 +306,7 @@ export function createAuth({ icon, html, back, changed }) {
     try {
       state = await action();
     } catch (failure) {
+      reportError(failure, 'account');
       if (failure.reason === 'cancelled') return;
       notice = { text: failure.message, error: true };
     }

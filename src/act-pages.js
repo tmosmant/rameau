@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { reportError } from './error-report.js';
 import { findGutter, isWide } from './gutter.js';
 
 // Turns the dropped files into page images that the reader model accepts, all in the browser.
@@ -96,6 +97,7 @@ export async function readPages(files, split = 'auto') {
       try {
         result = await pdfPages(file, room, split);
       } catch (error) {
+        reportError(error, 'act');
         console.error(error);
         throw new Error(t`« ${file.name} » n’a pas pu être ouvert. S’il est protégé, dépose plutôt une capture de la page.`);
       }

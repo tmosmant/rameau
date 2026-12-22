@@ -1,5 +1,6 @@
 // Sauvegarde hebdomadaire des arbres en ligne : une copie GEDCOM (gzip) dans R2, lancée par les
 // Cron Triggers de wrangler.jsonc. Elle complète Time Travel de D1, qui ne remonte qu'à 7 jours.
+import { logError } from './http.js';
 import { maxBackupBytes } from './limits.js';
 
 const day = 24 * 60 * 60 * 1000;
@@ -66,7 +67,8 @@ export async function backUpTrees(env, now = Date.now()) {
       if (size) summary.saved++;
     } catch (error) {
       summary.failed++;
-      console.error(`Sauvegarde impossible pour l’arbre ${id}`, error);
+      logError('Sauvegarde impossible', error);
+      console.log('Arbre non sauvegardé', id);
     }
   }
   summary.deleted = await deleteOldBackups(env, now);

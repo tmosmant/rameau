@@ -1,4 +1,5 @@
 import { ofName, t, tn } from './i18n.js';
+import { reportError } from './error-report.js';
 import { maxPages, readPages } from './act-pages.js';
 import { actKinds, ageInAct, actName, applyAct, checkDate, correctAct, joinActs, planAct, planSize, readAct, roleText, splitActs, treeSurnames } from './acts.js';
 import { formatGedcomDate, nameKey } from './gedcom.js';
@@ -353,6 +354,7 @@ export function createActReader(dialog, input, strip, host) {
     try {
       await steps(control.signal, live);
     } catch (error) {
+      reportError(error, 'act');
       if (!live() || error.name === 'AbortError') return;
       state.error = error.message || t`La lecture a échoué.`;
     }
@@ -495,6 +497,7 @@ export function createActReader(dialog, input, strip, host) {
       render();
       minimize();
     } catch (error) {
+      reportError(error, 'act');
       if (!state) return;
       state.saving = false;
       state.error = error.message || t`Impossible d’enregistrer.`;

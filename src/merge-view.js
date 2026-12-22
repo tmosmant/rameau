@@ -1,4 +1,5 @@
 import { t, tn } from './i18n.js';
+import { reportError } from './error-report.js';
 import { familyOverview } from './kinship.js';
 import { mergeError, mergePeople, richerFirst } from './merge.js';
 
@@ -91,6 +92,7 @@ export function createMergeDialog(dialog, { icon, html, getProject, lifespan, av
       setBusy(false);
       dialog.close();
     } catch (error) {
+      reportError(error, 'merge');
       setBusy(false);
       $('#merge-error').textContent = error.message || t`Impossible de fusionner ces fiches.`;
     }

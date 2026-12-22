@@ -289,7 +289,7 @@ test('owners save trees, share them read-only and grant writing on one person', 
   assert.equal((await saved.json()).revision, 3);
 
   // Removing the reader also removes the writing grant.
-  await call(`/api/trees/${tree.id}/shares/${encodeURIComponent('reader@example.org')}`, { method: 'DELETE', cookie: owner });
+  await call(`/api/trees/${tree.id}/shares`, { method: 'DELETE', cookie: owner, body: { email: 'reader@example.org' } });
   assert.equal((await call(`/api/trees/${tree.id}`, { cookie: reader })).status, 404);
 
   assert.equal((await call(`/api/trees/${tree.id}`, { method: 'DELETE', cookie: owner })).status, 204);

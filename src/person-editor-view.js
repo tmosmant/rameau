@@ -1,4 +1,5 @@
 import { listText, t } from './i18n.js';
+import { reportError } from './error-report.js';
 import { describeDateInput, fieldKinds, itemKinds, kindsFor, newItem, newNote, newSource, readPersonForm } from './person-form.js';
 
 const sexes = [['F', t`Femme`], ['M', t`Homme`], ['X', t`Autre`], ['U', t`Inconnu`]];
@@ -297,6 +298,7 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
       dialog.close();
       onClose(false);
     } catch (error) {
+      reportError(error, 'save');
       if (!state) return;
       setBusy(false);
       const { uid, field } = error.field ?? {};
