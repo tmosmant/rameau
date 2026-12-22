@@ -1,6 +1,6 @@
 # Rameau
 
-[![Site en ligne](https://img.shields.io/website?url=https%3A%2F%2Frameau.mosmant.fr&label=rameau.mosmant.fr&up_message=en%20ligne&down_message=hors%20ligne&logo=cloudflare&logoColor=white)](https://rameau.mosmant.fr/)
+[![Site en ligne](https://img.shields.io/website?url=https%3A%2F%2Frameau.org&label=rameau.org&up_message=en%20ligne&down_message=hors%20ligne&logo=cloudflare&logoColor=white)](https://rameau.org/)
 [![Hébergé sur Cloudflare Workers](https://img.shields.io/badge/h%C3%A9berg%C3%A9%20sur-Cloudflare%20Workers-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/static-assets/)
 [![Déployé par Workers Builds](https://img.shields.io/badge/d%C3%A9ploy%C3%A9%20par-Workers%20Builds-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/ci-cd/builds/)
 [![Aperçus de PR](https://img.shields.io/badge/aper%C3%A7us%20de%20PR-activ%C3%A9s-F38020?logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/configuration/previews/)
@@ -9,7 +9,7 @@
 
 Rameau est une application web de généalogie qui permet d’explorer et de modifier un arbre à partir d’un fichier GEDCOM, directement dans le navigateur.
 
-**[Ouvrir Rameau → rameau.mosmant.fr](https://rameau.mosmant.fr/)**
+**[Ouvrir Rameau → rameau.org](https://rameau.org/)**
 
 ## Fonctionnalités
 
@@ -131,9 +131,10 @@ npm run preview  # sert le build localement
 
 ## Déploiement
 
-Rameau est hébergé sur [Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/) (ressources statiques, mode application monopage), à l’adresse [rameau.mosmant.fr](https://rameau.mosmant.fr/). La configuration est dans [`wrangler.jsonc`](wrangler.jsonc).
+Rameau est hébergé sur [Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/) (ressources statiques, mode application monopage), à l’adresse [rameau.org](https://rameau.org/). La configuration est dans [`wrangler.jsonc`](wrangler.jsonc).
 
 - **Production** : après chaque push sur `main`, Cloudflare Workers Builds lance `npm test && npm run build` puis publie le dossier `dist`. Le workflow GitHub lance les tests, navigateur compris, sur les PR. `npm run check:site` contrôle le site public, à lancer depuis son ordinateur : la protection anti-robots de Cloudflare (Bot Fight Mode) répond 403 aux serveurs de GitHub.
+- **Ancienne adresse** : `rameau.mosmant.fr` reste branchée sur le même Worker et renvoie vers `rameau.org`. Les arbres gardés dans un navigateur restent attachés à l’adresse où ils ont été créés : s’il y en a, [`src/move.js`](src/move.js) propose de les transférer d’abord (page `/transfert`, avec leurs photos et leur historique). Ne pas remplacer ce passage par une redirection Cloudflare, qui rendrait ces arbres inaccessibles.
 - **Aperçus de PR** : chaque pull request reçoit une URL d’aperçu (`npm run build` puis `npx wrangler preview`), indiquée par Cloudflare dans la PR. Les tests ne tournent pas sur les aperçus. Attention : les aperçus utilisent la même base D1 que la production.
 - **Base D1** : la base `rameau` est liée au Worker sous le nom `DB`. Une nouvelle migration (`migrations/*.sql`) s’applique avec `npx wrangler d1 migrations apply DB --remote`, avant de fusionner le code qui en dépend.
 - **Limites des arbres en ligne** : 20 arbres et 15 Mo compressés par compte, 10 Mo d’historique (les modifications les plus anciennes sont oubliées), et plus de nouvel arbre quand la base dépasse 400 Mo sur les 500 Mo gratuits.
@@ -142,6 +143,6 @@ Rameau est hébergé sur [Cloudflare Workers](https://developers.cloudflare.com/
 - **Revenir en arrière sur toute la base** : [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) de D1 est toujours actif et remonte à 7 jours sur l’offre gratuite. `npx wrangler d1 time-travel info rameau --timestamp <date>` montre le point de retour, et `npx wrangler d1 time-travel restore rameau --timestamp <date>` remplace **toute** la base (arbres et comptes de tout le monde).
 - **Sauvegarde hebdomadaire** : [`worker/backups.js`](worker/backups.js), lancé par un Cron Trigger le dimanche entre 3 h et 6 h UTC, copie les arbres modifiés dans `rameau-medias`, sous `sauvegardes/<arbre>/<date>-r<révision>.ged.gz` (1,5 Go au plus). Pour récupérer un seul arbre : télécharger le fichier depuis R2 dans le tableau de bord, le décompresser (`gunzip`), puis importer le `.ged` dans Rameau. Le nom de l’arbre et l’adresse de son propriétaire sont dans les métadonnées du fichier. La migration `0007` est nécessaire.
 - **Lecture des actes** : le Worker utilise Workers AI par la liaison `AI` ([`worker/acts.js`](worker/acts.js)). Un acte d’une page consomme environ 600 neurones, soit une quinzaine d’actes par jour dans les 10 000 neurones gratuits, partagés par tous les comptes. Sur l’offre Workers gratuite, la lecture s’arrête jusqu’au lendemain une fois ce quota atteint, sans frais. Le Worker limite aussi chaque compte à 40 appels par jour (deux par acte). La migration `0005` est nécessaire.
-- **Connexion** : comptes gérés par le Worker (`worker/auth.js`, tables `sessions`, `passkeys`, `recovery_codes`…). Le navigateur étire le mot de passe (PBKDF2, 600 000 tours) avant de l’envoyer, le serveur le resale (10 000 tours) pour rester dans le temps de calcul de Workers Free. Session d’un mois dans un cookie `HttpOnly`, essais ratés freinés par adresse et par réseau. L’application Cloudflare Access « Rameau » ne protège que `rameau.mosmant.fr/api/auth/email`, avec une session immédiate : chaque passage demande un code. Le Worker vérifie son jeton (`ACCESS_TEAM_DOMAIN` et `ACCESS_AUD`). Sur les aperçus de PR, le code par email ne marche pas, le mot de passe si.
+- **Connexion** : comptes gérés par le Worker (`worker/auth.js`, tables `sessions`, `passkeys`, `recovery_codes`…). Le navigateur étire le mot de passe (PBKDF2, 600 000 tours) avant de l’envoyer, le serveur le resale (10 000 tours) pour rester dans le temps de calcul de Workers Free. Session d’un mois dans un cookie `HttpOnly`, essais ratés freinés par adresse et par réseau. L’application Cloudflare Access « Rameau » ne protège que `rameau.org/api/auth/email` (et la même page à l’ancienne adresse), avec une session immédiate : chaque passage demande un code. Le Worker vérifie son jeton (`ACCESS_TEAM_DOMAIN` et `ACCESS_AUD`). Sur les aperçus de PR, le code par email ne marche pas, le mot de passe si.
 
 Le déploiement passe par Cloudflare. GitHub Actions exécute seulement les tests.

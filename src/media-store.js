@@ -43,6 +43,8 @@ export const readFile = (tree, name) => run(['files'], 'readonly', files => file
 export const writeFile = (tree, name, blob) => run(['files'], 'readwrite', files => files.put(blob, [tree, name]));
 export const deleteFile = (tree, name) => run(['files'], 'readwrite', files => files.delete([tree, name]));
 
+export const listFiles = async tree => (await run(['files'], 'readonly', files => files.getAllKeys(treeFiles(tree)))).map(([, name]) => name);
+
 export const readTreeCopy = id => run(['trees'], 'readonly', trees => trees.get(id));
 export const listTreeCopies = () => run(['trees'], 'readonly', trees => trees.getAll());
 export const writeTreeCopy = (tree, gedcom) => run(['trees'], 'readwrite', trees => trees.put({ id: tree.id, tree, gedcom }));

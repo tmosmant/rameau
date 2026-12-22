@@ -32,6 +32,7 @@ import { describeChange, diffRecords, revertChange } from './history.js';
 import { addLocalChange, listLocalChanges, loadLocalChange } from './local-history.js';
 import { createMergeDialog } from './merge-view.js';
 import { createTools } from './tools-view.js';
+import { settleAddress } from './move.js';
 import { createNavigation } from './navigation.js';
 import { draftTree, exampleTree, formatRoute } from './router.js';
 import { findRelationship } from './relationship.js';
@@ -2981,6 +2982,7 @@ const navigation = createNavigation({
 });
 
 async function start() {
+  await settleAddress(icon);
   const signedOut = new URLSearchParams(location.search).has('deconnecte');
   const accountStep = auth.readReturn();
   const asked = navigation.initial();
