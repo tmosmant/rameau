@@ -16,11 +16,11 @@ export async function readImport(file) {
   const project = await readGedcom(new Blob([await gedcom.read()]));
   const supplied = new Map();
   let extracted = gedcom.size;
-  let skippedFiles = 0;
+  const skippedFiles = [];
   for (const entry of entries) {
     if (entry === gedcom) continue;
     if (entry.size > maxFileBytes) {
-      skippedFiles++;
+      skippedFiles.push(entry.path);
       continue;
     }
     extracted += entry.size;
