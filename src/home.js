@@ -43,8 +43,7 @@ function lifeMap() {
   return `<div class="home-map-wrap"><div class="home-map" tabindex="0" role="group" aria-label="Trois générations de l’arbre d’exemple, de 1928 à aujourd’hui">
     <svg viewBox="0 0 1366 384"><defs><clipPath id="map-time"><rect y="-20" width="1366" height="424"/></clipPath></defs>
       ${years}<g clip-path="url(#map-time)">${lines}${stations}</g>
-      <g class="map-now" aria-hidden="true"><path d="M0 24V352"/><rect x="-27" y="0" width="54" height="25" rx="12.5"/><text y="17.5"></text></g></svg></div>
-    <p class="home-map-link"><button class="home-map-play" type="button">Rejouer</button><a href="/arbre/exemple/ancetres/I8?forme=frise">Ouvrir cette frise</a></p></div>`;
+      <g class="map-now" aria-hidden="true"><path d="M0 24V352"/><rect x="-27" y="0" width="54" height="25" rx="12.5"/><text y="17.5"></text></g></svg></div></div>`;
 }
 
 function fanPicture() {

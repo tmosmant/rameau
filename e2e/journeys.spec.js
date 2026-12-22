@@ -154,14 +154,16 @@ test('the tree can be explored with the keyboard alone', async ({ page }) => {
   await expect(page.locator('#tools-dialog .group-list')).toBeVisible();
 });
 
-test('the lines of the home page lead to the same drawing in the tree', async ({ page }) => {
+test('the years go by once on the home page', async ({ page }) => {
   await page.goto('/bienvenue');
   // The years go by once, then the whole drawing stays.
   const curtain = page.locator('#map-time rect');
   await expect(page.locator('.map-now')).toHaveClass(/is-shown/);
   await expect(curtain).toHaveAttribute('width', '1366', { timeout: 15000 });
-  await page.getByRole('link', { name: 'Ouvrir cette frise' }).click();
-  await expect(page).toHaveURL(/ancetres\/I8\?forme=frise/);
+});
+
+test('the ancestors can be drawn as lives along the years', async ({ page }) => {
+  await page.goto('/arbre/exemple/ancetres/I8?forme=frise');
   await expect(page.locator('#chart-lives')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('.life-who', { hasText: 'Lucie Bernard' }).click();
   await expect(page.locator('#profile-title')).toHaveText('Lucie Bernard');

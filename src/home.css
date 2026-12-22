@@ -38,15 +38,11 @@ body.welcoming { overflow: hidden; }
 .map-touch { fill: none; stroke: transparent; stroke-width: 26; pointer-events: stroke; }
 /* Above the lines on the right, where nobody is drawn; under them on a small screen. */
 .home-map-wrap { position: relative; flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.home-map-link { position: absolute; top: 14px; right: 40px; margin: 0; }
 .map-now { opacity: 0; transition: opacity .5s; pointer-events: none; }
 .map-now.is-shown { opacity: 1; }
 .map-now path { stroke: var(--primary); stroke-width: 2; }
 .map-now rect { fill: var(--primary); }
 .home-map .map-now text { fill: var(--on-primary); font-size: 14px; font-weight: 700; text-anchor: middle; font-variant-numeric: tabular-nums; }
-.home-map-link { display: flex; gap: 22px; }
-.home-map-play { padding: 0; border: 0; background: none; text-decoration: underline; }
-.home-map-link > * { display: inline-flex; align-items: center; min-height: 40px; color: var(--link); font-size: 17px; font-weight: 700; text-underline-offset: 4px; }
 .map-life circle { fill: var(--page); stroke: var(--tone); stroke-width: 3; }
 .map-life tspan { fill: var(--ink); font-weight: 600; font-size: 15px; }
 .map-life:hover tspan { text-decoration: underline; }
@@ -105,7 +101,6 @@ body.welcoming { overflow: hidden; }
   .home-top { padding: 12px 20px; }
   .home-words { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 22px 20px 0; }
   .home-stops { padding: 0 20px; }
-  .home-map-link { position: static; padding: 0 20px 14px; }
   .home-stop { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 32px 0 32px 40px; }
   .home-stop::before { left: 8px; }
   .home-stop:first-child::before { top: 40px; }
