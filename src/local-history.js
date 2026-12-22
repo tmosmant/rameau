@@ -57,6 +57,11 @@ export async function loadLocalChange(tree, revision) {
   return entry.records;
 }
 
+/** Adds the history of a tree that comes from the old address. */
+export function receiveLocalChanges(tree, changes) {
+  return run('readwrite', store => { for (const change of changes) store.put({ ...change, tree }); });
+}
+
 export function deleteLocalHistory(tree) {
   return run('readwrite', store => store.delete(ofTree(tree)));
 }

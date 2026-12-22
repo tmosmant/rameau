@@ -27,8 +27,8 @@ async function openPage(request) {
 self.addEventListener('fetch', event => {
   const { request } = event;
   const url = new URL(request.url);
-  // The API and the sign-in pages always go straight to the server.
-  if (request.method !== 'GET' || url.origin !== location.origin || /^\/(?:api|cdn-cgi)\//.test(url.pathname)) return;
+  // The API, the sign-in pages and the move from the old address always go straight to the server.
+  if (request.method !== 'GET' || url.origin !== location.origin || /^\/(?:api\/|cdn-cgi\/|transfert$)/.test(url.pathname)) return;
   if (request.mode === 'navigate') event.respondWith(openPage(request));
   else if (files.includes(url.pathname)) event.respondWith(caches.match(url.pathname, { cacheName }).then(kept => kept ?? fetch(request)));
 });

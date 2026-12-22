@@ -1,6 +1,6 @@
 import { setTimeout as wait } from 'node:timers/promises';
 
-const production = 'https://rameau.mosmant.fr/';
+const production = 'https://rameau.org/';
 const retry = process.argv[2] === '--retry';
 const base = new URL(retry ? production : process.argv[2] ?? production);
 

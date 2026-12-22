@@ -70,6 +70,18 @@ export async function saveLocalTree(tree, project) {
   });
 }
 
+/** Adds a tree that comes from the old address as it was there, revision and dates included. */
+export async function receiveLocalTree(tree, roots) {
+  const db = await openStorage();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(['trees', 'records'], 'readwrite');
+    transaction.objectStore('trees').put(tree);
+    transaction.objectStore('records').put(roots, tree.id);
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(new Error('Impossible d’enregistrer cet arbre sur cet appareil.'));
+  });
+}
+
 export async function renameLocalTree(id, name) {
   const db = await openStorage();
   return new Promise((resolve, reject) => {
