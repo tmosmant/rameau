@@ -94,6 +94,22 @@ test('the export for sharing leaves confidential data out, the full export keeps
   expect(await exported(page, /Tout l’arbre/)).toContain('Un secret de famille');
 });
 
+test('a profile marked confidential says so and leaves the export for sharing', async ({ page }) => {
+  await importTree(page);
+  await page.locator('#search').fill('Luc');
+  await page.keyboard.press('Enter');
+  if (!await page.locator('#person-profile').isVisible()) await page.locator('#open-active').click();
+  await expect(page.locator('#profile-confidential')).toBeHidden();
+  await page.locator('#profile-edit').click();
+  await page.getByRole('checkbox', { name: 'Fiche confidentielle' }).check();
+  await expect(page.locator('#editor-status')).toHaveText('Modifications non enregistrées');
+  await page.locator('#save-person').click();
+  await expect(page.locator('#profile-confidential')).toBeVisible();
+  await page.locator('#close-profile').click();
+  expect(await exported(page, /Pour partager/)).not.toContain('Luc /Rivet/');
+  expect(await exported(page, /Tout l’arbre/)).toContain('Luc /Rivet/');
+});
+
 test('the list of people is exported for a spreadsheet', async ({ page }) => {
   await importTree(page);
   const list = await exported(page, /CSV/);

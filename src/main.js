@@ -172,6 +172,7 @@ document.querySelector('#app').innerHTML = `
       <div class="editor-heading">
         <h2 id="profile-title"></h2>
         <p id="profile-meta" class="sheet-meta"></p>
+        <p id="profile-confidential" class="confidential-mark" title="${t`Cachée aux personnes avec qui tu partages l’arbre`}" hidden>${icon('eye-off')} ${t`Confidentielle`}</p>
       </div>
       <button id="profile-center" class="secondary" type="button" aria-label="${t`Centrer l’arbre sur cette personne`}" title="${t`Centrer l’arbre sur cette personne`}">${icon('network')} <span>${t`Centrer l’arbre`}</span></button>
       <button id="profile-kinship" class="secondary" type="button" aria-label="${t`Chercher un lien de parenté avec cette personne`}" title="${t`Chercher un lien de parenté avec cette personne`}">${icon('waypoints')} <span>${t`Parenté`}</span></button>
@@ -316,6 +317,7 @@ document.querySelector('#app').innerHTML = `
       <section class="sheet-section">
         <div class="section-title">${icon('eye')}<h3>${t`Lecture seule`}</h3></div>
         <p>${t`Ces personnes voient l’arbre et peuvent l’exporter, sans le modifier. Elles se connectent avec l’adresse indiquée.`}</p>
+        <p id="share-confidential" hidden>${t`Les données marquées confidentielles dans cet arbre leur sont cachées.`}</p>
         <form id="share-form" class="share-form">
           <input name="email" type="email" autocomplete="off" placeholder="${t`adresse@exemple.fr`}" aria-label="${t`Adresse email à ajouter`}" required>
           <button class="import" type="submit">${t`Partager`}</button>
@@ -902,6 +904,7 @@ function syncProfile() {
   profileDialog.dataset.person = person.id;
   $('#profile-title').textContent = person.name;
   $('#profile-meta').textContent = personMeta(person, sections);
+  $('#profile-confidential').hidden = !sections.confidential;
   $('#profile-avatar').textContent = person.initials;
   $('#profile-avatar').className = `avatar ${avatarTone(person)}`;
   $('#profile-status').textContent = '';
@@ -1947,7 +1950,7 @@ function openEditor(id = null, link = null, prefill = {}, section = '') {
   if (person && selected !== id) openPerson(id, true, false);
   personEditor.show({
     project: data, id: person ? id : null, prefill,
-    section, existing: Boolean(person),
+    section, existing: Boolean(person), canHide: canEdit(),
     eyebrow: person ? '' : link ? linkTitle(link) : t`Ajouter une personne`,
     context: person ? personMeta(person, profileSections(person)) : link ? linkContext(link) : editing.newTree ? t`Cette fiche commencera un nouvel arbre local.` : '',
   });
@@ -2607,6 +2610,7 @@ async function updateShares(action) {
 async function openShares() {
   if (!activeTree?.cloud || !canEdit()) return;
   shares = { readers: [], grants: [] };
+  $('#share-confidential').hidden = !hasConfidential(data);
   renderShares();
   shareDialog.showModal();
   await updateShares(() => listShares(activeTree.id));

@@ -1,11 +1,12 @@
 // API de Rameau : comptes (email et mot de passe, voir auth.js), arbres enregistrés dans D1,
 // partage en lecture seule et écriture limitée à une fiche, photos et documents dans R2.
 // Les ressources statiques (dist/) sont servies par Cloudflare ; seul /api/* passe par ce Worker.
-import { parseGedcom } from '../src/gedcom.js';
+import { buildProject, isConfidential, parseGedcom } from '../src/gedcom.js';
 import { exportGedcom, savePerson } from '../src/person-editor.js';
 import { changeActions, diffRecords, historyLimit } from '../src/history.js';
 import { planLink } from '../src/kinship.js';
-import { fileExtension, maxFileBytes, mediaNamePattern, mediaTypes } from '../src/media.js';
+import { fileExtension, maxFileBytes, mediaNamePattern, mediaTypes, storedNames } from '../src/media.js';
+import { hasConfidential, shareableCopy } from '../src/share-export.js';
 import { authRoute, currentUser, requireUser, withSession } from './auth.js';
 import { HttpError, json, normalizeEmail, readJson, secure } from './http.js';
 import { backUpTrees } from './backups.js';
@@ -39,8 +40,9 @@ async function treeAccess(env, user, id) {
   const tree = await env.DB.prepare(`SELECT ${treeColumns}, t.owner_id, u.email AS owner FROM trees t JOIN users u ON u.id = t.owner_id WHERE t.id = ?`)
     .bind(id).first();
   if (!tree) return null;
-  const { owner_id: ownerId, ...meta } = tree;
-  if (ownerId === user.id) return { ...meta, role: 'owner', nodes: [] };
+  const { owner_id: ownerId, people, ...meta } = tree;
+  if (ownerId === user.id) return { ...meta, people, role: 'owner', nodes: [] };
+  // Un invité ne reçoit pas le nombre de fiches : il compterait celles qui lui sont cachées.
   // Les partages se font par adresse : il faut l'avoir prouvée (code reçu par email) pour en profiter.
   if (!user.verified) return null;
   const [share, grants] = await Promise.all([
@@ -62,7 +64,7 @@ async function requireTree(env, user, id, owner = false) {
 async function listTrees(env, user) {
   const [owned, shared] = await Promise.all([
     env.DB.prepare(`SELECT ${treeColumns} FROM trees t WHERE t.owner_id = ? ORDER BY t.updated_at DESC`).bind(user.id).all(),
-    env.DB.prepare(`SELECT ${treeColumns}, u.email AS owner,
+    env.DB.prepare(`SELECT t.id, t.name, t.revision, t.updated_at AS updatedAt, u.email AS owner,
         (SELECT count(*) FROM node_grants g WHERE g.tree_id = t.id AND g.email = ?1) AS nodes
       FROM trees t JOIN users u ON u.id = t.owner_id
       WHERE t.owner_id <> ?2 AND t.id IN (SELECT tree_id FROM tree_shares WHERE email = ?1 UNION SELECT tree_id FROM node_grants WHERE email = ?1)
@@ -147,10 +149,73 @@ async function createTree(request, env, user) {
 
 async function readTreeGedcom(env, user, id) {
   const tree = await requireTree(env, user, id);
-  const row = await env.DB.prepare('SELECT gedcom, revision FROM trees WHERE id = ?').bind(id).first();
-  return new Response(new Uint8Array(row.gedcom), {
-    headers: { 'Content-Type': 'application/gzip', 'X-Revision': String(row.revision), 'X-Tree': encodeURIComponent(JSON.stringify(tree)) },
+  let gedcom;
+  let revision;
+  if (tree.role === 'owner') {
+    const row = await env.DB.prepare('SELECT gedcom, revision FROM trees WHERE id = ?').bind(id).first();
+    [gedcom, revision] = [new Uint8Array(row.gedcom), row.revision];
+  } else {
+    const copy = await guestCopy(env, id);
+    ({ gedcom, revision } = copy);
+    if (copy.hidden) tree.nodes = tree.nodes.filter(person => !copy.hidden.has(person));
+  }
+  return new Response(gedcom, {
+    headers: { 'Content-Type': 'application/gzip', 'X-Revision': String(revision), 'X-Tree': encodeURIComponent(JSON.stringify(tree)) },
   });
+}
+
+// --- Données confidentielles ---------------------------------------------------
+
+// Ce que le fichier marque confidentiel (RESN) ne quitte jamais le serveur pour un invité, même s'il
+// peut compléter une fiche. Préparer sa copie coûte du calcul : les dernières restent en mémoire.
+const guestCopies = new Map();
+const keptGuestCopies = 4;
+
+/** { gedcom, revision, hidden, files } : hidden (fiches retirées) et files (fichiers visibles) sont null si rien n'est caché. */
+async function guestCopy(env, id) {
+  const version = await env.DB.prepare('SELECT revision, updated_at FROM trees WHERE id = ?').bind(id).first();
+  const known = version && guestCopies.get(`${id} ${version.revision} ${version.updated_at}`);
+  if (known) return known;
+  const row = await env.DB.prepare('SELECT gedcom, revision, updated_at FROM trees WHERE id = ?').bind(id).first();
+  if (!row) throw new HttpError(404, 'Cet arbre est introuvable.');
+  const copy = await withoutConfidential(new Uint8Array(row.gedcom), row.revision);
+  guestCopies.set(`${id} ${row.revision} ${row.updated_at}`, copy);
+  if (guestCopies.size > keptGuestCopies) guestCopies.delete(guestCopies.keys().next().value);
+  return copy;
+}
+
+async function withoutConfidential(gedcom, revision) {
+  const whole = { gedcom, revision, hidden: null, files: null };
+  const text = await gunzip(gedcom);
+  // La plupart des arbres n'ont aucune marque : inutile alors de les analyser.
+  if (!/RESN/i.test(text)) return whole;
+  const project = parseGedcom(text);
+  if (!hasConfidential(project)) return whole;
+  const visible = buildProject(shareableCopy(project).roots);
+  if (!visible.people.size) throw new HttpError(403, 'Toutes les fiches de cet arbre sont confidentielles : son propriétaire est seul à les voir.');
+  return {
+    gedcom: await gzip(exportGedcom(visible)), revision,
+    hidden: new Set([...project.people.keys()].filter(person => !visible.people.has(person))),
+    files: storedNames(visible),
+  };
+}
+
+/**
+ * Où un invité ajoute une personne, d'après ce qu'il voit. Le lien est ensuite appliqué à l'arbre
+ * complet : rien de ce qui lui est caché n'est perdu, et aucun message n'en révèle le contenu.
+ */
+function guestLink(project, request) {
+  if (!hasConfidential(project)) return request;
+  if (isConfidential(project.people.get(request.anchorId)?.node ?? { children: [] })) throw new HttpError(403, 'Tu ne peux pas compléter cette fiche.');
+  const seen = planLink(buildProject(shareableCopy(project).roots), request);
+  if (seen.error) throw new HttpError(400, seen.error);
+  const link = { ...request, familyId: seen.familyId ?? '', newFamily: !seen.familyId };
+  const plan = planLink(project, link);
+  // Des parents cachés occupent déjà la place : l'invité ne peut pas le savoir.
+  if (plan.error || plan.familyId !== seen.familyId) {
+    throw new HttpError(400, 'Cette fiche ne peut pas être complétée ainsi. Demande à la personne qui partage l’arbre.');
+  }
+  return link;
 }
 
 // Au-delà de sa part, un compte oublie ses modifications les plus anciennes, tous arbres confondus.
@@ -296,7 +361,11 @@ async function putFile(request, env, user, id, name) {
 
 async function readFile(env, user, id, name) {
   requireFiles(env, name);
-  await requireTree(env, user, id);
+  const tree = await requireTree(env, user, id);
+  if (tree.role !== 'owner') {
+    const { files } = await guestCopy(env, id);
+    if (files && !files.has(name)) throw new HttpError(404, 'Ce fichier est introuvable.');
+  }
   const row = await fileRow(env, id, name);
   const file = row?.type && await env.MEDIA.get(fileKey(id, name));
   if (!file) throw new HttpError(404, 'Ce fichier est introuvable.');
@@ -373,6 +442,7 @@ async function addGrant(request, env, user, id) {
   if (email === user.email) throw new HttpError(400, 'Tu peux déjà modifier tes propres arbres.');
   const { project } = await loadProject(env, id);
   if (!project.people.has(person)) throw new HttpError(400, 'Cette fiche n’existe pas dans l’arbre.');
+  if (isConfidential(project.people.get(person).node)) throw new HttpError(400, 'Cette fiche est confidentielle : les invités ne la voient pas.');
   const existing = await env.DB.prepare('SELECT 1 AS found FROM node_grants WHERE tree_id = ? AND email = ? AND person_id = ?')
     .bind(id, email, person).first();
   if (!existing) {
@@ -414,11 +484,12 @@ async function addRelative(request, env, user, id) {
   }
   for (let attempt = 0; attempt < 3; attempt++) {
     const { project, revision } = await loadProject(env, id);
-    const plan = planLink(project, { anchorId, role, familyId });
+    const link = tree.role === 'owner' ? { anchorId, role, familyId } : guestLink(project, { anchorId, role, familyId });
+    const plan = planLink(project, link);
     if (plan.error) throw new HttpError(400, plan.error);
     let saved;
     try {
-      saved = savePerson(project, null, fields, { anchorId, role, familyId });
+      saved = savePerson(project, null, fields, link);
     } catch (error) {
       throw new HttpError(400, error.message || 'Impossible d’ajouter cette personne.');
     }

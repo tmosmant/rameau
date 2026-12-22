@@ -134,3 +134,21 @@ test('saving leaves the empty events written by other software as they are', () 
   assert.match(text, /1 MARR\r\n1 DIV\r\n/);
   assert.match(text, /1 DEAT Y/);
 });
+
+test('a profile becomes confidential and back, other restrictions stay', async () => {
+  const { isConfidential } = await import('../src/gedcom.js');
+  const mark = (lines, confidential) => {
+    const project = parseGedcom(['0 HEAD', '1 GEDC', '2 VERS 7.0', '0 @I1@ INDI', '1 NAME Paul /Rivet/', ...lines, '0 TRLR'].join('\n'));
+    const { form, initial } = readPersonForm(project, '@I1@');
+    assert.equal(form.confidential, !confidential);
+    form.confidential = confidential;
+    const person = savePersonForm(project, form, initial).project.people.get('@I1@').node;
+    assert.equal(isConfidential(person), confidential);
+    return person.children.filter(child => child.tag === 'RESN').map(child => child.value);
+  };
+  assert.deepEqual(mark([], true), ['CONFIDENTIAL']);
+  assert.deepEqual(mark(['1 RESN LOCKED'], true), ['LOCKED, CONFIDENTIAL']);
+  assert.deepEqual(mark(['1 RESN CONFIDENTIAL'], false), []);
+  assert.deepEqual(mark(['1 RESN LOCKED, CONFIDENTIAL'], false), ['LOCKED']);
+  assert.deepEqual(mark(['1 RESN privacy', '1 RESN confidential'], false), []);
+});
