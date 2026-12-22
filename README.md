@@ -76,7 +76,7 @@ Sans compte, tout reste sur ton appareil : le GED est lu par le navigateur et n�
 
 Une fois connecté, les arbres créés ou importés sont envoyés compressés (gzip) dans une base [Cloudflare D1](https://developers.cloudflare.com/d1/) et ne sont visibles que par leur propriétaire et les adresses avec qui il les partage. Un arbre déjà enregistré sur l’appareil peut être copié dans le compte depuis le menu des arbres. L’import et l’export GEDCOM restent disponibles dans tous les cas.
 
-Un export GEDCOM en UTF-8 est recommandé. Si ton fichier utilise ANSEL, réexporte-le en UTF-8 depuis ton logiciel de généalogie. L’import est analysé dans un Web Worker. La limite est de 32 Mio et 350 000 champs par GEDCOM. Un GEDZIP est limité à 256 Mio avant décompression et à 256 Mio de fichiers traités après décompression.
+Un export GEDCOM en UTF-8 est recommandé. Si ton fichier utilise ANSEL, réexporte-le en UTF-8 depuis ton logiciel de généalogie. L’import est analysé dans un Web Worker. La limite est de 32 Mio et 1 000 000 de champs par GEDCOM. Un GEDZIP est limité à 256 Mio avant décompression et à 256 Mio de fichiers traités après décompression.
 
 ### Photos et documents
 
@@ -131,7 +131,7 @@ npm run preview  # sert le build localement
 
 Rameau est hébergé sur [Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/) (ressources statiques, mode application monopage), à l’adresse [rameau.mosmant.fr](https://rameau.mosmant.fr/). La configuration est dans [`wrangler.jsonc`](wrangler.jsonc).
 
-- **Production** : après chaque push sur `main`, Cloudflare Workers Builds lance `npm test && npm run build` puis publie le dossier `dist`. Le script `npm run deploy` peut servir de commande de déploiement Workers Builds et vérifier le nouveau build juste après sa publication. Le workflow GitHub lance les tests navigateur sur les PR et vérifie le site public après un déploiement réussi ainsi que chaque jour. `npm run check:site` lance aussi le contrôle à la demande.
+- **Production** : après chaque push sur `main`, Cloudflare Workers Builds lance `npm test && npm run build` puis publie le dossier `dist`. Le workflow GitHub lance les tests, navigateur compris, sur les PR. `npm run check:site` contrôle le site public, à lancer depuis son ordinateur : la protection anti-robots de Cloudflare (Bot Fight Mode) répond 403 aux serveurs de GitHub.
 - **Aperçus de PR** : chaque pull request reçoit une URL d’aperçu (`npm run build` puis `npx wrangler preview`), indiquée par Cloudflare dans la PR. Les tests ne tournent pas sur les aperçus. Attention : les aperçus utilisent la même base D1 que la production.
 - **Base D1** : la base `rameau` est liée au Worker sous le nom `DB`. Une nouvelle migration (`migrations/*.sql`) s’applique avec `npx wrangler d1 migrations apply DB --remote`, avant de fusionner le code qui en dépend.
 - **Limites des arbres en ligne** : 20 arbres et 15 Mo compressés par compte, 10 Mo d’historique (les modifications les plus anciennes sont oubliées), et plus de nouvel arbre quand la base dépasse 400 Mo sur les 500 Mo gratuits.
@@ -142,4 +142,4 @@ Rameau est hébergé sur [Cloudflare Workers](https://developers.cloudflare.com/
 - **Lecture des actes** : le Worker utilise Workers AI par la liaison `AI` ([`worker/acts.js`](worker/acts.js)). Un acte d’une page consomme environ 600 neurones, soit une quinzaine d’actes par jour dans les 10 000 neurones gratuits, partagés par tous les comptes. Sur l’offre Workers gratuite, la lecture s’arrête jusqu’au lendemain une fois ce quota atteint, sans frais. Le Worker limite aussi chaque compte à 40 appels par jour (deux par acte). La migration `0005` est nécessaire.
 - **Connexion** : comptes gérés par le Worker (`worker/auth.js`, tables `sessions`, `passkeys`, `recovery_codes`…). Le navigateur étire le mot de passe (PBKDF2, 600 000 tours) avant de l’envoyer, le serveur le resale (10 000 tours) pour rester dans le temps de calcul de Workers Free. Session d’un mois dans un cookie `HttpOnly`, essais ratés freinés par adresse et par réseau. L’application Cloudflare Access « Rameau » ne protège que `rameau.mosmant.fr/api/auth/email`, avec une session immédiate : chaque passage demande un code. Le Worker vérifie son jeton (`ACCESS_TEAM_DOMAIN` et `ACCESS_AUD`). Sur les aperçus de PR, le code par email ne marche pas, le mot de passe si.
 
-Le déploiement passe par Cloudflare. GitHub Actions exécute les tests et les contrôles HTTP sans publier le site.
+Le déploiement passe par Cloudflare. GitHub Actions exécute seulement les tests.

@@ -2,18 +2,13 @@ name: Vérifier Rameau
 
 on:
   pull_request:
-  check_run:
-    types: [completed]
   workflow_dispatch:
-  schedule:
-    - cron: '20 6 * * *'
 
 permissions:
   contents: read
 
 jobs:
   tests:
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -27,19 +22,3 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
-
-  production:
-    if: >
-      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'check_run' && github.event.check_run.app.slug == 'cloudflare-workers-and-pages' &&
-       github.event.check_run.name == 'Workers Builds: rameau' && github.event.check_run.conclusion == 'success' &&
-       github.event.check_run.head_sha == github.sha)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-      - run: npm run check:site -- --retry

@@ -18,3 +18,13 @@ test('GEDZIP import preserves supported attachments and returns the GEDCOM repor
   assert.equal(files.get(name).type, 'application/pdf');
   assert.equal(await files.get(name).text(), '%PDF-1.7');
 });
+
+test('files over 10 MB are left out and named', async () => {
+  const archive = writeZip([
+    { path: 'gedcom.ged', bytes: new TextEncoder().encode('0 @I1@ INDI\n1 NAME Ariane /Essai/\n0 TRLR') },
+    { path: 'media/grand.pdf', bytes: new Uint8Array(10 * 1024 * 1024 + 1) },
+  ]);
+  const { skippedFiles, files } = await readImport(archive);
+  assert.deepEqual(skippedFiles, ['media/grand.pdf']);
+  assert.equal(files.size, 0);
+});

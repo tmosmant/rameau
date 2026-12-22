@@ -130,7 +130,7 @@ export const clearDisproven = link => { link.children = link.children.filter(nod
 const deepestLevel = 99;
 const keptSkippedLines = 100;
 export const maxGedcomBytes = 32 * 1024 * 1024;
-export const maxImportFields = 350_000;
+export const maxImportFields = 1_000_000;
 
 export function parseGedcom(source, { maxFields = Infinity } = {}) {
   const roots = [];
