@@ -111,6 +111,22 @@ test('notes that cite each other do not flood a profile', async ({ page }) => {
   expect(await page.locator('.profile-notes .datum').count()).toBeLessThan(510);
 });
 
+test('detaching a relative asks to confirm first', async ({ page }) => {
+  await page.goto('/arbre/exemple/personne/I8');
+  const detach = page.getByRole('button', { name: 'Détacher Philippe Moreau de cette famille' });
+  await detach.click();
+  const confirm = page.getByRole('button', { name: 'Confirmer : détacher Philippe Moreau' });
+  await expect(confirm).toHaveText('Détacher ?');
+  // Going elsewhere calls it off.
+  await page.locator('#profile-title').click();
+  await expect(detach).toHaveText('');
+  await detach.click();
+  await confirm.click();
+  await expect(page.locator('#profile-title')).toHaveText('Élise Moreau');
+  await expect(detach).toHaveCount(0);
+  await expect(page.locator('#person-profile .kin-row', { hasText: 'Philippe Moreau' })).toHaveCount(0);
+});
+
 test('two tabs cannot overwrite each other', async ({ context, page }) => {
   await importTree(page);
   await page.getByRole('button', { name: 'Enregistrer cet arbre' }).click();

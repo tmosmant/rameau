@@ -761,7 +761,7 @@ function profile(person, sections) {
   const member = (id, role, family) => {
     const relative = data.people.get(id);
     return `<div class="kin-row">${personLink(relative, role)}${canEdit() ? `<button type="button" class="kin-detach" data-unlink="${html(family.id)}"
-      data-member="${html(id)}" aria-label="${html(`Détacher ${relative.name} de cette famille`)}" title="Détacher de cette famille">Détacher</button>` : ''}</div>`;
+      data-member="${html(id)}" aria-label="${html(`Détacher ${relative.name} de cette famille`)}" title="Détacher de cette famille">${icon('unlink')}</button>` : ''}</div>`;
   };
   const slot = (role, family, label) => canAddRelative(person.id, role)
     ? `<button type="button" class="kin-add" data-link="${role}" data-family="${html(family?.id ?? '')}">${icon('plus')} ${label}</button>` : '';
@@ -2269,9 +2269,16 @@ async function detachMember(button) {
   const { unlink: familyId, member } = button.dataset;
   if (!button.classList.contains('armed')) {
     // Ask for a second click rather than a browser dialog.
+    const [label, content] = [button.getAttribute('aria-label'), button.innerHTML];
     button.classList.add('armed');
-    button.textContent = 'Confirmer ?';
+    button.insertAdjacentHTML('beforeend', '<span>Détacher ?</span>');
     button.setAttribute('aria-label', `Confirmer : détacher ${data.people.get(member).name}`);
+    button.addEventListener('blur', () => {
+      if (savingPerson) return;
+      button.classList.remove('armed');
+      button.innerHTML = content;
+      button.setAttribute('aria-label', label);
+    }, { once: true });
     return;
   }
   try {
