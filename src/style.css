@@ -288,8 +288,9 @@ dialog p { color: var(--muted); font-size: 16px; line-height: 1.4; margin: 6px 0
   .topbar { flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
   .topbar .brand > span:last-child, #sign-in, .search kbd { display: none; }
   /* Every button keeps its name, under its icon. */
-  .topbar-actions > button, #account.is-settings { flex-direction: column; gap: 2px; min-height: 48px; padding: 0 6px; font-size: 13px; }
-  .topbar .brand-icon { width: 40px; height: 40px; }
+  .topbar-actions > button, #account.is-settings { flex-direction: column; justify-content: center; gap: 3px; height: 48px; min-height: 48px; padding: 0 6px; font-size: 13px; line-height: 1.2; }
+  .topbar .tree-button { height: 48px; }
+  .topbar .brand-icon { width: 48px; height: 48px; }
   .tree-button > svg:first-child { display: none; }
   .topbar-actions { margin-left: auto; gap: 6px; }
   .tree-switcher { position: static; flex: 1 1 0; min-width: 84px; }
@@ -307,8 +308,17 @@ dialog p { color: var(--muted); font-size: 16px; line-height: 1.4; margin: 6px 0
 @media (max-width: 380px) { .topbar .brand { display: none; } }
 @media (max-width: 460px) {
   #active-details { display: none; }
-  /* Above the zoom, which takes the width. */
-  .viewport .legend { inset-block-end: calc(max(10px, env(safe-area-inset-bottom)) + 54px); padding: 6px 8px; }
+}
+/* On a phone, a single bar at the bottom: the legend, or the choices for the ancestors, sits on top of the zoom. */
+@media (max-width: 560px) {
+  .viewport { --bar-bottom: max(10px, env(safe-area-inset-bottom)); }
+  .viewport > :is(.legend, .zoom, .ancestor-bar) { left: 8px; right: 8px; bottom: var(--bar-bottom); box-shadow: none; }
+  .viewport > .zoom { border-radius: 0 0 12px 12px; }
+  .viewport > .zoom button { flex: 1 1 auto; justify-content: center; }
+  .viewport > .zoom button + button { border-left: 1px solid var(--edge); }
+  .viewport > :is(.legend, .ancestor-bar) { bottom: calc(var(--bar-bottom) + 46px); justify-content: center; border-bottom: 0; border-radius: 12px 12px 0 0; }
+  .viewport > .legend { gap: 20px; padding: 7px 8px; }
+  .viewport > .ancestor-bar { justify-content: space-between; }
 }
 
 .link-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--field-edge); border-radius: 8px; background: var(--card); }
