@@ -12,6 +12,8 @@ export const fieldLabels = {
   ADOP: t`Adoption`, EDUC: t`Études`, RELI: t`Religion`, NATI: t`Nationalité`, NICK: t`Surnom`,
   FAMC: t`Famille d’origine`, FAMS: t`Famille fondée`, HUSB: t`Partenaire`, WIFE: t`Partenaire`,
   ASSO: t`Personne associée`, ROLE: t`Rôle`, RELA: t`Lien`, PHRASE: t`Expression originale`,
+  // Cent Familles accepts any text here: "Minuit", "+ de 4 kg".
+  _HOR: t`Heure`, _WGT: t`Poids`, _SIZ: t`Taille`,
   AGE: t`Âge`, CAUS: t`Cause`, CEME: t`Cimetière`, CENS: t`Recensement`,
   MARNM: t`Nom marital`, NPFX: t`Préfixe du nom`, NSFX: t`Suffixe du nom`, SPFX: t`Particule`,
   _WT1: t`Témoin`, _WT2: t`Témoin`, WITN: t`Témoin`, _WITN: t`Témoin`,
@@ -61,18 +63,11 @@ export function formatPlace(value, reversed = false) {
   return (reversed ? parts.reverse() : parts).join(', ');
 }
 
-const measures = {
-  _HOR: [t`Heure`, /^(?:[01]?\d|2[0-3])\s*(?::|h)\s*[0-5]\d(?::[0-5]\d(?:[.,]\d+)?)?$/i],
-  _WGT: [t`Poids`, /^\d+(?:[.,]\d+)?\s*(?:kg|g|lbs?|livres?)\b/i],
-  _SIZ: [t`Taille`, /^\d+(?:[.,]\d+)?\s*(?:cm|m|mm|in|pouces?)\b/i],
-};
+const clockTime = /^(?:[01]?\d|2[0-3])\s*(?::|h)\s*[0-5]\d(?::[0-5]\d(?:[.,]\d+)?)?\s*\??$/i;
+/** A time read on a clock ("8h15", "16h00?"), rather than told in words ("Minuit"). */
+export const isClockTime = value => clockTime.test(value.trim());
 
-export function gedcomFieldLabel({ tag, value }, parentTag = '') {
-  // Vendor extensions do not have a standard meaning. Interpret them only when the value fits.
-  if (Object.hasOwn(measures, tag)) {
-    const [label, pattern] = measures[tag];
-    return pattern.test(value.trim()) ? label : t`Champ GEDCOM (${tag})`;
-  }
+export function gedcomFieldLabel({ tag }, parentTag = '') {
   // Cent Familles stores the cause or circumstances of a death in AGNC.
   if (tag === 'AGNC' && parentTag === 'DEAT') return t`Circonstances`;
   return Object.hasOwn(fieldLabels, tag) ? fieldLabels[tag] : t`Champ GEDCOM (${tag})`;
