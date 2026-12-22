@@ -1,12 +1,12 @@
 // API de Rameau : comptes (email et mot de passe, voir auth.js), arbres enregistrés dans D1,
 // partage en lecture seule et écriture limitée à une fiche, photos et documents dans R2.
 // Les ressources statiques (dist/) sont servies par Cloudflare ; seul /api/* passe par ce Worker.
-import { buildProject, parseGedcom } from '../src/gedcom.js';
+import { buildProject, isConfidential, parseGedcom } from '../src/gedcom.js';
 import { exportGedcom, savePerson } from '../src/person-editor.js';
 import { changeActions, diffRecords, historyLimit } from '../src/history.js';
 import { planLink } from '../src/kinship.js';
 import { fileExtension, maxFileBytes, mediaNamePattern, mediaTypes, storedNames } from '../src/media.js';
-import { hasConfidential, isConfidential, shareableCopy } from '../src/share-export.js';
+import { hasConfidential, shareableCopy } from '../src/share-export.js';
 import { authRoute, currentUser, requireUser, withSession } from './auth.js';
 import { HttpError, json, normalizeEmail, readJson, secure } from './http.js';
 import { backUpTrees } from './backups.js';

@@ -165,7 +165,9 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
         ${[...sexes, ...(known ? [] : [[sex, sex]])].map(([value, label]) => `<label><input type="radio" name="editor-sex" value="${html(value)}" data-sex${sex === value ? ' checked' : ''}><span>${html(label)}</span></label>`).join('')}
       </div></fieldset>
       ${optional.length ? `<div class="card-more"><span>${t`Préciser`}</span>${optional.map(([key, label]) =>
-        `<button type="button" class="chip" data-open-name="${key}">${icon('plus')}${label}</button>`).join('')}</div>` : ''}`;
+        `<button type="button" class="chip" data-open-name="${key}">${icon('plus')}${label}</button>`).join('')}</div>` : ''}
+      ${state.canHide ? `<label class="confidential-choice"><input type="checkbox" data-confidential aria-describedby="confidential-hint"${state.form.confidential ? ' checked' : ''}>
+        <span><strong>${t`Fiche confidentielle`}</strong><small id="confidential-hint">${t`Les personnes avec qui tu partages l’arbre ne la voient pas. Elle est aussi retirée de l’export pour partager.`}</small></span></label>` : ''}`;
   }
 
   function sections() {
@@ -313,6 +315,7 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
     if (state.confirming) setConfirm(false);
     target.removeAttribute('aria-invalid');
     if (target.dataset.name) state.form.name[target.dataset.name] = target.value;
+    else if (target.hasAttribute('data-confidential')) state.form.confidential = target.checked;
     else if (target.hasAttribute('data-sex')) state.form.sex = target.value;
     else if (target.dataset.note) findNote(target.dataset.note).text = target.value;
     else if (target.dataset.source) findSource(target.dataset.source).text = target.value;
@@ -445,9 +448,9 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
   dialog.addEventListener('close', () => { if (!dialog.open) state = null; });
 
   return {
-    show({ project, id = null, prefill = {}, eyebrow = '', context = '', section = '', existing = false }) {
+    show({ project, id = null, prefill = {}, eyebrow = '', context = '', section = '', existing = false, canHide = true }) {
       const { form, initial } = readPersonForm(project, id, prefill);
-      state = { form, initial, snapshot: JSON.stringify(form), picker: null, armed: null, opened: new Set(), busy: false, confirming: false, section };
+      state = { form, initial, snapshot: JSON.stringify(form), picker: null, armed: null, opened: new Set(), busy: false, confirming: false, section, canHide };
       $('#editor-eyebrow').textContent = eyebrow;
       $('#editor-eyebrow').hidden = !eyebrow;
       $('#editor-mode').hidden = !existing;

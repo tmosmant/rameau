@@ -96,6 +96,7 @@ export function associationRole(value) {
 const nameTypes = { birth: t`Nom de naissance`, maiden: t`Nom de jeune fille`, married: t`Nom marital`, aka: t`Autre nom`, immigrant: t`Nom d’immigration`, professional: t`Nom professionnel`, other: t`Autre` };
 const codes = {
   PEDI: { birth: t`Naissance`, adopted: t`Adoption`, foster: t`Famille d’accueil`, sealing: t`Scellement`, other: t`Autre` },
+  RESN: { confidential: t`Confidentiel`, privacy: t`Confidentiel`, locked: t`Verrouillé` },
   STAT: { proven: t`Prouvée`, challenged: t`Contestée`, disproven: t`Réfutée` },
   ADOP: { husb: t`Par le premier partenaire`, wife: t`Par le second partenaire`, both: t`Par les deux partenaires` },
   MEDI: {
@@ -103,6 +104,30 @@ const codes = {
     magazine: t`Revue`, manuscript: t`Manuscrit`, map: t`Plan ou carte`, newspaper: t`Journal`, photo: t`Photo`, tombstone: t`Pierre tombale`, video: t`Vidéo`, other: t`Autre`,
   },
 };
+
+// GEDCOM 7 allows a list ("CONFIDENTIAL, LOCKED"); GEDCOM 5.5.1 also has "privacy".
+const restrictions = value => value.split(/[\s,]+/).filter(Boolean);
+const confidentialWord = /^(?:confidential|privacy)$/i;
+export const isConfidential = node => node.children.some(child => child.tag === 'RESN' && restrictions(child.value).some(word => confidentialWord.test(word)));
+/** A restriction that says nothing else than "confidential". */
+export const onlyConfidential = node => node.tag === 'RESN' && !node.children.length && Boolean(node.value.trim()) && restrictions(node.value).every(word => confidentialWord.test(word));
+
+/** Marks a record as confidential or takes the mark back; other restrictions, such as "locked", stay. */
+export function setConfidential(record, confidential, gedcom7) {
+  if (confidential === isConfidential(record)) return;
+  if (confidential) {
+    const word = gedcom7 ? 'CONFIDENTIAL' : 'confidential';
+    // A record has one RESN at most.
+    const existing = record.children.find(child => child.tag === 'RESN');
+    if (existing) existing.value = [...restrictions(existing.value), word].join(', ');
+    else record.children.push({ tag: 'RESN', value: word, children: [] });
+    return;
+  }
+  record.children = record.children.filter(child => !onlyConfidential(child));
+  for (const child of record.children) {
+    if (child.tag === 'RESN') child.value = restrictions(child.value).filter(word => !confidentialWord.test(word)).join(', ');
+  }
+}
 
 /** The value of a field in words when it is a code of the standard, or the value itself. */
 export function readableCode({ tag, value }, parentTag = '') {

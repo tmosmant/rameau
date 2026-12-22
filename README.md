@@ -14,6 +14,7 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 ## Fonctionnalités
 
 - **Import et export GEDCOM** : le fichier `.ged` est lu localement, modifié dans l’appli, puis réexporté. Un arbre importé sans compte s’enregistre sur l’appareil en un clic. Les lignes illisibles et les liens sans destination sont signalés à l’import. GEDCOM 5.5.1 et 7 sont lus, ainsi que les archives GEDZIP (`.gdz`) avec leurs photos.
+- **Fiche confidentielle** : une case dans « Modifier » cache une personne aux invités de l’arbre et à l’export pour partager. La marque est écrite dans le GEDCOM (`RESN`).
 - **Export pour partager** : quand le fichier contient des données marquées confidentielles (`RESN`), un second export les laisse de côté, avec les liens, notes, sources et événements de couple qui ne concernaient qu’elles. Les textes libres ne sont pas relus.
 - **Export CSV** : la liste des personnes (prénoms, nom, année et lieu de naissance) pour un tableur, données confidentielles comprises.
 - **Arbre interactif** sur Canvas, en **vue centrée** sur une personne ou en **arbre complet**, avec zoom, recentrage, plein écran et navigation au pavé tactile ou au doigt.

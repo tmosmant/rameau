@@ -1,4 +1,4 @@
-import { nameKey, namedRoles, pointedId } from './gedcom.js';
+import { isConfidential, nameKey, namedRoles, pointedId } from './gedcom.js';
 
 // The copy of a tree meant for other people: without what the file marks as confidential (RESN).
 // Used by the export for sharing, and by the Worker for the guests of an online tree.
@@ -6,9 +6,6 @@ import { nameKey, namedRoles, pointedId } from './gedcom.js';
 const memberTags = new Set(['HUSB', 'WIFE', 'PART', 'CHIL']);
 /** Records that stand on their own. The others (notes, sources, documents…) only matter through what cites them. */
 const ownRecords = new Set(['HEAD', 'TRLR', 'INDI', 'FAM', 'SUBM', 'SUBN']);
-
-// GEDCOM 7 allows a list ("CONFIDENTIAL, LOCKED"); GEDCOM 5.5.1 also has "privacy".
-export const isConfidential = node => node.children.some(child => child.tag === 'RESN' && /\b(?:confidential|privacy)\b/i.test(child.value));
 
 export function hasConfidential(project) {
   const pending = [...project.roots];

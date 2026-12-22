@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import { hasContent } from './events.js';
+import { isConfidential, onlyConfidential } from './gedcom.js';
 import { itemKinds } from './person-form.js';
 
 export const eventOrder = ['BIRT', 'CHR', 'BAPM', 'CONF', 'FCOM', 'GRAD', 'ORDN', 'NATU', 'EMIG', 'IMMI', 'CENS', 'RETI', 'EVEN', 'WILL', 'DEAT', 'BURI', 'CREM', 'PROB'];
@@ -14,14 +15,14 @@ const nameText = text => text.replace(/[/_]/g, ' ').replace(/ +/g, ' ').trim();
 
 /**
  * Sorts the fields of a person's record into the sections of the profile. What the header
- * already says (name, nickname, sex) is left out, and nothing else is ever dropped.
+ * already says (name, nickname, sex, confidential) is left out, and nothing else is ever dropped.
  */
 export function profileSections(person) {
-  const sections = { nickname: '', sex: '', events: [], facts: [], notes: [], sources: [], other: [], technical: [] };
+  const sections = { nickname: '', sex: '', confidential: isConfidential(person.node), events: [], facts: [], notes: [], sources: [], other: [], technical: [] };
   const primaryName = person.node.children.find(node => node.tag === 'NAME');
   const primarySex = person.node.children.find(node => node.tag === 'SEX');
   for (const node of person.node.children) {
-    if (!hasContent(node) || node.tag === 'FAMC' || node.tag === 'FAMS') continue;
+    if (!hasContent(node) || node.tag === 'FAMC' || node.tag === 'FAMS' || onlyConfidential(node)) continue;
     if (node === primaryName) {
       const nicknames = node.children.filter(child => child.tag === 'NICK' && child.value.trim() && !child.children.some(hasContent));
       sections.nickname = nicknames.map(child => child.value.trim()).join(', ');
