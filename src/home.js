@@ -104,7 +104,7 @@ export function homeMarkup(icon) {
       ${lifeMap()}
     </div>
     <div class="home-stops">
-      ${stop('/arbre/exemple/acte', actPicture(icon), t`Un acte en photo, et l’arbre se complète`, t`Dépose la photo ou le PDF d’un acte : une IA le lit, et Rameau te propose les noms, les dates et les liens à ajouter. Tu corriges ce qu’il faut, et rien ne s’ajoute sans ton accord.`, t`Lire un acte`, t`Avec un compte gratuit. Un acte tapé se lit bien ; sur une écriture ancienne, vérifie chaque nom. L’image est envoyée à l’IA de Cloudflare.`)}
+      ${stop('/arbre/exemple/acte', actPicture(icon), t`Un acte en photo, et l’arbre se complète`, t`Dépose la photo ou le PDF d’un acte : Rameau déchiffre le texte et te propose les noms, les dates et les liens à ajouter. Tu corriges ce qu’il faut, et rien ne s’ajoute sans ton accord.`, t`Lire un acte`, t`Ton document sert uniquement à cette lecture : l’outil qui le lit ne le garde pas, et il n’entraîne aucune IA. Il faut un compte gratuit. Sur une écriture ancienne, vérifie chaque nom.`)}
       ${stop('/arbre/exemple/ancetres/I8?forme=eventail', fanPicture(), t`Tous tes ancêtres d’un coup d’œil`, t`L’éventail donne une couleur à chaque grand-parent. Les cases vides montrent où chercher, et il s’imprime en grand.`, t`Voir l’éventail`)}
       ${stop('/arbre/exemple/outils/parente?qui=I2&pour=I8', kinPicture, t`Qui est qui, au juste ?`, t`Choisis deux personnes : Rameau trouve leur lien de parenté et montre le chemin de l’une à l’autre.`, t`Chercher un lien`)}
       ${stop('/arbre/exemple/personne/I1/frise', lifePicture, t`Une vie, dans l’ordre`, t`Naissance, mariage, enfants : la frise d’André se lit d’un trait, avec l’histoire de France en regard.`, t`Lire la frise d’André`)}
