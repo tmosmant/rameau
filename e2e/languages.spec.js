@@ -19,7 +19,7 @@ test.describe('in an English browser', () => {
   test('the home page is in French, and offers English', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('#welcome-title')).toHaveText('Ton arbre généalogique, simple et gratuit');
-    await page.getByRole('button', { name: 'Rameau in English' }).click();
+    await page.getByRole('button', { name: 'English' }).click();
     await expect(page.locator('#welcome-title')).toHaveText('Your family tree, simple and free');
     await expect(page.locator('#welcome-language')).toBeHidden();
   });

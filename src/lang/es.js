@@ -795,7 +795,7 @@ export default {
   'Ajouter un parent': 'Añadir un progenitor',
   'Vue des ancêtres': 'Vista de los antepasados',
   'Éventail': 'Abanico',
-  'Frise|ancêtres': 'Tiempo',
+  'Frise|ancêtres': 'Vidas',
   'Moins de générations': 'Menos generaciones',
   'Plus de générations': 'Más generaciones',
   'Filiation': 'Filiación',

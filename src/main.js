@@ -2730,7 +2730,7 @@ $('#welcome-new').onclick = () => {
 $('#welcome-import').onclick = () => fileInput.click();
 
 // The page is in French until a visitor chooses: offer theirs, in their own words.
-const offers = { en: 'Rameau in English', es: 'Rameau en español' };
+const offers = { en: 'English', es: 'Español' };
 const offered = savedLanguage() || language !== 'fr' ? null : browserLanguage();
 if (offers[offered]) {
   const button = Object.assign($('#welcome-language'), { lang: offered, hidden: false });
