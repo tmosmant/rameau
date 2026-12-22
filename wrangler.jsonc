@@ -5,7 +5,25 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "preview_urls": true,
-  "previews": {},
+  // Pull request previews inherit no binding: they only get what is listed here. Their database and bucket are
+  // separate, so that trying a change never touches real trees. No "ai": it would use up the free quota of the site.
+  "previews": {
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "rameau-apercus",
+        "database_id": "4ffe2e07-e958-4f6f-aee7-daa63ca7d7cd"
+      }
+    ],
+    "r2_buckets": [
+      {
+        "binding": "MEDIA",
+        "bucket_name": "rameau-medias-apercus"
+      }
+    ],
+    // The free 10 GB of R2 are shared by both buckets (worker/limits.js).
+    "vars": { "PREVIEW": "true" }
+  },
   // Logs kept 7 days in the Cloudflare dashboard (Workers Free: 0.5 GB a day, then logging stops until the next day).
   // Query strings are hidden: they hold tree names.
   "observability": {
