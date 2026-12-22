@@ -5,7 +5,7 @@ import { demo } from './demo.js';
 import { branchNeighbors, initialBranch, visibleBranch } from './branch.js';
 import { associationRole, buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel, isDisproven, nameKey, namedRoles, parseGedcom } from './gedcom.js';
 import { hasConfidential, shareableCopy } from './share-export.js';
-import { cardDetailZoom, cardWidth, layoutTree, lineColors, paintTree } from './tree.js';
+import { cardDetailZoom, cardWidth, layoutTree, paintTree } from './tree.js';
 import { emptyTree, exportGedcom, readPersonFields } from './person-editor.js';
 import { dateInputText, savePersonForm } from './person-form.js';
 import { createPersonEditor } from './person-editor-view.js';
@@ -98,9 +98,9 @@ document.querySelector('#app').innerHTML = `
           <p id="active-details"></p>
         </div>
         <div class="view-switch" role="group" aria-label="Vue de l’arbre">
-          <button id="branch-view" type="button" aria-pressed="true">Vue centrée</button>
+          <button id="branch-view" type="button" aria-pressed="true">Proches</button>
           <button id="ancestor-view" type="button" aria-pressed="false">Ancêtres</button>
-          <button id="full-view" type="button" aria-pressed="false">Arbre complet</button>
+          <button id="full-view" type="button" aria-pressed="false">Tout l’arbre</button>
         </div>
       </div>
       <p id="file-status" role="status"></p>
@@ -109,6 +109,7 @@ document.querySelector('#app').innerHTML = `
         <canvas aria-hidden="true"></canvas>
         <div class="cards"></div>
         <div class="chart" hidden></div>
+        <p class="chart-empty" hidden><span></span><button id="chart-add" class="import" type="button">Ajouter un parent</button></p>
         <div class="ancestor-bar" role="group" aria-label="Vue des ancêtres" hidden>
           <div class="view-switch">
             <button id="chart-tree" type="button">${icon('git-fork')} Arbre</button>
@@ -122,14 +123,13 @@ document.querySelector('#app').innerHTML = `
           <button id="sosa-root" type="button"></button>
         </div>
         <div class="fullscreen-search" hidden></div>
-        <div class="legend"><span><i></i><i></i><i></i> Une couleur par famille</span></div>
-        <p class="tree-hint">${icon('mouse-pointer-2')} <span class="touchpad-hint">Deux doigts pour déplacer l’arbre, pincez pour zoomer.</span><span class="touch-hint">Glissez pour déplacer l’arbre, pincez pour zoomer.</span></p>
+        <div class="legend"><span><i></i> Filiation</span><span><i></i> Couple / coparents</span></div>
+        <p class="tree-hint"><span class="touchpad-hint">Clique sur une personne pour ouvrir sa fiche. Fais glisser pour te déplacer.</span><span class="touch-hint">Touche une personne pour ouvrir sa fiche. Fais glisser pour te déplacer.</span></p>
         <div class="zoom" role="group" aria-label="Contrôles de l’arbre">
           <button type="button" id="out" title="Dézoomer" aria-label="Dézoomer">${icon('minus')}</button>
-          <button type="button" id="percentage" title="Recentrer l’arbre"></button>
           <button type="button" id="in" title="Zoomer" aria-label="Zoomer">${icon('plus')}</button>
-          <button type="button" id="fit" title="Recentrer l’arbre" aria-label="Recentrer l’arbre">${icon('locate-fixed')}</button>
-          <button type="button" id="fullscreen" title="Plein écran" aria-label="Plein écran">${icon('maximize')}</button>
+          <button type="button" id="fit" title="Recentrer l’arbre" aria-label="Recentrer l’arbre">${icon('locate-fixed')} <span>Recentrer</span></button>
+          <button type="button" id="fullscreen" title="Plein écran" aria-label="Plein écran">${icon('maximize')} <span class="wide-label">Plein écran</span></button>
         </div>
       </div>
     </main>
@@ -501,10 +501,11 @@ function setAncestorRoot(id) {
 function rebuild() {
   if (mode === 'ancestors' && !data.people.has(rootId)) rootId = data.people.keys().next().value;
   $('.chart').hidden = $('.ancestor-bar').hidden = mode !== 'ancestors';
+  $('.chart-empty').hidden = mode !== 'ancestors' || ancestorSlots(data, rootId).length > 1;
   viewport.classList.toggle('is-chart', mode === 'ancestors');
   if (mode === 'ancestors') return rebuildAncestors();
   $('.chart').replaceChildren();
-  cardHeight = 80 + Math.max(0, preferences.length - 1) * 19;
+  cardHeight = 88 + Math.max(0, preferences.length - 1) * 22;
   layout = layoutTree(mode === 'branch' ? visibleBranch(data, visible) : data, cardHeight);
   renderActivePerson();
   mountedCards.clear();
@@ -533,6 +534,8 @@ function rebuildAncestors() {
   $('#more-generations').title = ancestorChart === 'fan' && ancestorDepth > fanLimit && generations === fanLimit
     ? `L’éventail s’arrête à ${fanLimit} générations. L’arbre les montre toutes.` : 'Plus de générations';
   const first = data.people.get(rootId);
+  $('.chart-empty span').textContent = `Les parents de ${first.name} ne sont pas encore dans l’arbre.`;
+  $('#chart-add').hidden = !canEdit();
   const isRoot = sosaRoot() === rootId;
   $('#sosa-root').setAttribute('aria-pressed', String(isRoot));
   $('#sosa-root').innerHTML = isRoot ? `${icon('check')} Nº 1<span class="wide-label">de l’arbre</span>` : '<span class="wide-label">Prendre comme</span> Nº 1';
@@ -749,7 +752,7 @@ function profile(person, sections) {
   const member = (id, role, family) => {
     const relative = data.people.get(id);
     return `<div class="kin-row">${personLink(relative, role)}${canEdit() ? `<button type="button" class="kin-detach" data-unlink="${html(family.id)}"
-      data-member="${html(id)}" aria-label="${html(`Détacher ${relative.name} de cette famille`)}" title="Détacher de cette famille">${icon('unlink')}</button>` : ''}</div>`;
+      data-member="${html(id)}" aria-label="${html(`Détacher ${relative.name} de cette famille`)}" title="Détacher de cette famille">Détacher</button>` : ''}</div>`;
   };
   const slot = (role, family, label) => canAddRelative(person.id, role)
     ? `<button type="button" class="kin-add" data-link="${role}" data-family="${html(family?.id ?? '')}">${icon('plus')} ${label}</button>` : '';
@@ -988,9 +991,6 @@ function draw() {
     paintTree(canvas, layout, view, familyIds, cardHeight, treeColors());
     renderVisibleCards();
   }
-  const percentage = `${Math.round(view.zoom * 100)} %`;
-  $('#percentage').textContent = percentage;
-  $('#percentage').setAttribute('aria-label', `Recentrer l’arbre. Zoom actuel ${percentage}.`);
 }
 
 // The lines of the tree are painted, so they do not follow the style sheet by themselves.
@@ -998,8 +998,7 @@ let paintColors = null;
 function treeColors() {
   if (!paintColors) {
     const style = getComputedStyle(document.documentElement);
-    paintColors = Object.fromEntries(['far-card', 'page'].map(name => [name, style.getPropertyValue(`--${name}`).trim()]));
-    paintColors.lines = lineColors.map((_, line) => style.getPropertyValue(`--line-${line}`).trim());
+    paintColors = Object.fromEntries(['descent', 'union', 'far-card'].map(name => [name, style.getPropertyValue(`--${name}`).trim()]));
   }
   return paintColors;
 }
@@ -1017,7 +1016,7 @@ function scheduleDraw() {
   });
 }
 
-function fit(closest = 0.72) {
+function fit(closest = 0.85) {
   const width = viewport.clientWidth;
   const height = viewport.clientHeight;
   view.zoom = Math.min(1, Math.max(Number.EPSILON, Math.min((width - 48) / layout.width, (height - 110) / layout.height)));
@@ -1054,7 +1053,7 @@ function zoom(multiplier, x = viewport.clientWidth / 2, y = viewport.clientHeigh
 }
 
 $('#fit').onclick = () => fit();
-$('#percentage').onclick = () => fit();
+$('#chart-add').onclick = () => openPerson(rootId, true, false);
 
 const fullscreenButton = $('#fullscreen');
 const outsideTree = document.querySelectorAll('.topbar, .tree-header');
@@ -1077,7 +1076,7 @@ function updateFullscreen() {
   const label = active ? 'Quitter le plein écran' : 'Plein écran';
   fullscreenButton.setAttribute('aria-label', label);
   fullscreenButton.title = label;
-  fullscreenButton.innerHTML = icon(active ? 'minimize' : 'maximize');
+  fullscreenButton.innerHTML = `${icon(active ? 'minimize' : 'maximize')} <span class="wide-label">${active ? 'Quitter' : 'Plein écran'}</span>`;
 }
 
 fullscreenButton.addEventListener('click', async () => {
@@ -2251,7 +2250,7 @@ async function detachMember(button) {
   if (!button.classList.contains('armed')) {
     // Ask for a second click rather than a browser dialog.
     button.classList.add('armed');
-    button.innerHTML = 'Détacher ?';
+    button.textContent = 'Confirmer ?';
     button.setAttribute('aria-label', `Confirmer : détacher ${data.people.get(member).name}`);
     return;
   }
@@ -2501,7 +2500,8 @@ function renderAccount() {
   $('#sign-in').hidden = Boolean(account);
   const button = $('#account');
   if (account) button.textContent = account.email[0].toUpperCase();
-  else button.innerHTML = icon('settings-2');
+  else button.innerHTML = `${icon('settings-2')} <span>Réglages</span>`;
+  button.classList.toggle('is-settings', !account);
   button.classList.toggle('is-signed-in', Boolean(account));
   button.title = account ? `Compte et réglages (${account.email})` : 'Réglages';
   button.setAttribute('aria-label', button.title);

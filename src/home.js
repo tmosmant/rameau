@@ -7,15 +7,15 @@ const bend = (x1, y1, x2, y2) => `C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2}
 
 // id, name, tone, birth, death, then the heights of the line: where it starts, where it runs, and where it goes once married.
 const lives = [
-  { id: 'I1', name: 'André Moreau', tone: 'a', birth: 1928, death: 2005, y: 60 },
-  { id: 'I2', name: 'Lucie Bernard', tone: 'b', birth: 1931, death: 2014, y: 122, wedding: 1954, after: 74 },
-  { id: 'I3', name: 'Henri Laurent', tone: 'c', birth: 1930, death: 2009, y: 252, wedding: 1957, after: 300 },
-  { id: 'I4', name: 'Jeanne Petit', tone: 'd', birth: 1934, death: 2018, y: 314 },
-  { id: 'I5', name: 'Philippe Moreau', tone: 'a', birth: 1958, from: 74, y: 150, wedding: 1984, after: 180 },
-  { id: 'I6', name: 'Catherine Laurent', tone: 'c', birth: 1961, from: 300, y: 224, wedding: 1984, after: 194 },
-  { id: 'I7', name: 'Mathieu Moreau', tone: 'e', birth: 1986, from: 180, y: 120 },
-  { id: 'I9', name: 'Thomas Moreau', tone: 'e', birth: 1994, from: 194, y: 234 },
-  { id: 'I8', name: 'Élise Moreau', tone: 'f', birth: 1990, from: 194, y: 268 },
+  { id: 'I1', name: 'André Moreau', tone: 'past', birth: 1928, death: 2005, y: 60 },
+  { id: 'I2', name: 'Lucie Bernard', tone: 'past', birth: 1931, death: 2014, y: 122, wedding: 1954, after: 74 },
+  { id: 'I3', name: 'Henri Laurent', tone: 'past', birth: 1930, death: 2009, y: 252, wedding: 1957, after: 300 },
+  { id: 'I4', name: 'Jeanne Petit', tone: 'past', birth: 1934, death: 2018, y: 314 },
+  { id: 'I5', name: 'Philippe Moreau', tone: 'past', birth: 1958, from: 74, y: 150, wedding: 1984, after: 180 },
+  { id: 'I6', name: 'Catherine Laurent', tone: 'past', birth: 1961, from: 300, y: 224, wedding: 1984, after: 194 },
+  { id: 'I7', name: 'Mathieu Moreau', tone: 'side', birth: 1986, from: 180, y: 120 },
+  { id: 'I9', name: 'Thomas Moreau', tone: 'side', birth: 1994, from: 194, y: 234 },
+  { id: 'I8', name: 'Élise Moreau', tone: 'now', birth: 1990, from: 194, y: 268 },
 ];
 const weddings = [
   { year: 1954, top: 60, bottom: 74, label: 42 },
@@ -35,7 +35,7 @@ function lifeMap() {
     return `<a class="map-life is-${tone} g${birth < 1950 ? 0 : birth < 1980 ? 1 : 2}" href="/arbre/exemple/personne/${id}" aria-label="Ouvrir la fiche de ${name}, dans l’arbre d’exemple">
       <path class="map-line" pathLength="1" d="${path}"/>
       ${death ? `<path class="map-end" d="M${end} ${finalY - 9}V${finalY + 9}"/>` : ''}
-      <circle cx="${start}" cy="${from ?? y}" r="7"/>
+      <circle cx="${start}" cy="${from ?? y}" r="6"/>
       <text x="${from === undefined ? start - 6 : settled + 8}" y="${y - 13}"><tspan>${name}</tspan> ${death ? `${birth} – ${death}` : birth}</text></a>`;
   }).join('');
   const stations = weddings.map(({ year, top, bottom, label, after }) => `<g class="map-wedding"><rect x="${at(year) - 9}" y="${top - 9}" width="18" height="${bottom - top + 18}" rx="9"/>
@@ -78,8 +78,8 @@ export function homeMarkup(icon) {
           <p id="welcome-notice" class="home-notice" role="status" hidden></p>
           <div class="home-actions">
             <button id="welcome-continue" type="button" class="home-main" hidden>${icon('arrow-right')} <span></span></button>
-            <button id="welcome-new" type="button" class="home-main">${icon('sprout')} Créer mon arbre</button>
-            <button id="welcome-import" class="home-second" type="button">${icon('file-up')} Importer un GEDCOM</button>
+            <button id="welcome-new" type="button" class="home-main">Créer mon arbre</button>
+            <button id="welcome-import" class="home-second" type="button">Importer un arbre (GEDCOM)</button>
             <button id="welcome-guest" class="home-plain" type="button">Voir un exemple</button>
           </div>
         </div>

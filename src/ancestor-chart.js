@@ -6,11 +6,11 @@ import { clip, firstWords, shortName, textWidth, xml } from './svg-text.js';
 
 // The colour of paper, which a dark screen replaces (see theme.css).
 const tint = (name, color) => `var(--chart-${name}, ${color})`;
-const branchColors = ['#e0e8fd', '#ffe2da', '#d6f1e6', '#fdeebf'].map((color, index) => tint(index, color));
-const branchLines = ['#5f7ee8', '#e0725c', '#3fa287', '#c99a2e'];
-const rootColor = '#1f3fae';
-const ink = tint('ink', '#17203a');
-const quiet = tint('quiet', '#55607c');
+const branchColors = ['#e3ecee', '#e9ece8', '#f1ede1', '#f1e8e5'].map((color, index) => tint(index, color));
+const branchLines = ['#7f9ba2', '#93a08f', '#b0a076', '#b3938a'];
+const rootColor = '#24545f';
+const ink = tint('ink', '#1f2628');
+const quiet = tint('quiet', '#5a6568');
 
 /** 0 to 3 from the third generation, null for the root and parents. */
 function branchOf(number) {
@@ -18,8 +18,8 @@ function branchOf(number) {
   while (top > 7) top = Math.floor(top / 2);
   return top >= 4 ? top - 4 : null;
 }
-const fillOf = number => number === 1 ? rootColor : number < 4 ? tint('parents', '#eaeef7') : branchColors[branchOf(number)];
-const lineOf = number => number < 4 ? tint('parents-line', '#8390b0') : branchLines[branchOf(number)];
+const fillOf = number => number === 1 ? rootColor : number < 4 ? tint('parents', '#eef0f0') : branchColors[branchOf(number)];
+const lineOf = number => number < 4 ? tint('parents-line', '#8f999b') : branchLines[branchOf(number)];
 
 export const lifeYears = ({ birth, death }) => birth && death ? `${birth} – ${death}` : birth ? `° ${birth}` : death ? `† ${death}` : '';
 
@@ -68,8 +68,8 @@ export function ancestorTree(project, rootId, generations) {
     return `<g ${linkAttributes(person)} transform="translate(${x} ${y})"><title>${xml([person.name, years, person.place].filter(Boolean).join(' · '))}</title>
       <rect width="${box.width}" height="${box.height}" rx="7" fill="${fillOf(number)}" stroke="${root ? rootColor : lineOf(number)}"${first ? ' stroke-dasharray="4 3"' : ''}/>
       <text x="10" y="17.5" font-size="12" font-weight="700" fill="${root ? '#fff' : ink}">${xml(shortName(person, box.width - badge - 16, 12.4))}</text>
-      <text x="${box.width - 8}" y="17" font-size="9.5" font-weight="700" text-anchor="end" fill="${root ? '#dbe4ff' : quiet}">${label}</text>
-      <text x="10" y="33" font-size="10.5" fill="${root ? '#dbe4ff' : quiet}">${xml(clip(detail, box.width - 18, 10.5))}</text></g>`;
+      <text x="${box.width - 8}" y="17" font-size="9.5" font-weight="700" text-anchor="end" fill="${root ? '#dde9ec' : quiet}">${label}</text>
+      <text x="10" y="33" font-size="10.5" fill="${root ? '#dde9ec' : quiet}">${xml(clip(detail, box.width - 18, 10.5))}</text></g>`;
   });
   const positions = new Map();
   for (const { id, x, y, number } of [...drawn].sort((a, b) => a.number - b.number)) {
@@ -114,7 +114,7 @@ export function ancestorFan(project, rootId, generations, key = 'arc') {
   for (const { number, generation } of slots) {
     if (generation >= shownGenerations) continue;
     for (const parent of [number * 2, number * 2 + 1]) {
-      if (!known.has(parent)) parts.push(`<path d="${outline(sector(parent, generation + 1))}" fill="${tint('empty', '#fafbfe')}" stroke="${tint('empty-line', '#dfe5f1')}" stroke-width=".8"/>`);
+      if (!known.has(parent)) parts.push(`<path d="${outline(sector(parent, generation + 1))}" fill="${tint('empty', '#fbfbfb')}" stroke="${tint('empty-line', '#e3e6e6')}" stroke-width=".8"/>`);
     }
   }
   for (const { number, id, generation } of slots) {
@@ -126,7 +126,7 @@ export function ancestorFan(project, rootId, generations, key = 'arc') {
       const top = -(lines.length * 14) / 2 + 5;
       parts.push(`<g ${linkAttributes(person)}>${title}<circle r="${edges[1]}" fill="${rootColor}"/>
         ${lines.map((line, index) => `<text y="${top + index * 14}" text-anchor="middle" font-size="12.5" font-weight="700" fill="#fff">${xml(line)}</text>`).join('')}
-        <text y="${top + lines.length * 14}" text-anchor="middle" font-size="10" fill="#dbe4ff">${xml(years)}</text></g>`);
+        <text y="${top + lines.length * 14}" text-anchor="middle" font-size="10" fill="#dde9ec">${xml(years)}</text></g>`);
       positions.set(id, { x: radius + 4 - edges[1], y: radius + 4 - edges[1], width: 2 * edges[1], height: 2 * edges[1], number });
       continue;
     }

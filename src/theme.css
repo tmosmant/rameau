@@ -8,43 +8,41 @@
 
 /*
   Every colour of the screens. Style rules only use these names, so that light and dark stay in step.
+  Neutral greys and one accent, --primary: colour is kept for what is active, wrong or worth a warning.
   The preview of a printed page keeps the light ones, like paper.
-  --line-0 to --line-5 are the lines of the families in the tree (see lineColors in tree.js).
 */
 :root, .preview-paper {
   color-scheme: light;
-  --page: #eef2fa; --surface: #fff; --card: #fff; --field: #fff; --raised: #fff; --sunken: #f3f6fc; --track: #e5eaf5; --mat: #dde4f1;
-  --hover: #ebf0fc; --tint: #e0e8fd; --tint-strong: #c5d3fa;
-  --line: #e2e7f2; --edge: #d2d9e8; --field-edge: #b4bfd6; --dash: #9faccb; --focus: #2f55e0; --ring: #2f55e038;
-  --ink: #17203a; --title: #14255f; --soft: #414c68; --muted: #55607c; --faint: #68728c; --link: #2141b5; --leaf: #4f6fd6;
-  --primary: #1f3fae; --primary-hover: #2a4fcb; --on-primary: #fff; --bar: #4468dc;
-  --shell: #1f3fae; --shell-hover: #ffffff26; --shell-edge: #ffffff59; --on-shell: #fff; --on-shell-soft: #d5defc; --accent: #ffcf33; --accent-hover: #ffdc66; --on-accent: #17203a;
-  --danger: #a5301c; --danger-bg: #fdeae5; --danger-edge: #f3c5b9; --danger-solid: #b23a22;
-  --warn: #6b4e00; --warn-bg: #fff3cf; --amber: #d99a00; --badge: #b93a1f;
-  --sage: #d6f1e6; --sage-ink: #0b6148; --rose: #ffe2da; --rose-ink: #96351f; --sand: #fdeebf; --sand-ink: #664c00;
-  --line-0: #2f55e0; --line-1: #d8452b; --line-2: #0b8a6f; --line-3: #b27300; --line-4: #8a3fd1; --line-5: #cb2c80; --far-card: #a3b4de; --strip: #c9d4ee;
-  --point-own: #1f3fae; --point-union: #c8402a; --point-fact: #966500; --point-relative: #5d6883; --on-point: #fff; --context: #8a63c4; --period: #ede6f8; --period-odd: #ddd1f1; --period-text: #57418c;
-  --shadow-s: 0 1px 3px #17203a1a; --shadow-m: 0 12px 32px #17203a26, 0 2px 6px #17203a12; --shadow-l: 0 18px 70px #17203a40; --veil: #17203a73; --veil-light: #17203a2e;
+  --page: #f3f4f4; --surface: #fff; --card: #fff; --field: #fff; --raised: #fff; --sunken: #f6f7f7; --track: #eaeced; --mat: #e2e5e6;
+  --hover: #eff2f2; --tint: #e3ecee; --tint-strong: #cbdbde;
+  --line: #e6e9e9; --edge: #d9dddd; --field-edge: #bfc6c7; --dash: #aab4b6; --focus: #3f7480; --ring: #3f748038;
+  --ink: #1f2628; --title: #1f2628; --soft: #475154; --muted: #5a6568; --faint: #6a7578; --link: #24545f; --leaf: #6b8d95;
+  --primary: #24545f; --primary-hover: #306a77; --on-primary: #fff; --bar: #6b8d95;
+  --danger: #98392a; --danger-bg: #f8eae7; --danger-edge: #e7c6bf; --danger-solid: #a04030;
+  --warn: #674f1c; --warn-bg: #f7f0de; --amber: #c39339; --badge: #a04a33;
+  --sage: #e3ecee; --sage-ink: #24545f; --rose: #f1e8e5; --rose-ink: #7b4a3f; --sand: #efede7; --sand-ink: #5f5848;
+  --descent: #7f979d; --union: #b0917f; --far-card: #c4cdcf; --strip: #ccd4d5;
+  --point-own: #24545f; --point-union: #a2604f; --point-fact: #83703c; --point-relative: #647073; --on-point: #fff; --context: #7d7b95; --period: #ebebf0; --period-odd: #dfdfe7; --period-text: #55536b;
+  --shadow-s: 0 1px 2px #1f262814; --shadow-m: 0 12px 32px #1f26281f, 0 2px 6px #1f26280d; --shadow-l: 0 18px 70px #1f262833; --veil: #1f262859; --veil-light: #1f262824;
 }
 @media screen and (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --page: #0e1322; --surface: #151c30; --card: #1b2339; --field: #11182a; --raised: #34457c; --sunken: #111829; --track: #0c1120; --mat: #0a0e1a;
-    --hover: #212b47; --tint: #22305f; --tint-strong: #30447f;
-    --line: #252f49; --edge: #2f3a58; --field-edge: #46547a; --dash: #566592; --focus: #8ba6ff; --ring: #8ba6ff45;
-    --ink: #e6ebf8; --title: #f2f5ff; --soft: #c0c9df; --muted: #a0acc9; --faint: #8693b3; --link: #a9bdff; --leaf: #8ba6ff;
-    --primary: #3456d0; --primary-hover: #4468e4; --on-primary: #fff; --bar: #6f8dee;
-    --shell: #1a2b6b; --shell-hover: #ffffff1f; --shell-edge: #ffffff40; --on-shell: #fff; --on-shell-soft: #c3cff5; --accent: #ffcf33; --accent-hover: #ffdc66; --on-accent: #17203a;
-    --danger: #ffa18c; --danger-bg: #41231f; --danger-edge: #6b372d; --danger-solid: #bf4a31;
-    --warn: #f3cf6b; --warn-bg: #382e14; --amber: #e0a92b; --badge: #c0482c;
-    --sage: #17423a; --sage-ink: #96e3c8; --rose: #4a2a27; --rose-ink: #ffbdac; --sand: #413716; --sand-ink: #f0d78a;
-    --line-0: #7f9dff; --line-1: #ff8d74; --line-2: #4fcfae; --line-3: #eeb544; --line-4: #c093f7; --line-5: #ff85bd; --far-card: #48598f; --strip: #35436d;
-    --point-own: #8ba6ff; --point-union: #ff9a85; --point-fact: #e0b050; --point-relative: #98a4c2; --on-point: #0e1322; --context: #b79be8; --period: #2a2444; --period-odd: #362d59; --period-text: #cdbcf0;
-    --shadow-s: 0 1px 3px #0006; --shadow-m: 0 12px 32px #0008, 0 2px 6px #0004; --shadow-l: 0 18px 70px #000a; --veil: #05081299; --veil-light: #05081266;
+    --page: #121516; --surface: #191d1e; --card: #1f2425; --field: #161a1b; --raised: #384346; --sunken: #151819; --track: #101314; --mat: #0e1011;
+    --hover: #272d2f; --tint: #24363b; --tint-strong: #335059;
+    --line: #2a3032; --edge: #343b3d; --field-edge: #4a5457; --dash: #566265; --focus: #84b3be; --ring: #84b3be45;
+    --ink: #e5e9e9; --title: #f1f4f4; --soft: #bfc8c9; --muted: #9ea9ab; --faint: #869194; --link: #a3cdd6; --leaf: #84a9b1;
+    --primary: #2f6875; --primary-hover: #3a7c8b; --on-primary: #fff; --bar: #7299a2;
+    --danger: #f0a596; --danger-bg: #39251f; --danger-edge: #5d3a31; --danger-solid: #b0523f;
+    --warn: #e3c88c; --warn-bg: #332c1c; --amber: #c39339; --badge: #b05a42;
+    --sage: #24363b; --sage-ink: #a3cdd6; --rose: #3a2d29; --rose-ink: #e0b8ac; --sand: #302e28; --sand-ink: #d0c8b4;
+    --descent: #6f8a91; --union: #a08271; --far-card: #3c4649; --strip: #3c4649;
+    --point-own: #84b3be; --point-union: #d59a8b; --point-fact: #c4b071; --point-relative: #97a3a5; --on-point: #121516; --context: #a3a1bb; --period: #282833; --period-odd: #333340; --period-text: #c0bed4;
+    --shadow-s: 0 1px 3px #0006; --shadow-m: 0 12px 32px #0008, 0 2px 6px #0004; --shadow-l: 0 18px 70px #000a; --veil: #050707a6; --veil-light: #05070766;
   }
   /* The drawings of ancestors carry the colours of paper, and take these on a dark screen. */
   .chart {
-    --chart-ink: #e9eefb; --chart-quiet: #b7c2dd; --chart-parents: #222c47; --chart-parents-line: #6d7ca6; --chart-gap: #0e1322;
-    --chart-0: #22305f; --chart-1: #4a2a27; --chart-2: #17423a; --chart-3: #413716; --chart-empty: #131a2c; --chart-empty-line: #252f49;
+    --chart-ink: #e8ecec; --chart-quiet: #b4bec0; --chart-parents: #272d2f; --chart-parents-line: #69767a; --chart-gap: #121516;
+    --chart-0: #24363b; --chart-1: #2c3130; --chart-2: #35301f; --chart-3: #3a2d29; --chart-empty: #171b1c; --chart-empty-line: #2a3032;
   }
 }
