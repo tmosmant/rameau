@@ -71,6 +71,15 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 
 `/arbres`, `/reglages`, `/raccourcis`, `/compte` et `/securite` marchent aussi sans `/arbre/…`, sur le dernier arbre ouvert ; `/connexion` et `/inscription`, sur la page d’accueil. Les adresses ne contiennent que des numéros de fiche, jamais de nom : le nom ou le lieu d’une liste est après le `#`, que le navigateur n’envoie pas au serveur. Le format est décrit dans [`src/router.js`](src/router.js), et l’historique du navigateur est tenu par [`src/navigation.js`](src/navigation.js).
 
+## Pages du site et référencement
+
+Autour de l’application, des pages ont leur propre HTML, écrit au moment du build (`build/pages.js`) et lisible sans JavaScript : accueil, ouverture d’un GEDCOM, lien de parenté, calendrier républicain, arbre vierge à imprimer, en français, anglais et espagnol, et une page Cent Familles en français. L’application elle-même reste en français.
+
+- Textes : `src/pages/content-fr.js`, `-en.js`, `-es.js`. Adresses et liens du bas de page : `src/pages/footer.js`. Outils : `src/pages/widgets.js` (HTML) et `src/pages/site.js` (navigateur).
+- `robots.txt`, `sitemap.xml`, les langues et les balises de partage sont écrits par `src/pages/render.js`. L’adresse officielle de l’accueil et l’interdiction d’indexer `/arbre/…` et les écrans du compte sont dans `public/_headers`.
+- Un fichier choisi sur une page passe à l’application par le stockage du navigateur (`src/handoff.js`), puis `/?ouvrir`. `/?creer` ouvre un nouvel arbre.
+- Les images d’aperçu des liens (`public/apercu-*.png`, 1200 × 630) se refont avec `node scripts/link-previews.js`.
+
 ## Données
 
 Sans compte, tout reste sur ton appareil : le GED est lu par le navigateur et n’est envoyé à aucun serveur. Les arbres enregistrés ou modifiés sont gardés dans IndexedDB, et les préférences dans le stockage local du navigateur.

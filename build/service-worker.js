@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { pages } from '../src/pages/render.js';
 
-const skipped = new Set(['_headers', 'sw.js']);
+const skipped = new Set(['_headers', 'sw.js', 'robots.txt', 'sitemap.xml']);
 // Reading an act needs the network: its PDF engine is not worth keeping on every device.
-const onlineOnly = /^\/assets\/pdf/;
+// The pages around the application are read on the site.
+const onlineOnly = /^\/(?:assets\/pdf|apercu-|(?!index\.html$).+\.html$)/;
 
 /** Writes dist/sw.js with the list of the files of this build, once they are all there. */
 export function serviceWorker() {
@@ -26,7 +28,8 @@ export function serviceWorker() {
           return [name === '/index.html' ? '/' : name];
         });
       writeFileSync(join(folder, 'sw.js'), template
-        .replace('__VERSION__', hash.digest('hex').slice(0, 12)).replace('__FILES__', JSON.stringify(files)));
+        .replace('__VERSION__', hash.digest('hex').slice(0, 12)).replace('__FILES__', JSON.stringify(files))
+        .replace('__PAGES__', JSON.stringify(pages.map(({ path }) => path))));
     },
   };
 }
