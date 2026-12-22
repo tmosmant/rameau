@@ -19,6 +19,10 @@ test('typing and the shortcuts of the browser are left alone', () => {
   assert.equal(shortcutFor(press('s', { ctrlKey: true }), 'tree', false), null);
 });
 
+test('a field filled in by the browser is not a key press', () => {
+  assert.equal(shortcutFor({}, 'tree', true), null);
+});
+
 test('French keyboards: 0 without Shift, capitals', () => {
   assert.deepEqual(shortcutFor(press('à', { code: 'Digit0' }), 'tree', false), { name: 'fit' });
   assert.deepEqual(shortcutFor(press('N', { shiftKey: true }), 'tree', false), { name: 'new' });
