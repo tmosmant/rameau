@@ -55,7 +55,8 @@ async function menuAction(page, name) {
 
 async function exported(page, name) {
   const waiting = page.waitForEvent('download');
-  await menuAction(page, name);
+  await menuAction(page, 'Exporter…');
+  await page.locator('#export-dialog').getByRole('button', { name }).click();
   return readFile(await (await waiting).path(), 'utf8');
 }
 
@@ -86,11 +87,11 @@ test('a clean file only asks to be saved', async ({ page }) => {
 
 test('the export for sharing leaves confidential data out, the full export keeps it', async ({ page }) => {
   await importTree(page);
-  const shared = await exported(page, /Exporter pour partager/);
+  const shared = await exported(page, /Pour partager/);
   expect(shared).not.toMatch(/Secret|secret|@I5@/);
   expect(shared).toContain('Luc /Rivet/');
   await expect(page.locator('#file-status')).toContainText('sans 1 fiche marquée confidentielle');
-  expect(await exported(page, /Exporter tout l’arbre/)).toContain('Un secret de famille');
+  expect(await exported(page, /Tout l’arbre/)).toContain('Un secret de famille');
 });
 
 test('a refuted filiation is told on the profile, not shown as a parent', async ({ page }) => {
@@ -125,6 +126,30 @@ test('detaching a relative asks to confirm first', async ({ page }) => {
   await expect(page.locator('#profile-title')).toHaveText('Élise Moreau');
   await expect(detach).toHaveCount(0);
   await expect(page.locator('#person-profile .kin-row', { hasText: 'Philippe Moreau' })).toHaveCount(0);
+});
+
+test('a tree is renamed, then deleted, from the same window', async ({ page }) => {
+  await importTree(page);
+  await page.locator('#tree-button').click();
+  await page.getByRole('menuitem', { name: /Modifier « Rivet/ }).click();
+  const dialog = page.getByRole('dialog');
+  // A file that is not saved yet has nothing to delete.
+  await expect(dialog.getByRole('button', { name: /Supprimer/ })).toBeHidden();
+  await dialog.getByLabel('Nom de l’arbre').fill('Famille Rivet');
+  await dialog.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.locator('#filename')).toHaveText('Famille Rivet');
+  await page.locator('#tree-button').click();
+  await page.getByRole('menuitem', { name: 'Modifier « Famille Rivet »' }).click();
+  await dialog.getByRole('button', { name: 'Supprimer l’arbre…' }).click();
+  await dialog.getByRole('button', { name: 'Garder l’arbre' }).click();
+  await expect(dialog.getByLabel('Nom de l’arbre')).toHaveValue('Famille Rivet');
+  await dialog.getByRole('button', { name: 'Supprimer l’arbre…' }).click();
+  await expect(dialog).toContainText('sera effacé de cet appareil');
+  await dialog.getByRole('button', { name: 'Supprimer', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('#filename')).toHaveText('Famille Moreau');
+  await page.locator('#tree-button').click();
+  await expect(page.getByText('Famille Rivet', { exact: true })).toHaveCount(0);
 });
 
 test('two tabs cannot overwrite each other', async ({ context, page }) => {
@@ -210,7 +235,8 @@ test('a GEDZIP import retains its attachments when exported again', async ({ pag
   await page.reload();
   await expect(page.locator('#filename')).toHaveText('Rivet');
   const waiting = page.waitForEvent('download');
-  await menuAction(page, /Exporter avec les photos/);
+  await menuAction(page, 'Exporter…');
+  await page.getByRole('button', { name: /Avec les photos/ }).click();
   const entries = readZip(await readFile(await (await waiting).path()));
   const document = entries.find(entry => entry.path.endsWith('.pdf'));
   expect(document?.path).toMatch(/^medias\//);

@@ -17,7 +17,7 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 - **Export pour partager** : quand le fichier contient des données marquées confidentielles (`RESN`), un second export les laisse de côté, avec les liens, notes, sources et événements de couple qui ne concernaient qu’elles. Les textes libres ne sont pas relus.
 - **Arbre interactif** sur Canvas, en **vue centrée** sur une personne ou en **arbre complet**, avec zoom, recentrage, plein écran et navigation au pavé tactile ou au doigt.
 - **Interface compacte** : une barre (arbre ouvert, recherche, outils, ajout, compte) et une ligne pour la personne active et le choix de la vue, pour laisser la place à l’arbre sur les petits écrans.
-- **Menu des arbres** : un clic sur le nom de l’arbre ouvre un menu qui liste les arbres enregistrés sur l’appareil, l’arbre d’exemple, le partage, l’import et l’export d’un fichier. Le crayon à côté d’un arbre le renomme, et l’arbre ouvert peut y être supprimé.
+- **Menu des arbres** : un clic sur le nom de l’arbre ouvre un menu en deux parties : la liste des arbres (avec l’exemple et l’import d’un fichier), puis les actions sur l’arbre ouvert (lire un acte, partager, exporter). Le crayon à côté d’un arbre permet de le renommer ou de le supprimer.
 - **Recherche** par nom ou prénom avec suggestions, accessible avec la touche `/`, y compris en plein écran.
 - **Fiches détaillées** : consultation et modification dans la même fenêtre, section par section ; événements, lieux, professions, parrains et marraines, témoins, heure, poids et taille, circonstances du décès, mariages civil et religieux (champs des exports Cent Familles compris).
 - **Section Famille** : chaque emplacement (parents, frères et sœurs, partenaires, enfants de chaque union) a un bouton **+** pour relier une personne existante ou en créer une nouvelle. Les liens impossibles sont refusés et les écarts d’âge improbables signalés. Une filiation réfutée dans le fichier (`STAT DISPROVEN`) est mentionnée sur la fiche, sans compter dans l’arbre.
@@ -49,7 +49,7 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 3. Choisis **Proches** pour explorer la famille autour d’une personne, ou **Tout l’arbre** pour voir l’ensemble. Le plein écran conserve la recherche et les commandes de navigation.
 4. Ajoute une personne avec **Ajouter**, ou modifie une fiche ouverte avec **Modifier** (le crayon d’une section mène directement à ses champs). La fiche se modifie en entier : identité, événements de vie (naissance, baptême avec parrain et marraine, décès, inhumation…), professions et résidences, événements de chaque union (mariages, témoins…), notes et autres données du fichier (sources, identifiants). Une ou plusieurs **sources** s’ajoutent à chaque événement, en choisissant parmi celles déjà utilisées dans l’arbre. Les dates se tapent librement (« 12/03/1890 », « vers 1890 », « entre 1890 et 1895 ») et le formulaire propose des valeurs issues de l’arbre.
 5. Dans la section **Famille** d’une fiche, utilise les boutons **+** pour relier un proche ; la famille GEDCOM concernée est déduite de l’emplacement. Le bouton de détachement retire un lien après confirmation.
-6. Dans le menu du nom de l’arbre, clique sur **Exporter cet arbre en GEDCOM** pour télécharger le fichier mis à jour.
+6. Dans le menu du nom de l’arbre, clique sur **Exporter…**, puis sur **L’arbre seul (GEDCOM)**, pour télécharger le fichier mis à jour.
 7. Pour passer d’un arbre à l’autre, clique sur le nom de l’arbre dans la barre du haut.
 
 ## Adresses
@@ -64,7 +64,7 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 | `/personne/I5/ajouter/enfant`, `/personne/I5/ajouter/enfant/nouveau` | Relier un proche, ou le créer |
 | `/nouvelle-personne`, `/acte`, `/fusion/I1/I9` | Nouvelle fiche, lecture d’un acte, fusion de deux fiches |
 | `/outils/dates`, `/parente?qui=I1&pour=I8`, `/verification`, `/listes/noms`, `/statistiques`, `/historique` | Outils |
-| `/arbres`, `/partage`, `/renommer`, `/impression` | Menu des arbres, partage, nom de l’arbre, impression |
+| `/arbres`, `/partage`, `/export`, `/renommer`, `/impression` | Menu des arbres, partage, export, nom et suppression de l’arbre, impression |
 | `/reglages`, `/raccourcis`, `/compte` | Réglages, raccourcis clavier, menu du compte |
 | `/connexion`, `/inscription`, `/securite` | Se connecter, créer un compte, sécurité du compte |
 

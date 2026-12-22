@@ -99,7 +99,7 @@ kbd { border: 1px solid var(--edge); border-radius: 4px; background: var(--sunke
 .tree-button svg:last-child { width: 14px; height: 14px; transition: transform .15s; }
 .tree-button[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
 .menu { position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; width: min(372px, calc(100vw - 24px)); max-height: calc(100dvh - 70px); overflow: auto; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-m); }
-.menu button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 9px; border: 0; border-radius: 8px; background: transparent; text-align: left; }
+.menu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 9px; border: 0; border-radius: 8px; background: transparent; text-align: left; }
 .menu-row { display: flex; align-items: stretch; gap: 2px; }
 .menu-row > button:first-child { flex: 1; min-width: 0; }
 .menu .menu-side { flex: none; justify-content: center; width: 38px; padding: 0; color: var(--muted); }
@@ -111,13 +111,11 @@ kbd { border: 1px solid var(--edge); border-radius: 4px; background: var(--sunke
 .menu-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .menu-text strong { font-size: 16px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .menu-text small { font-size: 15px; color: var(--muted); }
-.menu-label { margin: 4px 9px 4px 37px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.menu-label { margin: 8px 9px 4px; font-size: 14px; overflow-wrap: anywhere; font-weight: 600; color: var(--muted); }
 .menu-empty { margin: 4px 9px 8px 37px; font-size: 15px; line-height: 1.45; color: var(--muted); }
 #account-menu { left: auto; right: 0; width: min(290px, calc(100vw - 24px)); }
 .menu-account { margin: 6px 9px 8px; font-size: 15px; line-height: 1.45; color: var(--muted); }
 .menu-account strong { display: block; font-size: 16px; color: var(--ink); overflow-wrap: anywhere; }
-.menu-danger .menu-check, .menu-danger .menu-text strong { color: var(--danger); }
-.menu button.menu-danger:hover, .menu button.menu-danger:focus-visible { background: var(--danger-bg); }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 3px; }
 
 main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -258,6 +256,19 @@ dialog h3 { font-size: 16px; margin: 20px 0 0; }
 .form-error { color: var(--danger); font-weight: 600; }
 dialog .form-error { margin: 8px 0 0; }
 .form-error:empty { display: none; }
+#rename-dialog > .form-error { margin: 0; padding: 0 20px 14px; }
+#delete-warning p { margin: 0; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+#delete-warning p + p { margin-top: 10px; }
+.delete-link { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; margin-left: -10px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--danger); font-size: 16px; font-weight: 600; }
+.delete-link:hover { background: var(--danger-bg); }
+.delete-link svg { width: 16px; height: 16px; }
+.export-choice { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 14px; border: 1px solid var(--edge); border-radius: 10px; background: var(--card); text-align: left; }
+.export-choice + .export-choice { margin-top: 8px; }
+.export-choice:hover { background: var(--hover); }
+.export-choice svg { flex: none; width: 20px; height: 20px; color: var(--link); }
+.export-choice span { display: grid; gap: 2px; min-width: 0; }
+.export-choice strong { font-size: 16px; font-weight: 600; }
+.export-choice small { color: var(--muted); font-size: 15px; line-height: 1.4; }
 .choices { border: 1px solid var(--edge); border-radius: 12px; background: var(--card); }
 #shortcuts-dialog { width: min(760px, calc(100% - 24px)); }
 .shortcut-groups { columns: 2; column-gap: 32px; }
