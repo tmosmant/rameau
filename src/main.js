@@ -230,6 +230,11 @@ document.querySelector('#app').innerHTML = `
           <button id="act-cancel" class="secondary" type="button" data-close>Annuler</button>
           <button id="act-save" class="import" type="button">Ajouter à l’arbre</button>
         </div>
+        <div class="editor-confirm" role="group" aria-label="Lecture non enregistrée" hidden>
+          <span>Abandonner cette lecture ?</span>
+          <button class="secondary" type="button" data-keep>Continuer</button>
+          <button class="danger" type="button" data-close>Abandonner</button>
+        </div>
       </div>
     </footer>
   </dialog>
@@ -2067,6 +2072,10 @@ const carriesFiles = event => event.dataTransfer?.types.includes('Files');
 const canDrop = () => !document.body.classList.contains('welcoming') && !savingPerson && !actReader.busy() &&
   [...document.querySelectorAll('dialog[open]')].every(open => [profileDialog, $('#act-dialog'), $('#tools-dialog')].includes(open));
 function showDropHint(shown) {
+  // The window that reads an act lights up its own drop area.
+  const act = $('#act-dialog');
+  act.classList.toggle('is-dropping', shown && act.open);
+  shown &&= !act.open;
   if (dropHint.matches(':popover-open') !== shown) dropHint.togglePopover(shown);
 }
 window.addEventListener('dragover', event => {
