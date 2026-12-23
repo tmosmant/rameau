@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import worker, { alertEmail } from '../alertes/index.js';
-import { explain, places } from '../alertes/explain.js';
+import { errorLines, explain, places } from '../alertes/explain.js';
 import { errorPlaces } from '../src/error-kinds.js';
 
 const alert = { data: { issue: { id: '7b', title: 'Erreur dans le navigateur : TypeError (media) {"at":["<string>"]}', count: '1', last_observed: '2026-12-22T11:25:10Z' } } };
@@ -34,7 +34,7 @@ test('the email says what happened, and whether the problem is new or back', () 
   const { text } = alertEmail(alert);
   assert.match(text, /première fois/);
   assert.match(text, /une seule fois/);
-  assert.match(text, /Message technique : Erreur dans le navigateur : TypeError \(media\)\n/);
+  assert.match(text, /Type d’erreur : TypeError\nMessage d’erreur : non transmis/);
   const back = alertEmail({ data: { issue: { ...alert.data.issue, count: '4', first_observed: '2026-12-01T11:00:00Z' } } }).text;
   assert.match(back, /déjà apparu le 1 décembre 2026 à 12:00/);
   assert.match(back, /compté 4 fois/);
@@ -46,4 +46,13 @@ test('every place of a browser error and every error of the server is explained'
   assert.match(explain('HttpServerError · HTTP 507').summary, /507/);
   assert.match(explain('Potential vulnerability scan · secret-files · high risk').details, /« high »/);
   assert.equal(explain('Autre chose').summary, 'erreur inattendue');
+});
+
+test('the email gives the type and the message of the error', () => {
+  const values = title => errorLines(title).map(([, value]) => value);
+  assert.deepEqual(values('Erreur dans le navigateur : TypeError (edit) : Cannot read properties of undefined (reading …)'), ['TypeError', 'Cannot read properties of undefined (reading …)']);
+  assert.deepEqual(values("TypeError · Cannot read properties of null (reading 'foo') · at Object.fetch (index.js)"), ['TypeError', "Cannot read properties of null (reading 'foo')", 'Object.fetch (index.js)']);
+  assert.deepEqual(values('HttpServerError · HTTP 507'), ['HttpServerError', 'HTTP 507']);
+  assert.deepEqual(values('Erreur dans le navigateur : CSP img-src (tree)'), ['CSP img-src']);
+  assert.deepEqual(values('Autre chose'), ['Autre chose']);
 });

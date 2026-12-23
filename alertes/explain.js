@@ -27,9 +27,23 @@ const serverErrors = [
   ['Erreur du serveur', 'le serveur a rencontré une erreur', 'Une demande envoyée par la page n’a pas abouti. La personne a vu « Erreur du serveur. Réessaie plus tard. »'],
 ];
 
+const browserError = /^Erreur dans le navigateur : (.+?) \((\w+)\)(?: : (.+))?$/;
+
+/** Ce que le titre dit de l'erreur elle-même : des lignes « nom : valeur ». */
+export function errorLines(title) {
+  const browser = browserError.exec(title);
+  if (browser) {
+    // Un message inconnu n'est pas envoyé par le navigateur : il pourrait citer un nom de l'arbre.
+    return [['Type d’erreur', browser[1]], ['Message d’erreur', browser[3] ?? (/^(?:CSP|HTTP) /.test(browser[1]) ? '' : 'non transmis, il pourrait citer des données de l’arbre')]].filter(([, value]) => value);
+  }
+  // Cloudflare sépare le type, le message et la fonction par des points médians.
+  const [, type, message, where] = /^(?:(\w+) · )?(.+?)(?: · at (.+))?$/.exec(title) ?? [];
+  return [['Type d’erreur', type], ['Message d’erreur', message ?? title], ['Fonction', where]].filter(([, value]) => value);
+}
+
 /** { summary, details } : une phrase courte pour l'objet, puis ce qu'on sait de l'erreur. */
 export function explain(title) {
-  const browser = /^Erreur dans le navigateur : (.+) \((\w+)\)/.exec(title);
+  const browser = browserError.exec(title);
   if (browser) {
     const during = places[browser[2]] ?? 'l’utilisation du site';
     return { summary: `erreur pendant ${during}`, details: `Une erreur s’est produite dans le navigateur d’une personne, pendant ${during}. ${browserCause(browser[1])}` };

@@ -2,7 +2,7 @@
 // Les emails d'alerte de Cloudflare n'arrivaient pas. Il est séparé de Rameau pour prévenir même quand Rameau ne démarre plus.
 // Secrets : SECRET (partagé avec le webhook) et TO (adresse vérifiée dans Email Routing). Voir « Alertes » dans le README.
 
-import { explain } from './explain.js';
+import { errorLines, explain } from './explain.js';
 
 async function sameText(given, expected) {
   const digest = text => crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)).then(bytes => new Uint8Array(bytes));
@@ -32,9 +32,9 @@ export function alertEmail(alert) {
 
 ${back ? `Ce problème était déjà apparu le ${time(first)}. Il est revenu le ${time(last)}, après au moins 7 jours de calme.` : `C’est la première fois que ce problème apparaît. Il date du ${time(last)}.`} ${count > 1 ? `Il a été compté ${count} fois en tout.` : 'Il a été compté une seule fois.'}
 
-Détails, gardés 7 jours : https://dash.cloudflare.com/?to=/:account/workers/services/view/rameau/production/issues?status=active
-Message technique : ${title}
+${errorLines(title).map(([name, value]) => `${name} : ${value}`).join('\n')}
 Numéro : ${issue.id}
+Détails, gardés 7 jours : https://dash.cloudflare.com/?to=/:account/workers/services/view/rameau/production/issues?status=active
 `,
   };
 }

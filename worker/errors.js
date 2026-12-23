@@ -1,6 +1,6 @@
 // Erreurs signalées par les navigateurs (src/error-report.js). Elles sont écrites dans les logs, où Cloudflare
 // Workers Issues les regroupe et prévient par email (voir « Alertes » dans le README).
-import { errorNames, errorPlaces, framePattern, maxFrames } from '../src/error-kinds.js';
+import { errorMessages, errorNames, errorPlaces, framePattern, maxFrames } from '../src/error-kinds.js';
 import { HttpError, readJson } from './http.js';
 
 const maxBytes = 2000;
@@ -22,11 +22,13 @@ async function admit(env, kind, now) {
 
 export async function reportBrowserError(request, env, now = Date.now()) {
   if (!(Number(request.headers.get('Content-Length')) <= maxBytes)) throw new HttpError(413, 'Requête illisible.');
-  const { name, place, at } = await readJson(request);
+  const { name, place, at, message } = await readJson(request);
   if (!errorNames.has(name) || !errorPlaces.has(place) || !Array.isArray(at) || at.length > maxFrames
-    || !at.every(frame => typeof frame === 'string' && framePattern.test(frame))) throw new HttpError(400, 'Requête illisible.');
+    || !at.every(frame => typeof frame === 'string' && framePattern.test(frame))
+    || message !== undefined && !errorMessages.has(message)) throw new HttpError(400, 'Requête illisible.');
   for (const [key, time] of recent) if (time <= now - quietTime) recent.delete(key);
-  const kind = `${name} (${place})`;
+  // Une page ouverte avant cette version n'envoie pas de message.
+  const kind = `${name} (${place})${message ? ` : ${message}` : ''}`;
   if (!recent.has(kind)) {
     recent.set(kind, now);
     if (await admit(env, kind, now)) console.error(`Erreur dans le navigateur : ${kind}`, { at });
