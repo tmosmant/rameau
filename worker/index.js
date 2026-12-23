@@ -9,6 +9,7 @@ import { fileExtension, maxFileBytes, mediaNamePattern, mediaTypes, storedNames 
 import { hasConfidential, shareableCopy } from '../src/share-export.js';
 import { authRoute, currentUser, forgetAttempts, requireUser, withSession } from './auth.js';
 import { HttpError, json, logError, normalizeEmail, readJson, secure } from './http.js';
+import { searchDeaths } from './deaths.js';
 import { reportBrowserError } from './errors.js';
 import { backUpTrees } from './backups.js';
 import { maxPreviewFileBytes, maxTotalFileBytes } from './limits.js';
@@ -580,6 +581,7 @@ async function route(request, env) {
   }
   if (method === 'POST' && pathname === '/api/acts/text') return readAct(request, env, user, 'text');
   if (method === 'POST' && pathname === '/api/acts/facts') return readAct(request, env, user, 'facts');
+  if (method === 'POST' && pathname === '/api/deaths') return searchDeaths(request, env, user);
   const match = pathname.match(/^\/api\/trees\/([0-9a-f-]{36})(\/[a-z]+)?(?:\/([^/]+))?$/);
   if (match) {
     const [, id, section = '', extra] = match;

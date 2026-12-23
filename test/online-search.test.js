@@ -65,3 +65,9 @@ test('only the chosen sites are offered, never for someone who may be alive', ()
   assert.deepEqual(searchLinks(project, person('A'), ['ancestry']).map(({ name }) => name), ['Ancestry']);
   assert.deepEqual(['A', 'D', 'E', 'F'].map(id => searchable(person(id), 2026)), ['yes', 'unnamed', 'living', 'yes']);
 });
+
+test('the censuses are offered to those who lived between 1836 and 1936', () => {
+  const [census] = searchLinks(project, person('A'), ['census', 'deaths']);
+  assert.deepEqual(Object.fromEntries(new URL(census.url).searchParams), { es_names: 'Rivet', es_forenames: 'Jean', es_locations: 'Chambéry' });
+  assert.deepEqual(['B', 'C', 'E', 'F'].map(id => searchLinks(project, person(id), ['census']).length), [0, 0, 0, 1]);
+});

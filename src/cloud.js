@@ -241,6 +241,11 @@ export async function transcribeAct({ images, names, hint }, onText, signal) {
   return text.trim();
 }
 
+/** People of the file of deaths (INSEE), for what deathQuery asks in deaths.js. */
+export async function searchDeaths(query) {
+  return (await (await request('/api/deaths', { method: 'POST', body: query })).json()).persons;
+}
+
 /** People, dates and links found in the text of an act (see readAct in acts.js). */
 export async function extractAct(text, signal) {
   return (await request('/api/acts/facts', { method: 'POST', body: { text }, signal })).json();

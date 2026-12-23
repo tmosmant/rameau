@@ -10,8 +10,17 @@ const longLife = 90;
 const about = 5;
 const near = 2;
 
-/** The addresses were checked on each site on 2026-12-23. */
+/** The addresses were checked on each site on 2026-12-23. The deaths have none: they show in the profile (src/deaths.js). */
 export const searchSites = {
+  deaths: { name: t`Décès depuis 1970`, help: t`Fichier de l’INSEE pour la France, lu par le site matchID. Le résultat s’affiche dans la fiche. Gratuit.` },
+  census: {
+    name: t`Recensements 1836-1936`, help: t`Foyer, métier et commune, sur FranceArchives. Gratuit, mais pas encore complet.`,
+    // Only the usual first name: a census rarely writes the others.
+    address: ({ given, surname, town }) => ['https://francearchives.gouv.fr/basedenoms_recensement', {
+      es_names: surname, es_forenames: given.trim().split(/\s+/)[0], es_locations: town,
+    }],
+    covers: ({ birth, death }) => !(birth && birth.from > 1936) && !(death && death.to < 1836) && !(birth && !death && birth.to + longLife < 1836),
+  },
   geneanet: {
     name: 'Geneanet', help: t`Arbres et relevés, surtout en France. En partie gratuit.`,
     address({ given, surname, birth, death, town }) {
@@ -51,7 +60,7 @@ const readPlace = place => place.replace(/\([^)]*\)/g, '').split(',')
   .map(part => part.replace(/(?<![\p{L}\d])\d{2,5}(?![\p{L}\d])/gu, '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(', ');
 
 /** The first of these events with a date gives the years, the first with a place gives the place. */
-function lifeEvent(project, person, tags) {
+export function lifeEvent(project, person, tags) {
   const nodes = tags.flatMap(tag => person.node.children.filter(node => node.tag === tag));
   const date = nodes.map(node => readDate(eventField(node, 'DATE'))).find(found => found && Number.isFinite(found.start) && Number.isFinite(found.end));
   const place = nodes.map(node => readPlace(formatPlace(eventField(node, 'PLAC'), project.placesReversed))).find(Boolean) ?? '';
@@ -75,7 +84,7 @@ export function searchLinks(project, person, chosen) {
     given: person.given, surname: person.surname, birth: born.period, death: died.period,
     birthPlace: born.place, deathPlace: died.place, town: (born.place || died.place).split(', ')[0],
   };
-  return Object.keys(searchSites).filter(site => chosen.includes(site)).map(site => {
+  return Object.keys(searchSites).filter(site => chosen.includes(site) && searchSites[site].address && (searchSites[site].covers?.(known) ?? true)).map(site => {
     const [base, params] = searchSites[site].address(known);
     return { site, name: searchSites[site].name, url: `${base}?${new URLSearchParams(Object.entries(params).filter(([, value]) => value))}` };
   });
