@@ -18,3 +18,12 @@ test('an alert becomes one email, only for who knows the secret', async () => {
   assert.equal(sent[0].subject, 'Rameau : Erreur dans le navigateur : TypeError (media)');
   assert.match(alertEmail(alert).text, /22 décembre 2026 à 12:25/);
 });
+
+test('a harmless scan by a robot sends no email, a riskier one does', () => {
+  const titled = title => alertEmail({ data: { issue: { ...alert.data.issue, title } } });
+  assert.equal(titled('Potential vulnerability scan · secret-files · low risk'), null);
+  assert.equal(titled('Potential vulnerability scan · source-control · low risk'), null);
+  assert.ok(titled('Potential vulnerability scan · secret-files · medium risk'));
+  assert.ok(titled('Potential vulnerability scan · secret-files · high risk'));
+  assert.ok(titled('TypeError · low risk'));
+});

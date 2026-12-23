@@ -10,10 +10,14 @@ async function sameText(given, expected) {
 
 const time = value => new Date(value).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'long', timeStyle: 'short' });
 
-/** L'email d'une alerte : { subject, text }, ou null pour le message d'essai que Cloudflare envoie en créant le webhook. */
+// Des robots cherchent des fichiers secrets sur tous les sites. « low risk » : Cloudflare n'a pas vu le Worker transmettre
+// la demande ailleurs. Ces passages restent dans le tableau de bord ; un risque plus élevé part toujours par email.
+const harmlessScan = /^Potential vulnerability scan · .+ · low risk$/;
+
+/** L'email d'une alerte : { subject, text }, ou null s'il n'y a rien à envoyer (message d'essai du webhook, robot sans danger). */
 export function alertEmail(alert) {
   const issue = alert?.data?.issue;
-  if (!issue) return null;
+  if (!issue || harmlessScan.test(issue.title)) return null;
   const title = String(issue.title).replace(/ \{"at":.*$/, '').replace(/\s+/g, ' ').slice(0, 200);
   return {
     subject: `Rameau : ${title}`.slice(0, 150),
