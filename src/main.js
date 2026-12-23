@@ -46,6 +46,8 @@ import { timelineMarkup } from './timeline-view.js';
 import { bindTouchNavigation } from './touch-navigation.js';
 import { reportError } from './error-report.js';
 import { searchLinks, searchSites, searchable } from './online-search.js';
+import { completeFromSoldier } from './soldiers.js';
+import { paperDate, paperUrl, pressSearch, searchPress } from './press.js';
 import { canFindDeath, completeFromDeath, deathQuery, readDeaths } from './deaths.js';
 import { news, newsRead, unreadNews } from './news.js';
 import { matchRanges, searchPeople, searchTerms } from './person-search.js';
@@ -378,8 +380,10 @@ document.querySelector('#app').innerHTML = `
     </header>
     <div class="sheet-body">${news.map(item => `<article class="news-item">
       <time datetime="${item.date}">${new Date(`${item.date}T12:00`).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' })}</time>
-      <h3>${item.title}</h3><p>${item.text}</p><p>${item.more}</p>
-      ${item.action ? `<button type="button" class="import" data-news-settings="${item.action.settings}">${icon('settings-2')} ${item.action.label}</button>` : ''}
+      <h3>${item.title}</h3><p>${item.text}</p>
+      ${item.points ? `<ul>${item.points.map(([name, what]) => `<li><strong>${name}</strong>${what}</li>`).join('')}</ul>` : ''}${item.more ? `<p>${item.more}</p>` : ''}
+      ${item.actions ? `<div class="news-actions">${item.actions.map(({ settings, tool, label }, index) => `<button type="button" class="${index ? 'secondary' : 'import'}" ${settings
+    ? `data-news-settings="${settings}">${icon('settings-2')}` : `data-news-tool="${tool}">${icon('search')}`} ${label}</button>`).join('')}</div>` : ''}
     </article>`).join('')}</div>
   </dialog>
   <dialog id="shortcuts-dialog" class="small-sheet" tabindex="-1" aria-labelledby="shortcuts-title">
@@ -891,7 +895,7 @@ function profile(person, sections) {
     living: () => deaths ? `<p class="profile-empty">${t`Les autres recherches s’ouvriront une fois son décès ajouté.`}</p>` : `<p class="profile-empty">${t`Pas de recherche pour une personne peut-être encore en vie. Si elle est décédée, ajoute son décès.`}</p>`,
     unnamed: () => `<p class="profile-empty">${t`Il faut un nom de famille pour lancer une recherche.`}</p>`,
   };
-  const online = sections.confidential || !onlineSites.length ? '' : `${deaths}${onlineSites.some(site => site !== 'deaths') ? searches[linkable]() : ''}`;
+  const online = sections.confidential || !onlineSites.length ? '' : `${deaths}${onlineSites.some(site => !['deaths', 'press'].includes(site)) || onlineSites.includes('press') && linkable !== 'yes' ? searches[linkable]() : ''}${onlineSites.includes('press') && linkable === 'yes' ? pressMarkup(person) : ''}`;
   const onlineSearch = online && `<div class="profile-search">${section(t`Chercher en ligne`, 'search', online)}</div>`;
   const list = (nodes, render) => `<ol class="life-events">${nodes.map(node => render(node)).join('')}</ol>`;
   return `      ${events.length ? section(t`Événements`, 'calendar', list(events, node => lifeEvent(node)), 'life')
@@ -928,6 +932,45 @@ function deathMarkup(person) {
     : current && !current.found.length ? t`Personne de ce nom et de cet âge parmi les décès déclarés en France depuis 1970.` : '';
   return `<div class="death-search">${results ? `<ol>${results}</ol>` : `${status ? `<p class="profile-empty" role="status">${html(status)}</p>` : ''}
     ${current?.state === 'done' ? '' : `<button type="button" class="secondary" data-find-death>${icon('search')} ${current ? t`Réessayer` : t`Chercher son décès`}</button>`}`}</div>`;
+}
+
+// The last search in the old newspapers: { id, search, state: 'busy' | 'done' | 'failed', total, papers, message }.
+let paperSearch = null;
+
+function pressMarkup(person) {
+  const search = pressSearch(data, person);
+  if (!search) return '';
+  const current = paperSearch?.id === person.id ? paperSearch : null;
+  const block = content => `<div class="death-search press-search">${content}</div>`;
+  if (current?.state === 'busy') return block(`<p class="profile-empty" role="status">${t`Recherche dans la presse ancienne…`}</p>`);
+  const button = (label, wide = false) => `<button type="button" class="secondary" data-find-press${wide ? '="wide"' : ''}>${icon('search')} ${label}</button>`;
+  if (!current) return block(button(t`Chercher dans la presse ancienne`));
+  if (current.state === 'failed') return block(`<p class="profile-empty" role="status">${html(current.message)}</p>${button(t`Réessayer`, !current.search.town)}`);
+  const { names: [name], town, from, to } = current.search;
+  const period = t`entre ${from} et ${to}`;
+  const papers = current.papers.map(paper => `<li><span class="death-found"><strong>${html(paper.title)}</strong><small>${html(paperDate(paper.date))}</small>
+      ${paper.parts ? `<small class="press-excerpt">« ${paper.parts.map(({ text, found }) => found ? `<mark>${html(text)}</mark>` : html(text)).join('')} »</small>` : ''}</span>
+      <a class="secondary" href="${html(paperUrl(paper, name))}" target="_blank" rel="noopener noreferrer" aria-label="${html(t`Lire ${paper.title} sur Gallica (nouvel onglet)`)}">${t`Lire`} ${icon('external-link')}</a></li>`).join('');
+  const intro = !papers ? town ? t`Aucun journal ne cite « ${name} » près de ${town}, ${period}.` : t`Aucun journal ne cite « ${name} », ${period}.`
+    : `${town ? t`« ${name} » près de ${town}, ${period}.` : t`« ${name} », ${period}.`} ${t`Vérifie bien : il peut s’agir d’un homonyme.`}`;
+  return block(`<p class="profile-empty" role="status">${html(intro)}</p>${papers ? `<ol>${papers}</ol>` : ''}
+    ${current.total > current.papers.length ? `<p class="profile-empty">${html(tn(current.total, '{n} journal trouvé en tout, les premiers sont affichés.', '{n} journaux trouvés en tout, les premiers sont affichés.'))}</p>` : ''}
+    ${town ? button(t`Chercher sans le lieu`, true) : ''}`);
+}
+
+async function searchPapers(wide) {
+  const [project, person] = [data, data.people.get(selected)];
+  const search = pressSearch(project, person);
+  const request = paperSearch = { id: person.id, search: wide ? { ...search, town: '' } : search, state: 'busy' };
+  syncProfile();
+  try {
+    Object.assign(request, await searchPress(request.search), { state: 'done' });
+  } catch (error) {
+    Object.assign(request, { state: 'failed', message: error.message });
+  }
+  if (paperSearch !== request) return;
+  if (data !== project) paperSearch = null;
+  if (selected === person.id && !showTimeline) syncProfile();
 }
 
 async function searchDeath() {
@@ -1438,6 +1481,8 @@ profileDialog.addEventListener('click', event => {
   }
   if (event.target.closest('[data-sign-in]')) return void auth.open('signin');
   if (event.target.closest('[data-find-death]')) return void searchDeath();
+  const press = event.target.closest('[data-find-press]');
+  if (press) return void searchPapers(press.dataset.findPress === 'wide');
   const death = event.target.closest('[data-death]');
   if (death) return void useDeath(Number(death.dataset.death));
   const point = event.target.closest('[data-entries]');
@@ -2534,6 +2579,23 @@ function showPath(a, b) {
   return true;
 }
 
+async function completeSoldier(match) {
+  if (savingPerson || !canEdit()) return;
+  const { name } = data.people.get(match.id);
+  savingPerson = true;
+  try {
+    const { project } = completeFromSoldier(data, match.id, match);
+    await storeProject(project, sourceName, { action: 'edit', subject: name });
+  } catch (error) {
+    reportError(error, 'save');
+    return tools.refresh(error.message);
+  } finally {
+    savingPerson = false;
+  }
+  showChangedTree(match.id);
+  tools.refresh(t`La fiche de ${name} est complétée.`);
+}
+
 const tools = createTools($('#tools-dialog'), {
   icon, html, avatarTone, canEdit, loadIgnored, saveIgnored,
   getProject: () => data, lifespan: fields.dates[1], activePerson: activePersonId,
@@ -2548,6 +2610,9 @@ const tools = createTools($('#tools-dialog'), {
     findPerson(id);
     openEditor(id, null, {}, section);
   },
+  deathsOn: () => onlineSites.includes('deaths'),
+  openSearchSettings: () => openSettings('online-search'),
+  completeSoldier,
   // Only the people who make the link, in the centred view.
   showPath: (a, b) => {
     if (showPath(a, b)) openPerson(a, false, false);
@@ -2649,10 +2714,11 @@ for (const light of [dialog, shortcutsDialog, newsDialog, shareDialog, renameDia
 // Read once closed, however it was: until then, it comes back.
 newsDialog.addEventListener('close', newsRead);
 newsDialog.addEventListener('click', event => {
-  const link = event.target.closest('[data-news-settings]');
+  const link = event.target.closest('[data-news-settings], [data-news-tool]');
   if (!link) return;
   newsDialog.close();
-  openSettings(link.dataset.newsSettings);
+  if (link.dataset.newsTool) tools.open(link.dataset.newsTool);
+  else openSettings(link.dataset.newsSettings);
 });
 function announceNews(newcomer) {
   // Over a tree or a profile, never over something being done.
@@ -2923,7 +2989,7 @@ screens.relative = {
     openEditor(null, link, relativePrefill(data, link));
   },
 };
-const toolTitles = { dates: t`Dates à fêter`, kinship: t`Lien de parenté`, checks: t`Vérification`, lists: t`Listes`, stats: t`Statistiques`, history: t`Historique` };
+const toolTitles = { dates: t`Dates à fêter`, kinship: t`Lien de parenté`, checks: t`Vérification`, leads: t`À chercher`, lists: t`Listes`, stats: t`Statistiques`, history: t`Historique` };
 
 // What is open, from bottom to top.
 const opened = [];

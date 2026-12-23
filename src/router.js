@@ -15,7 +15,7 @@ const simple = {
   share: 'partage', export: 'export', rename: 'renommer', act: 'acte', new: 'nouvelle-personne', print: 'impression',
   signin: 'connexion', signup: 'inscription', security: 'securite',
 };
-const toolTabs = { dates: 'dates', kinship: 'parente', checks: 'verification', lists: 'listes', stats: 'statistiques', history: 'historique' };
+const toolTabs = { dates: 'dates', kinship: 'parente', checks: 'verification', leads: 'a-chercher', lists: 'listes', stats: 'statistiques', history: 'historique' };
 const listKinds = { names: 'noms', places: 'lieux', jobs: 'metiers' };
 const eventKinds = { birth: 'naissances', wedding: 'mariages', death: 'deces' };
 const dateFilters = { memory: 'memoire', all: 'tout' };

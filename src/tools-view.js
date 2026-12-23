@@ -3,6 +3,7 @@ import { listText, locale, t, tn } from './i18n.js';
 import { yearsText } from './dates.js';
 import { createHistoryTab } from './history-view.js';
 import { familyOverview } from './kinship.js';
+import { createLeadsTab, isLeadKey } from './leads-view.js';
 import { keyDates, weddingName } from './key-dates.js';
 import { createLists } from './lists-view.js';
 import { setMarkup } from './markup.js';
@@ -11,13 +12,14 @@ import { searchPeople } from './person-search.js';
 import { findRelationship } from './relationship.js';
 import { checkTree } from './tree-checks.js';
 
-const tabs = { dates: [t`Dates à fêter`, 'cake'], kinship: [t`Lien de parenté`, 'waypoints'], checks: [t`Vérification`, 'list-checks'], lists: [t`Listes`, 'list'], stats: [t`Statistiques`, 'chart-no-axes-column'], history: [t`Historique`, 'history'] };
+const tabs = { dates: [t`Dates à fêter`, 'cake'], kinship: [t`Lien de parenté`, 'waypoints'], checks: [t`Vérification`, 'list-checks'], leads: [t`À chercher`, 'search'], lists: [t`Listes`, 'list'], stats: [t`Statistiques`, 'chart-no-axes-column'], history: [t`Historique`, 'history'] };
 const pageSize = 60;
 
 /**
  * The tools window: coming anniversaries, relationship between two people, checks of the tree, lists, figures and history.
  * host: { icon, html, getProject, lifespan, avatarTone, canEdit, openPerson, editPerson, showPath, loadIgnored, saveIgnored,
- *   sosaRoot, treeName, changed() after another screen of the window, mergePeople(ids), account, loadHistory, loadChange, undoChange }
+ *   sosaRoot, treeName, changed() after another screen of the window, mergePeople(ids), account, loadHistory, loadChange, undoChange,
+ *   deathsOn(), openSearchSettings(), completeSoldier(match) }
  */
 export function createTools(dialog, host) {
   const { icon, html } = host;
@@ -47,6 +49,8 @@ export function createTools(dialog, host) {
   const more = total => total > shown ? `<button type="button" class="add-button" data-more>${t`Afficher la suite (${total - shown})`}</button>` : '';
 
   const history = createHistoryTab(host, { empty, refresh: () => { if (tab === 'history') refresh(); } });
+
+  const leads = createLeadsTab(host, { empty, more, shown: () => shown, refresh: () => { if (tab === 'leads') refresh(); } });
 
   // --- Coming dates -------------------------------------------------------
 
@@ -194,11 +198,13 @@ export function createTools(dialog, host) {
         <button type="button" class="section-edit is-quiet" data-ignore="${html(key)}">${t`Ignorer`}</button></div></li>`;
   }
 
+  const noticeMarkup = () => notice ? `<p class="tool-notice" role="status">${html(notice)} <button type="button" class="link-button" data-tab="history">${t`Voir l’historique pour annuler`}</button></p>` : '';
+
   function checksMarkup() {
     const { duplicates, issues, ignored } = pending();
     const section = (title, text, items, render) => items.length ? `<h3 class="tool-heading">${title} (${items.length})</h3><p class="tool-note">${text}</p>
       <ul class="check-list">${items.slice(0, shown).map(render).join('')}</ul>${more(items.length)}` : '';
-    return `${notice ? `<p class="tool-notice" role="status">${html(notice)} <button type="button" class="link-button" data-tab="history">${t`Voir l’historique pour annuler`}</button></p>` : ''}
+    return `${noticeMarkup()}
       ${duplicates.length + issues.length ? '' : empty('circle-check', t`Rien à signaler`, t`Aucun doublon ni date impossible dans cet arbre.`)}
       ${section(t`Doublons possibles`, t`La même personne semble avoir deux fiches. Compare-les, puis fusionne-les si c’est bien elle.`, duplicates, duplicateCard)}
       ${section(t`Incohérences`, t`Dates ou liens impossibles, ou très improbables. Les dates approximatives sont prises avec leur marge.`, issues, issueCard)}
@@ -220,7 +226,7 @@ export function createTools(dialog, host) {
   function render() {
     for (const side of ['a', 'b']) if (!person(pair[side])) pair[side] = null;
     renderTabs();
-    setMarkup(body, tab === 'dates' ? datesMarkup() : tab === 'kinship' ? kinshipMarkup() : tab === 'lists' ? lists.listsMarkup() : tab === 'stats' ? lists.statsMarkup() : tab === 'history' ? history.markup() : checksMarkup());
+    setMarkup(body, tab === 'dates' ? datesMarkup() : tab === 'kinship' ? kinshipMarkup() : tab === 'lists' ? lists.listsMarkup() : tab === 'stats' ? lists.statsMarkup() : tab === 'history' ? history.markup() : tab === 'leads' ? noticeMarkup() + leads.markup() : checksMarkup());
   }
   function refresh() {
     if (!dialog.open) return;
@@ -258,7 +264,7 @@ export function createTools(dialog, host) {
     const target = event.target.closest('button, [data-pick]');
     if (!target) return;
     const { open: id, pick: choice, ignore, fix, section } = target.dataset;
-    if (tab === 'history' && history.click(target)) return;
+    if (tab === 'history' && history.click(target) || tab === 'leads' && leads.click(target)) return;
     if (choice) pick(target.closest('.kin-picker').querySelector('input').dataset.side, choice);
     else if (id) host.openPerson(id);
     else if (target.dataset.tab && body.contains(target)) open(target.dataset.tab);
@@ -269,7 +275,7 @@ export function createTools(dialog, host) {
       refresh();
       nav.querySelector('[aria-current="true"]').focus({ preventScroll: true });
     } else if (target.matches('[data-restore]')) {
-      host.saveIgnored([]);
+      host.saveIgnored(host.loadIgnored().filter(isLeadKey));
       refresh();
     } else if (target.matches('[data-more]')) {
       shown += pageSize * 4;
@@ -336,7 +342,7 @@ export function createTools(dialog, host) {
       if (tab === 'history') history.load();
       display();
     },
-    /** Redraws the window after the tree changed underneath it; the message is shown in the checks. */
+    /** Redraws the window after the tree changed underneath it; the message is shown in the checks and the leads. */
     refresh(message = notice) {
       notice = message;
       if (dialog.open && tab === 'history') history.reload();

@@ -6,7 +6,8 @@ import { pages } from '../src/pages/render.js';
 const skipped = new Set(['_headers', 'sw.js', 'robots.txt', 'sitemap.xml']);
 // Reading an act needs the network: its PDF engine is not worth keeping on every device.
 // The pages around the application are read on the site.
-const onlineOnly = /^\/(?:assets\/pdf|apercu-|(?!index\.html$).+\.html$)/;
+// So is the list of soldiers, which weighs 45 MB.
+const onlineOnly = /^\/(?:assets\/pdf|soldats\/|apercu-|(?!index\.html$).+\.html$)/;
 
 /** Writes dist/sw.js with the list of the files of this build, once they are all there. */
 export function serviceWorker() {

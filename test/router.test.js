@@ -33,6 +33,7 @@ test('every screen has an address that leads back to it', () => {
     '/outils/dates?afficher=memoire': [{ name: 'tools', tab: 'dates', filter: 'memory' }],
     '/outils/parente?qui=I2&pour=I1': [{ name: 'tools', tab: 'kinship', a: '@I1@', b: '@I2@' }],
     '/outils/verification': [{ name: 'tools', tab: 'checks' }],
+    '/outils/a-chercher': [{ name: 'tools', tab: 'leads' }],
     '/outils/listes/lieux?ordre=alphabetique&evenements=mariages#saint-malo': [{ name: 'tools', tab: 'lists', kind: 'places', order: 'name', eventKind: 'wedding', group: 'saint-malo' }],
     '/outils/listes/noms#-': [{ name: 'tools', tab: 'lists', kind: 'names', order: 'count', eventKind: '', group: '' }],
     '/outils/statistiques': [{ name: 'tools', tab: 'stats' }],

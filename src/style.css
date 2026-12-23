@@ -316,7 +316,9 @@ dialog p { color: var(--muted); font-size: 16px; line-height: 1.4; margin: 6px 0
 .news-item time { color: var(--muted); font-size: 15px; }
 .news-item h3 { margin: 2px 0 0; font: 600 21px/1.25 var(--display); letter-spacing: -.01em; color: var(--title); }
 .news-item p { margin: 8px 0 0; color: var(--soft); line-height: 1.5; }
-.news-item .import { margin-top: 16px; }
+.news-item ul { display: grid; gap: 8px; margin: 10px 0 0; padding-left: 20px; color: var(--soft); line-height: 1.5; }
+.news-item li strong { display: block; color: var(--ink); }
+.news-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .news-item + .news-item { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
 
 .view-switch { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--edge); border-radius: 8px; background: var(--track); }
@@ -455,6 +457,12 @@ body:has(#person-profile[open]) .tree-hint { display: none; }
 .death-search + .search-links { border-top: 1px solid var(--line); padding-top: 12px; }
 .death-search ol { margin: 0; padding: 0; list-style: none; }
 .death-search li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 0; }
+.search-links + .death-search, .death-search + .death-search { border-top: 1px solid var(--line); padding-top: 12px; }
+.press-search li { flex-wrap: nowrap; align-items: flex-start; }
+.press-search li a { flex: none; }
+.press-search li a svg { width: 15px; height: 15px; }
+.press-excerpt { overflow-wrap: anywhere; }
+.press-excerpt mark { background: var(--tint); color: var(--link); font-weight: 700; }
 .death-search li + li { border-top: 1px solid var(--line); }
 .death-found { flex: 1 1 260px; display: grid; gap: 2px; }
 .death-found small { font-size: 15px; color: var(--muted); }
@@ -754,6 +762,13 @@ dialog .check-text p { margin: 1px 0 0; }
 dialog .check-people { display: flex; flex-wrap: wrap; gap: 0 14px; }
 .check-actions { display: flex; flex: none; gap: 2px; }
 .check-actions .section-edit { margin: 0; }
+.lead-card { display: grid; gap: 8px; }
+.lead-card small { color: var(--muted); font-size: 15px; }
+.lead-card .lead-reason { display: flex; align-items: center; gap: 6px; color: var(--soft); }
+.lead-card .lead-reason svg { width: 16px; height: 16px; color: var(--leaf); }
+.lead-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lead-actions .section-edit { margin: 0; }
+.lead-actions a svg { width: 15px; height: 15px; color: var(--muted); }
 .section-edit.is-quiet { color: var(--muted); }
 .twins { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .twin { display: grid; align-content: start; gap: 1px; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 8px; background: var(--sunken); text-align: left; }

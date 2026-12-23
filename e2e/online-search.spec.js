@@ -94,3 +94,47 @@ test('without an account, the search for a death asks to sign in', async ({ page
   answer();
   await expect(page.getByRole('button', { name: 'Chercher son décès' })).toBeVisible();
 });
+
+test('a likely soldier of 1914-1918 is found in the real list, and completes the profile', async ({ page }) => {
+  // A public record of the ministry, to try the files as they go online.
+  await page.goto('/arbre/exemple');
+  const soldier = ['0 HEAD', '1 GEDC', '2 VERS 7.0', '0 @I1@ INDI', '1 NAME Gaston /Bisson/', '1 SEX M', '1 BIRT', '2 DATE 28 MAR 1893', '0 @I2@ INDI', '1 NAME Luc /Bisson/', '1 SEX M', '1 BIRT', '2 DATE 1870', '2 PLAC Argentan, Orne', '1 DEAT', '2 DATE 1930', '0 @F1@ FAM', '1 HUSB @I2@', '1 CHIL @I1@', '0 TRLR', ''].join('\n');
+  await page.locator('#file').setInputFiles({ name: 'Bisson.ged', mimeType: 'text/plain', buffer: Buffer.from(soldier) });
+  await page.locator('#import-notice').getByRole('button', { name: 'Enregistrer cet arbre' }).click();
+  await expect(page.locator('#tree-status')).toHaveText('Enregistré sur cet appareil');
+  await page.keyboard.press('r');
+  await expect(page).toHaveURL(/\/outils\/a-chercher$/);
+  const tools = page.locator('#tools-dialog');
+  await expect(tools.getByText('Même date, au jour près')).toBeVisible();
+  await expect(tools.getByRole('link', { name: 'Archives : Orne' })).toHaveAttribute('href', /archives\.orne\.fr/);
+  await tools.getByRole('button', { name: 'C’est lui' }).click();
+  await expect(tools.getByText('La fiche de Gaston Bisson est complétée.')).toBeVisible();
+  await expect(tools.getByText('Même date, au jour près')).toHaveCount(0);
+  await tools.getByRole('button', { name: 'Ignorer' }).first().click();
+  await expect(tools.getByText('1 piste ignorée')).toBeVisible();
+  await tools.getByRole('button', { name: 'Réafficher' }).click();
+  await expect(tools.getByRole('link', { name: 'Archives : Orne' }).first()).toBeVisible();
+});
+
+test('old newspapers that mention someone show in the profile', async ({ page }) => {
+  const asked = [];
+  await page.route('https://openapi.bnf.fr/**', route => {
+    const url = new URL(route.request().url());
+    const headers = { 'Access-Control-Allow-Origin': '*' };
+    if (url.pathname.includes('/recherche/')) {
+      asked.push(url.searchParams.get('query'));
+      const none = asked.length === 1;
+      return route.fulfill({ headers, contentType: 'application/xml', body: `<a><srw:numberOfRecords>${none ? 0 : 1}</srw:numberOfRecords>${none ? '' : '<srw:record><dc:date>1950-05-15</dc:date><dc:title>La Dépêche</dc:title><uri>bpt6k1</uri></srw:record>'}</a>` });
+    }
+    return route.fulfill({ headers, contentType: 'application/xml', body: "<results><items><item><p_id>PAG_4</p_id><content>M. &lt;span class='highlight'&gt;André Moreau&lt;/span&gt;, menuisier</content></item></items></results>" });
+  });
+  await page.addInitScript(() => localStorage.setItem('rameau-online-search', '["press"]'));
+  await page.goto('/arbre/exemple/personne/I1');
+  await page.getByRole('button', { name: 'Chercher dans la presse ancienne' }).click();
+  await expect(page.getByText('Aucun journal ne cite « André Moreau » près de Tours')).toBeVisible();
+  await page.getByRole('button', { name: 'Chercher sans le lieu' }).click();
+  await expect(page.locator('.press-excerpt mark')).toHaveText('André Moreau');
+  await expect(page.getByRole('link', { name: 'Lire La Dépêche sur Gallica' })).toHaveAttribute('href', 'https://gallica.bnf.fr/ark:/12148/bpt6k1/f4.item.r=Andr%C3%A9%20Moreau');
+  expect(asked[0]).toContain('"Tours"');
+  expect(asked[1]).not.toContain('Tours');
+});

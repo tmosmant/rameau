@@ -5,10 +5,16 @@ import { t } from './i18n.js';
 
 export const news = [
   {
-    id: '2026-12-23-deces', date: '2026-12-23', title: t`Chercher un ancêtre`,
-    text: t`Une fiche peut maintenant retrouver un décès depuis 1970 dans le fichier de l’INSEE, et se compléter en un clic. Elle peut aussi ouvrir les recensements de 1836 à 1936, Geneanet, FamilySearch ou Ancestry avec le nom déjà rempli.`,
-    more: t`C’est désactivé au départ : choisis les recherches qui t’intéressent dans les réglages.`,
-    action: { settings: 'online-search', label: t`Choisir mes recherches` },
+    id: '2026-12-24-pistes', date: '2026-12-24', title: t`Chercher un ancêtre`,
+    text: t`Rameau t’aide maintenant à retrouver ce qui manque à ton arbre.`,
+    points: [
+      [t`À chercher`, t`Dans les outils : les hommes de l’arbre qui sont peut-être Morts pour la France en 14-18, puis ce qui manque à chaque ancêtre et le site où le trouver.`],
+      [t`Décès depuis 1970`, t`Une fiche retrouve la personne dans le fichier de l’INSEE, et se complète en un clic.`],
+      [t`Presse ancienne`, t`Les journaux de Gallica qui citent la personne s’affichent dans sa fiche.`],
+      [t`Recensements, Geneanet, FamilySearch et Ancestry`, t`Ils s’ouvrent avec le nom déjà rempli.`],
+    ],
+    more: t`Les recherches des fiches sont désactivées au départ : choisis celles qui t’intéressent dans les réglages.`,
+    actions: [{ tool: 'leads', label: t`Voir ce qu’il y a à chercher` }, { settings: 'online-search', label: t`Choisir mes recherches` }],
   },
 ];
 
