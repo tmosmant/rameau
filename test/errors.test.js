@@ -113,3 +113,9 @@ test('an unreadable text is not quoted in the logs', async () => {
   assert.match(line, /^Lecture impossible : SyntaxError\n\s+at /);
   assert.doesNotMatch(line, /Louise/);
 });
+
+test('an error of the server is logged as one text that begins with its label', async () => {
+  const [line] = await logged(() => logError('Sauvegarde impossible', new TypeError('panne')));
+  assert.equal(line.length, 1);
+  assert.match(line[0], /^Sauvegarde impossible : TypeError: panne\n\s+at /);
+});

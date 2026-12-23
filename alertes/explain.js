@@ -36,7 +36,10 @@ export function errorLines(title) {
     // Un message inconnu n'est pas envoyé par le navigateur : il pourrait citer un nom de l'arbre.
     return [['Type d’erreur', browser[1]], ['Message d’erreur', browser[3] ?? (/^(?:CSP|HTTP) /.test(browser[1]) ? '' : 'non transmis, il pourrait citer des données de l’arbre')]].filter(([, value]) => value);
   }
-  // Cloudflare sépare le type, le message et la fonction par des points médians.
+  // Écrit par logError (worker/http.js) : « libellé : TypeError: message · at fonction ».
+  const logged = /^[^:]+ : (\w*Error)(?:: (.+?))?(?: · at (.+))?$/.exec(title);
+  if (logged) return [['Type d’erreur', logged[1]], ['Message d’erreur', logged[2] ?? 'non transmis, il pourrait citer des données de l’arbre'], ['Fonction', logged[3]]].filter(([, value]) => value);
+  // Cloudflare sépare le type, le message et la fonction des autres erreurs par des points médians.
   const [, type, message, where] = /^(?:(\w+) · )?(.+?)(?: · at (.+))?$/.exec(title) ?? [];
   return [['Type d’erreur', type], ['Message d’erreur', message ?? title], ['Fonction', where]].filter(([, value]) => value);
 }

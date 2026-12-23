@@ -52,6 +52,8 @@ test('the email gives the type and the message of the error', () => {
   const values = title => errorLines(title).map(([, value]) => value);
   assert.deepEqual(values('Erreur dans le navigateur : TypeError (edit) : Cannot read properties of undefined (reading …)'), ['TypeError', 'Cannot read properties of undefined (reading …)']);
   assert.deepEqual(values("TypeError · Cannot read properties of null (reading 'foo') · at Object.fetch (index.js)"), ['TypeError', "Cannot read properties of null (reading 'foo')", 'Object.fetch (index.js)']);
+  assert.deepEqual(values("Erreur du serveur : TypeError: Cannot read properties of null (reading 'foo') · at route (index.js)"), ['TypeError', "Cannot read properties of null (reading 'foo')", 'route (index.js)']);
+  assert.deepEqual(values('Lecture d’acte impossible : SyntaxError · at parse (index.js)').slice(0, 1), ['SyntaxError']);
   assert.deepEqual(values('HttpServerError · HTTP 507'), ['HttpServerError', 'HTTP 507']);
   assert.deepEqual(values('Erreur dans le navigateur : CSP img-src (tree)'), ['CSP img-src']);
   assert.deepEqual(values('Autre chose'), ['Autre chose']);
