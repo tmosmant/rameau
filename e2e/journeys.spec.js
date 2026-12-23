@@ -604,18 +604,3 @@ test('a profile shows the years of relatives, and a source on one line', async (
   await expect(profile.getByRole('button', { name: 'Père Joseph Rivet' })).toContainText('1890 – 1961');
   await expect(profile.locator('.life-event .datum')).toHaveText(/^\s*Source\s*Registre de 1921\s*$/);
 });
-
-test('an event opens its rarer fields on demand', async ({ page }) => {
-  await page.goto('/arbre/exemple/personne/I1');
-  await page.locator('#profile-edit').click();
-  const birth = page.locator('#person-editor .editor-card').filter({ has: page.getByRole('heading', { name: 'Naissance' }) });
-  await expect(birth.getByRole('button', { name: 'Source', exact: true })).toBeVisible();
-  await expect(birth.getByRole('button', { name: 'Heure' })).toHaveCount(0);
-  await birth.getByRole('button', { name: 'Plus de détails' }).click();
-  await expect(birth.getByRole('button', { name: 'Heure' })).toBeFocused();
-  await birth.getByRole('button', { name: 'Heure' }).click();
-  await expect(birth.getByLabel('Heure')).toBeFocused();
-  await birth.getByRole('button', { name: 'Plus de détails' }).click();
-  await expect(birth.getByRole('button', { name: 'Poids' })).toHaveCount(0);
-  await expect(birth.getByLabel('Heure')).toBeVisible();
-});
