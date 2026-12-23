@@ -11,7 +11,8 @@ export class HttpError extends Error {
 // Ce qui est écrit au niveau « error » part dans une alerte (voir « Alertes » dans le README). Le message d'une
 // SyntaxError cite le texte illisible, qui peut être un arbre ou un acte : seul l'endroit est gardé.
 export function logError(label, error) {
-  if (!(error instanceof SyntaxError)) return console.error(label, error);
+  // Un seul texte : avec l'erreur en second argument, Cloudflare oublie le libellé, que l'email d'alerte explique.
+  if (!(error instanceof SyntaxError)) return console.error(`${label} : ${error?.stack ?? error}`);
   const frames = String(error.stack).split('\n').filter(line => /^\s+at /.test(line));
   console.error([`${label} : SyntaxError`, ...frames].join('\n'));
 }

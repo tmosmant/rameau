@@ -1,4 +1,4 @@
-import { errorNames, errorPlaces, maxFrames } from './error-kinds.js';
+import { errorNames, errorPlaces, maxFrames, wordingOf } from './error-kinds.js';
 
 // Tells the server that something broke in the browser, so that a failure does not go unnoticed.
 // Works in pages and in Web Workers.
@@ -29,7 +29,7 @@ export function placeOf(path) {
   return { outils: 'tools', fusion: 'merge', impression: 'print', acte: 'act' }[screen] ?? 'tree';
 }
 
-/** What to send about an error: { name, place, at }, or null when it is not a fault of the code. handled: the person was told. */
+/** What to send about an error: { name, place, at, message? }, or null when it is not a fault of the code. handled: the person was told. */
 export function describeError(error, { place, handled, origin }) {
   if (!error || error.offline || !errorPlaces.has(place)) return null;
   let name = String(error.name ?? '');
@@ -39,7 +39,9 @@ export function describeError(error, { place, handled, origin }) {
   } else if (handled && name === 'Error') return null;
   if (!errorNames.has(name) || connection.test(String(error.message))) return null;
   const at = framesOf(error.stack, origin);
-  return handled || at.length ? { name, place, at } : null;
+  if (!handled && !at.length) return null;
+  const message = error.status === undefined && wordingOf(String(error.message));
+  return { name, place, at, ...message && { message } };
 }
 
 function send(report) {
