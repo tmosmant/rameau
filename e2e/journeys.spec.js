@@ -595,3 +595,12 @@ test('the date of a marriage is one click away, and an empty one writes nothing'
   await editor.getByRole('button', { name: 'Enregistrer' }).click();
   await expect(profile.locator('.family-events')).toContainText(/Mariage religieux\s*juin 1950[\s\S]*Luc Petit[\s\S]*Mariage civil\s*mai 1950/);
 });
+
+test('a profile shows the years of relatives, and a source on one line', async ({ page }) => {
+  await page.goto('/arbre/exemple');
+  await page.locator('#file').setInputFiles({ name: 'Rivet.ged', mimeType: 'text/plain', buffer: Buffer.from('0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @I1@ INDI\n1 NAME Paul /Rivet/\n1 SEX M\n1 BIRT\n2 DATE 4 NOV 1921\n2 SOUR @S1@\n1 FAMC @F1@\n0 @I2@ INDI\n1 NAME Joseph /Rivet/\n1 SEX M\n1 BIRT\n2 DATE 1890\n1 DEAT\n2 DATE 1961\n1 FAMS @F1@\n0 @F1@ FAM\n1 HUSB @I2@\n1 CHIL @I1@\n0 @S1@ SOUR\n1 TITL Registre de 1921\n0 TRLR\n') });
+  await page.getByRole('button', { name: 'Ouvrir la fiche de Paul Rivet' }).click();
+  const profile = page.locator('#person-profile');
+  await expect(profile.getByRole('button', { name: 'Père Joseph Rivet' })).toContainText('1890 – 1961');
+  await expect(profile.locator('.life-event .datum')).toHaveText(/^\s*Source\s*Registre de 1921\s*$/);
+});

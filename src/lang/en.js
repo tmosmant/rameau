@@ -1560,4 +1560,6 @@ export default {
   'Le fichier des décès reçoit trop de recherches. Réessaie un peu plus tard.': 'The file of deaths is getting too many searches. Try again a little later.',
   'Le fichier des décès ne répond pas pour l’instant. Réessaie plus tard.': 'The file of deaths is not answering for now. Try again later.',
   'Les autres recherches s’ouvriront une fois son décès ajouté.': 'The other searches will open once their death is added.',
+  'Union': 'Union',
+  'Union {0}': 'Union {0}',
 };

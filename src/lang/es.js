@@ -1560,4 +1560,6 @@ export default {
   'Le fichier des décès reçoit trop de recherches. Réessaie un peu plus tard.': 'El fichero de defunciones recibe demasiadas búsquedas. Vuelve a intentarlo un poco más tarde.',
   'Le fichier des décès ne répond pas pour l’instant. Réessaie plus tard.': 'El fichero de defunciones no responde por ahora. Inténtalo más tarde.',
   'Les autres recherches s’ouvriront une fois son décès ajouté.': 'Las demás búsquedas se abrirán cuando se añada su defunción.',
+  'Union': 'Unión',
+  'Union {0}': 'Unión {0}',
 };

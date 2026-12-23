@@ -702,7 +702,7 @@ function profile(person, sections) {
   function personLink(relative, role = '') {
     return `<button type="button" class="person-link" data-jump="${html(relative.id)}">
       ${role ? `<span class="relative-role">${html(role)}</span>` : ''}
-      <span class="relative-name">${html(relative.name)}<small class="paper-only">${html(fields.dates[1](relative))}</small></span>${icon('chevron-right')}
+      <span class="relative-name">${html(relative.name)}<small>${html(fields.dates[1](relative))}</small></span>${icon('chevron-right')}
     </button>`;
   }
 
@@ -727,6 +727,10 @@ function profile(person, sections) {
       let text = reference?.value || (reference ? '' : node.value);
       let label = gedcomFieldLabel(node, parent?.tag);
       if (familyReference) text = t`Famille non renseignée`;
+      // A source known by its title alone reads on one line.
+      const known = children.filter(hasContent);
+      const titled = node.tag === 'SOUR' && reference && !text && known.length === 1 && known[0].tag === 'TITL' && !known[0].children.some(hasContent);
+      if (titled) [text, children] = [known[0].value.trim(), []];
       if (node.tag === 'NAME') {
         text = nameText(text);
         // GIVN, SURN and SPFX only repeat the name when they match it.
@@ -754,7 +758,7 @@ function profile(person, sections) {
         children = children.filter(child => !(child.tag === 'TYPE' ? child.value.trim() === 'INDI' : ['RELA', 'ROLE'].includes(child.tag) && !child.children.length));
       }
       text = readableValue(text);
-      const inline = (compactFields.has(node.tag) || namedRoles.has(node.tag)) && text && !children.some(hasContent) && !relative;
+      const inline = (titled || compactFields.has(node.tag) || namedRoles.has(node.tag)) && text && !children.some(hasContent) && !relative;
       const file = node.tag === 'FILE' && storedName(text);
       const shownChildren = children.filter(child => hasContent(child) && !(file && child.tag === 'FORM'));
       if (file) text = '';
@@ -788,10 +792,11 @@ function profile(person, sections) {
       !(node.tag === 'MARR' && child.tag === 'TYPE' && !child.children.length));
     const when = dateText(date, time?.value.trim());
     return `<li class="life-event">
-      <div class="life-heading"><strong>${html(label)}</strong>${when ? `<span>${html(when)}</span>` : ''}</div>
+      <span class="life-label">${html(label)}</span>
+      <div class="life-detail">${when ? `<div class="life-main">${html(when)}</div>` : ''}
       ${place ? `<div class="life-place datum-value">${html(formatPlace(place.value, data.placesReversed))}</div>` : ''}
       ${node.value.trim() && node.value.trim() !== 'Y' ? `<div class="life-place datum-value">${html(readableValue(node.value))}</div>` : ''}
-      ${extra.some(hasContent) ? `<dl>${details(extra, node)}</dl>` : ''}
+      ${extra.some(hasContent) ? `<dl>${details(extra, node)}</dl>` : ''}</div>
     </li>`;
   }
 
@@ -803,10 +808,11 @@ function profile(person, sections) {
     const value = readableValue(node.value) || placeText || '';
     const extra = node.children.filter(child => child !== date && child !== place);
     return `<li class="life-event">
-      <div class="life-heading"><span class="fact-label">${html(gedcomFieldLabel(node))}</span>${date ? `<span>${html(dateText(date))}</span>` : ''}</div>
-      ${value ? `<div class="fact-value datum-value">${html(value)}</div>` : ''}
+      <span class="life-label">${html(gedcomFieldLabel(node))}</span>
+      <div class="life-detail">${value ? `<div class="life-main datum-value">${html(value)}</div>` : ''}
+      ${date ? `<div class="life-place">${html(dateText(date))}</div>` : ''}
       ${placeText && placeText !== value ? `<div class="life-place">${html(placeText)}</div>` : ''}
-      ${extra.some(hasContent) ? `<dl>${details(extra, node)}</dl>` : ''}
+      ${extra.some(hasContent) ? `<dl>${details(extra, node)}</dl>` : ''}</div>
     </li>`;
   }
 
@@ -859,9 +865,9 @@ function profile(person, sections) {
       ${[...data.families.get(node.value).parents].map(id => `<div class="kin-row">${personLink(data.people.get(id))}</div>`).join('')}
       <dl>${details(node.children.filter(child => child.tag !== 'STAT'))}</dl>
     </div>`).join('');
-  const unionGroups = unions.map(({ family, partners, children }) => `
+  const unionGroups = unions.map(({ family, partners, children }, index) => `
     <div class="family-group">
-      <div class="union-head"><h4>${partners.length ? t`Union avec ${html(listText(partners.map(id => data.people.get(id).name)))}` : t`Union, partenaire non renseigné`}</h4>
+      <div class="union-head"><h4>${!partners.length ? t`Union, partenaire non renseigné` : unions.length > 1 ? t`Union ${index + 1}` : t`Union`}</h4>
         ${canEdit() ? `<button type="button" class="section-edit" data-edit-section="unions" data-union="${html(family.id)}" aria-label="${t`Modifier cette union`}">${icon('pencil')} ${t`Mariage`}</button>` : ''}</div>
       ${partners.map(id => member(id, t`Partenaire`)).join('')}
       ${familyExtra(family, true)}
@@ -891,12 +897,12 @@ function profile(person, sections) {
   return `      ${events.length ? section(t`Événements`, 'calendar', list(events, node => lifeEvent(node)), 'life')
         : section(t`Événements`, 'calendar', `<p class="profile-empty">${t`Aucune date connue pour l’instant.`}</p>`, 'life', t`Ajouter`)}
       ${section(t`Famille`, 'users', familyDetails, origins.length || !unions.length ? 'family' : 'unions', origins.length || unions.length ? t`Modifier` : t`Ajouter`)}
-      ${onlineSearch}
       ${media.markup(person.id)}
       ${sections.facts.length ? section(t`Profession et parcours`, 'briefcase', list(sections.facts, fact), 'facts') : ''}
       ${sections.notes.length ? section(t`Notes`, 'sticky-note', `<dl class="profile-notes">${details(sections.notes)}</dl>`, 'notes') : ''}
       ${sources.length ? section(t`Sources et documents`, 'file-text', `<dl>${details(sources)}</dl>`, 'extras') : ''}
       ${other.length ? section(t`Autres informations`, 'database', `<dl>${details(other)}</dl>`, 'extras') : ''}
+      ${onlineSearch}
       ${sections.technical.length ? `<details class="profile-technical"><summary>${t`Données techniques du fichier (${sections.technical.length})`}</summary><dl>${details(sections.technical)}</dl></details>` : ''}`;
 }
 
