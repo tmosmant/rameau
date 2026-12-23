@@ -21,7 +21,7 @@ const helpers = new Set(['parrain', 'marraine', 'témoin', 'déclarant', 'autre'
 
 const clean = value => String(value ?? '').replace(/\(\?\)|\[?…\]?/g, '').replace(/\s+/g, ' ').trim();
 const capitals = text => /\p{Lu}{2}/u.test(text) && text === text.toLocaleUpperCase('fr');
-const softened = text => capitals(text) ? text.toLocaleLowerCase('fr').replace(/(^|[\s'’-])(\p{L})/gu, (_, before, letter) => before + letter.toLocaleUpperCase('fr')) : text;
+export const softened = text => capitals(text) ? text.toLocaleLowerCase('fr').replace(/(^|[\s'’-])(\p{L})/gu, (_, before, letter) => before + letter.toLocaleUpperCase('fr')) : text;
 const words = text => nameKey(text).split(' ').filter(Boolean);
 
 function dateText(value) {

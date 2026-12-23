@@ -92,7 +92,7 @@ export async function checkPassword(key, stored) {
  * Compte un essai avant de le vérifier, en une seule écriture : des essais simultanés ne dépassent pas la limite.
  * Renvoie false si elle est atteinte. Un essai réussi est rendu (giveBack).
  */
-async function takeAttempt(env, key, windowMs, max) {
+export async function takeAttempt(env, key, windowMs, max) {
   const now = Date.now();
   const { meta } = await env.DB.prepare(`INSERT INTO auth_attempts (key, count, window_start) VALUES (?1, 1, ?2)
     ON CONFLICT (key) DO UPDATE SET

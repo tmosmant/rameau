@@ -15,7 +15,7 @@ import { profileSections } from './profile-sections.js';
 import { familyOverview, planLink } from './kinship.js';
 import { relativePrefill, saveEditedPerson } from './family-draft.js';
 import { deleteLocalTree, listLocalTrees, loadLocalTree, renameLocalTree, saveLocalTree } from './local-trees.js';
-import { ConflictError, addCloudRelative, createCloudTree, currentAccount, deleteCloudTree, downloadFile, extractAct, forgetAccount, grantPerson, isCloudId, listCloudChanges, listCloudTrees, listShares, loadCloudChange, loadCloudTree, removeFile, renameCloudTree, revokePerson, saveCloudTree, shareTree, signInUrl, transcribeAct, unshareTree, uploadFile } from './cloud.js';
+import { ConflictError, addCloudRelative, createCloudTree, currentAccount, deleteCloudTree, downloadFile, extractAct, forgetAccount, grantPerson, isCloudId, listCloudChanges, listCloudTrees, listShares, loadCloudChange, loadCloudTree, removeFile, renameCloudTree, revokePerson, saveCloudTree, searchDeaths, shareTree, signInUrl, transcribeAct, unshareTree, uploadFile } from './cloud.js';
 import { createActReader } from './act-view.js';
 import { createAuth } from './auth-view.js';
 import { emailCodeUrl, signOutAccount } from './account.js';
@@ -46,6 +46,7 @@ import { timelineMarkup } from './timeline-view.js';
 import { bindTouchNavigation } from './touch-navigation.js';
 import { reportError } from './error-report.js';
 import { searchLinks, searchSites, searchable } from './online-search.js';
+import { canFindDeath, completeFromDeath, deathQuery, readDeaths } from './deaths.js';
 import { news, newsRead, unreadNews } from './news.js';
 import { matchRanges, searchPeople, searchTerms } from './person-search.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
@@ -348,7 +349,7 @@ document.querySelector('#app').innerHTML = `
       </section>
       <section id="online-search" class="sheet-section">
         <div class="section-title">${icon('search')}<h3>${t`Recherche en ligne`}</h3></div>
-        <p>${t`Ajoute à chaque fiche un bouton vers ces sites, avec le nom, les dates et le lieu déjà remplis. Rien ne leur est envoyé avant ton clic.`}</p>
+        <p>${t`Ajoute ces recherches à chaque fiche, avec le nom, les dates et le lieu déjà remplis. Rien n’est envoyé avant ton clic.`}</p>
         <div id="search-sites" role="group" aria-label="${t`Recherche en ligne`}"></div>
       </section>
       <section class="sheet-section setting-row">
@@ -875,14 +876,17 @@ function profile(person, sections) {
         ? `<button type="button" class="section-edit" data-edit-section="${target}" aria-label="${html(`${action} : ${title}`)}">${icon(action === t`Ajouter` ? 'plus' : 'pencil')} ${action}</button>` : ''}</div>
       <div class="profile-card">${content}</div>
     </section>`;
+  const deaths = onlineSites.includes('deaths') && canFindDeath(data, person) ? deathMarkup(person) : '';
+  const links = searchLinks(data, person, onlineSites);
+  const linkable = searchable(person);
   const searches = {
-    yes: () => `<div class="search-links">${searchLinks(data, person, onlineSites).map(({ name, url }) =>
-      `<a class="secondary" href="${html(url)}" target="_blank" rel="noopener noreferrer" aria-label="${html(t`Chercher ${person.name} sur ${name} (nouvel onglet)`)}">${name} ${icon('external-link')}</a>`).join('')}</div>`,
-    living: () => `<p class="profile-empty">${t`Pas de recherche pour une personne peut-être encore en vie. Si elle est décédée, ajoute son décès.`}</p>`,
+    yes: () => links.length ? `<div class="search-links">${links.map(({ name, url }) =>
+      `<a class="secondary" href="${html(url)}" target="_blank" rel="noopener noreferrer" aria-label="${html(t`Chercher ${person.name} sur ${name} (nouvel onglet)`)}">${name} ${icon('external-link')}</a>`).join('')}</div>` : '',
+    living: () => deaths ? `<p class="profile-empty">${t`Les autres recherches s’ouvriront une fois son décès ajouté.`}</p>` : `<p class="profile-empty">${t`Pas de recherche pour une personne peut-être encore en vie. Si elle est décédée, ajoute son décès.`}</p>`,
     unnamed: () => `<p class="profile-empty">${t`Il faut un nom de famille pour lancer une recherche.`}</p>`,
   };
-  const onlineSearch = onlineSites.length && !sections.confidential
-    ? `<div class="profile-search">${section(t`Chercher en ligne`, 'search', searches[searchable(person)]())}</div>` : '';
+  const online = sections.confidential || !onlineSites.length ? '' : `${deaths}${onlineSites.some(site => site !== 'deaths') ? searches[linkable]() : ''}`;
+  const onlineSearch = online && `<div class="profile-search">${section(t`Chercher en ligne`, 'search', online)}</div>`;
   const list = (nodes, render) => `<ol class="life-events">${nodes.map(node => render(node)).join('')}</ol>`;
   return `      ${events.length ? section(t`Événements`, 'calendar', list(events, node => lifeEvent(node)), 'life')
         : section(t`Événements`, 'calendar', `<p class="profile-empty">${t`Aucune date connue pour l’instant.`}</p>`, 'life', t`Ajouter`)}
@@ -894,6 +898,68 @@ function profile(person, sections) {
       ${sources.length ? section(t`Sources et documents`, 'file-text', `<dl>${details(sources)}</dl>`, 'extras') : ''}
       ${other.length ? section(t`Autres informations`, 'database', `<dl>${details(other)}</dl>`, 'extras') : ''}
       ${sections.technical.length ? `<details class="profile-technical"><summary>${t`Données techniques du fichier (${sections.technical.length})`}</summary><dl>${details(sections.technical)}</dl></details>` : ''}`;
+}
+
+// The last search in the file of deaths: { id, state: 'busy' | 'done' | 'failed', found, message }.
+let deathSearch = null;
+
+function deathMarkup(person) {
+  if (!account) return `<div class="death-search"><p class="profile-empty">${t`Le fichier des décès se cherche en ligne : connecte-toi pour l’utiliser.`}</p>
+    <button type="button" class="secondary" data-sign-in>${t`Se connecter`}</button></div>`;
+  if (account.offline) return `<div class="death-search"><p class="profile-empty">${t`Tu es hors ligne : la recherche d’un décès attend le retour d’internet.`}</p></div>`;
+  const current = deathSearch?.id === person.id ? deathSearch : null;
+  if (current?.state === 'busy') return `<div class="death-search"><p class="profile-empty" role="status">${t`Recherche dans le fichier des décès…`}</p></div>`;
+  const event = (label, { date, place }, more = '') => date || place
+    ? `<small>${html([`${label} ${[date && formatGedcomDate(date), place].filter(Boolean).join(', ')}`, more].filter(Boolean).join(' · '))}</small>` : '';
+  const nameOf = found => `${found.given} ${found.surname}`.trim();
+  const results = current?.found?.map((found, index) => `<li>
+      <span class="death-found"><strong>${html(nameOf(found))}</strong>
+        ${event(t`Naissance :`, found.birth)}${event(t`Décès :`, found.death, Number.isFinite(found.death.age) ? tn(found.death.age, '{n} an', '{n} ans') : '')}
+        ${found.sameBirth ? `<small class="death-same">${icon('check')} ${t`Même date de naissance`}</small>` : ''}</span>
+      ${canEdit() ? `<button type="button" class="secondary" data-death="${index}" aria-label="${html(t`C’est cette personne : ${nameOf(found)}`)}">${t`C’est cette personne`}</button>` : ''}
+    </li>`).join('');
+  const status = current?.state === 'failed' ? current.message
+    : current && !current.found.length ? t`Personne de ce nom et de cet âge parmi les décès déclarés en France depuis 1970.` : '';
+  return `<div class="death-search">${results ? `<ol>${results}</ol>` : `${status ? `<p class="profile-empty" role="status">${html(status)}</p>` : ''}
+    ${current?.state === 'done' ? '' : `<button type="button" class="secondary" data-find-death>${icon('search')} ${current ? t`Réessayer` : t`Chercher son décès`}</button>`}`}</div>`;
+}
+
+async function searchDeath() {
+  const [project, person] = [data, data.people.get(selected)];
+  const request = deathSearch = { id: person.id, state: 'busy' };
+  syncProfile();
+  try {
+    Object.assign(request, { found: readDeaths(project, person, await searchDeaths(deathQuery(project, person))), state: 'done' });
+  } catch (error) {
+    reportError(error, 'person');
+    Object.assign(request, { state: 'failed', message: error.message });
+  }
+  // The visitor may have moved on, or the tree changed.
+  if (deathSearch !== request) return;
+  if (data !== project) deathSearch = null;
+  if (selected === person.id && !showTimeline) syncProfile();
+}
+
+async function useDeath(index) {
+  const found = deathSearch?.id === selected && deathSearch.found?.[index];
+  if (!found || savingPerson || !canEdit()) return;
+  const id = selected;
+  savingPerson = true;
+  try {
+    const { project } = completeFromDeath(data, id, found);
+    await storeProject(project, sourceName, { action: 'edit', subject: project.people.get(id).name });
+  } catch (error) {
+    reportError(error, 'save');
+    $('#profile-status').textContent = error.message;
+    return;
+  } finally {
+    savingPerson = false;
+  }
+  deathSearch = null;
+  rebuild();
+  openPerson(id, true, false);
+  $('#profile-status').textContent = t`Fiche complétée. Pour revenir en arrière, passe par l’historique de l’arbre.`;
+  $('#profile-status').classList.add('is-progress');
 }
 
 function personMeta(person, { nickname, sex }) {
@@ -935,6 +1001,7 @@ function syncProfile() {
   $('#profile-avatar').textContent = person.initials;
   $('#profile-avatar').className = `avatar ${avatarTone(person)}`;
   $('#profile-status').textContent = '';
+  $('#profile-status').classList.remove('is-progress');
   $('#profile-read').setAttribute('aria-pressed', String(!showTimeline));
   $('#profile-timeline').setAttribute('aria-pressed', String(showTimeline));
   setMarkup(profileBody, showTimeline
@@ -1363,6 +1430,10 @@ profileDialog.addEventListener('click', event => {
     if (error) return void ($('#profile-status').textContent = error);
     return openEditor(null, request, relativePrefill(data, request));
   }
+  if (event.target.closest('[data-sign-in]')) return void auth.open('signin');
+  if (event.target.closest('[data-find-death]')) return void searchDeath();
+  const death = event.target.closest('[data-death]');
+  if (death) return void useDeath(Number(death.dataset.death));
   const point = event.target.closest('[data-entries]');
   if (point) {
     for (const row of profileBody.querySelectorAll('.moment.is-found')) row.classList.remove('is-found');
@@ -2590,6 +2661,8 @@ function renderAccount() {
   else button.innerHTML = `${icon('settings-2')} <span>${t`Réglages`}</span>`;
   button.classList.toggle('is-settings', !account);
   button.classList.toggle('is-signed-in', Boolean(account));
+  // The search for a death depends on the account.
+  if (onlineSites.includes('deaths') && profileDialog.open && !showTimeline) syncProfile();
   button.title = account ? t`Compte et réglages (${account.email})` : t`Réglages`;
   button.setAttribute('aria-label', button.title);
   renderWelcome();

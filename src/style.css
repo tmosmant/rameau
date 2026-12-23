@@ -446,6 +446,15 @@ body:has(#person-profile[open]) .tree-hint { display: none; }
 .fact-value { margin-top: 2px; font-weight: 650; color: var(--ink); }
 .search-links { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0; }
 .search-links svg { width: 15px; height: 15px; color: var(--muted); }
+.death-search { padding: 8px 0; }
+.death-search + .search-links { border-top: 1px solid var(--line); padding-top: 12px; }
+.death-search ol { margin: 0; padding: 0; list-style: none; }
+.death-search li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 0; }
+.death-search li + li { border-top: 1px solid var(--line); }
+.death-found { flex: 1 1 260px; display: grid; gap: 2px; }
+.death-found small { font-size: 15px; color: var(--muted); }
+.death-found .death-same { display: flex; align-items: center; gap: 5px; color: var(--link); font-weight: 600; }
+.death-same svg { width: 15px; height: 15px; }
 .profile-technical { margin-top: 14px; font-size: 16px; color: var(--muted); }
 .profile-technical summary { cursor: pointer; font-weight: 600; }
 #person-form { display: flex; flex-direction: column; height: 100%; }

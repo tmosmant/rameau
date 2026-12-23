@@ -711,3 +711,31 @@ test('a tree whose every profile is confidential stays closed to guests', async 
   await call(`/api/trees/${tree.id}/shares`, { method: 'POST', cookie: owner, body: { email: 'guest@example.org' } });
   assert.equal((await call(`/api/trees/${tree.id}/gedcom`, { cookie: guest })).status, 403);
 });
+
+test('the file of deaths is asked for a signed-in account, within a daily limit', async t => {
+  const asked = [];
+  let answer = () => Response.json({ response: { persons: [{ id: 'x' }] } });
+  t.mock.method(globalThis, 'fetch', async url => (asked.push(new URL(url)), answer()));
+  const { call, login, env } = setup();
+  const body = { lastName: 'Rivet', firstName: 'Paul', birth: [1923, 1927] };
+  const ask = (cookie, query = body) => call('/api/deaths', { method: 'POST', cookie, body: query });
+  assert.equal((await ask()).status, 401);
+  const cookie = await login('lecteur@example.org');
+  for (const wrong of [{}, { ...body, lastName: ' ' }, { ...body, birth: null }, { ...body, birth: [1927, 1923] }, { ...body, birth: ['1923', '1927'] }, { ...body, lastName: 'x'.repeat(81) }]) {
+    assert.equal((await ask(cookie, wrong)).status, 400);
+  }
+  assert.equal(asked.length, 0);
+  assert.deepEqual(await (await ask(cookie)).json(), { persons: [{ id: 'x' }] });
+  assert.equal(asked[0].origin, 'https://deces.matchid.io');
+  assert.deepEqual(Object.fromEntries(asked[0].searchParams), { lastName: 'Rivet', firstName: 'Paul', birthDate: '1923-1927', size: '20' });
+
+  t.mock.method(console, 'warn', () => {});
+  for (const [reply, status] of [[() => new Response('', { status: 401 }), 429], [() => new Response('panne', { status: 502 }), 424], [() => { throw new TypeError('réseau'); }, 424], [() => new Response('<html>'), 424]]) {
+    answer = reply;
+    assert.equal((await ask(cookie)).status, status);
+  }
+  env.DB.raw.exec("UPDATE auth_attempts SET count = 60 WHERE key LIKE 'deaths:%'");
+  const before = asked.length;
+  assert.equal((await ask(cookie)).status, 429);
+  assert.equal(asked.length, before);
+});
