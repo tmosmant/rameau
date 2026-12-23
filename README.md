@@ -36,7 +36,9 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 - **Une adresse par écran** : chaque vue, fiche, outil et fenêtre a son URL (voir [Adresses](#adresses)), avec les boutons Précédent et Suivant du navigateur.
 - **Raccourcis clavier** : flèches pour passer d’une personne à l’autre, une lettre par vue et par outil. La touche `?` affiche la liste.
 - **Mode sombre** : l’affichage suit le réglage clair ou sombre du système, et change avec lui.
-- **Réglages** (bouton rond en haut à droite) : choix des champs visibles sur les fiches repliées.
+- **Réglages** (bouton rond en haut à droite) : choix des champs visibles sur les fiches repliées, sites de recherche, langue, installation.
+- **Recherche en ligne** (désactivée par défaut, à activer dans les réglages) : sur chaque fiche, des liens vers Geneanet, FamilySearch et Ancestry avec le nom, les dates et le lieu déjà remplis. Rien n’est envoyé avant le clic, et rien n’est proposé pour une personne peut-être en vie ou une fiche confidentielle. Le format des adresses est dans [`src/online-search.js`](src/online-search.js).
+- **Nouveautés** : une fenêtre annonce une fois, à ceux qui utilisaient déjà Rameau, ce qui vient d’arriver. Pour en annoncer une autre, ajouter une entrée en tête de [`src/news.js`](src/news.js) ; elle reste dans le menu du compte.
 - **Compte** : email et mot de passe, passkeys (Touch ID, Face ID…), double authentification facultative par application (Ente Auth, Google Authenticator…) avec codes de secours. On reste connecté un mois. Mot de passe oublié : un code reçu par email ([Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/)), qui sert aussi à confirmer l’adresse avant de voir les arbres partagés. Les arbres créés ou importés une fois connecté sont enregistrés en ligne.
 - **Partage** : le propriétaire d’un arbre en ligne le partage en **lecture seule** avec des adresses email, et peut ouvrir **une fiche à l’écriture** pour une personne : elle pourra y ajouter des parents et des enfants, sans rien modifier d’autre. Les invités ne reçoivent pas les données marquées confidentielles (`RESN`) ni leurs photos : le serveur les retire comme dans l’export pour partager. Les textes libres ne sont pas relus.
 
@@ -67,10 +69,10 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 | `/nouvelle-personne`, `/acte`, `/fusion/I1/I9` | Nouvelle fiche, lecture d’un acte, fusion de deux fiches |
 | `/outils/dates`, `/parente?qui=I1&pour=I8`, `/verification`, `/listes/noms`, `/statistiques`, `/historique` | Outils |
 | `/arbres`, `/partage`, `/export`, `/renommer`, `/impression` | Menu des arbres, partage, export, nom et suppression de l’arbre, impression |
-| `/reglages`, `/raccourcis`, `/compte` | Réglages, raccourcis clavier, menu du compte |
+| `/reglages`, `/raccourcis`, `/nouveautes`, `/compte` | Réglages, raccourcis clavier, nouveautés, menu du compte |
 | `/connexion`, `/inscription`, `/securite` | Se connecter, créer un compte, sécurité du compte |
 
-`/arbres`, `/reglages`, `/raccourcis`, `/compte` et `/securite` marchent aussi sans `/arbre/…`, sur le dernier arbre ouvert ; `/connexion` et `/inscription`, sur la page d’accueil. Les adresses ne contiennent que des numéros de fiche, jamais de nom : le nom ou le lieu d’une liste est après le `#`, que le navigateur n’envoie pas au serveur. Le format est décrit dans [`src/router.js`](src/router.js), et l’historique du navigateur est tenu par [`src/navigation.js`](src/navigation.js).
+`/arbres`, `/reglages`, `/raccourcis`, `/nouveautes`, `/compte` et `/securite` marchent aussi sans `/arbre/…`, sur le dernier arbre ouvert ; `/connexion` et `/inscription`, sur la page d’accueil. Les adresses ne contiennent que des numéros de fiche, jamais de nom : le nom ou le lieu d’une liste est après le `#`, que le navigateur n’envoie pas au serveur. Le format est décrit dans [`src/router.js`](src/router.js), et l’historique du navigateur est tenu par [`src/navigation.js`](src/navigation.js).
 
 ## Langues
 

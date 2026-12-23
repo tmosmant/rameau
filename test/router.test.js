@@ -41,7 +41,7 @@ test('every screen has an address that leads back to it', () => {
     '/impression?document=eventail&personne=I1&generations=4&papier=A3': [{ name: 'print', kind: 'fan', id: '@I1@', generations: 4, paper: 'A3' }],
     '/renommer?arbre=local-x': [{ name: 'rename', tree: 'x' }],
     '/partage': [{ name: 'share' }], '/export': [{ name: 'export' }], '/acte': [{ name: 'act' }], '/reglages': [{ name: 'settings' }],
-    '/raccourcis': [{ name: 'shortcuts' }], '/arbres': [{ name: 'trees' }], '/compte': [{ name: 'account' }],
+    '/raccourcis': [{ name: 'shortcuts' }], '/nouveautes': [{ name: 'news' }], '/arbres': [{ name: 'trees' }], '/compte': [{ name: 'account' }],
     '/connexion': [{ name: 'signin' }], '/inscription': [{ name: 'signup' }], '/securite': [{ name: 'security' }],
   };
   for (const [end, stack] of Object.entries(windows)) {
