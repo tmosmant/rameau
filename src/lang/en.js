@@ -1562,4 +1562,5 @@ export default {
   'Les autres recherches s’ouvriront une fois son décès ajouté.': 'The other searches will open once their death is added.',
   'Union': 'Union',
   'Union {0}': 'Union {0}',
+  'Plus de détails': 'More details',
 };

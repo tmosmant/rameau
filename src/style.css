@@ -426,6 +426,11 @@ dialog p { color: var(--muted); font-size: 16px; line-height: 1.4; margin: 6px 0
 #person-profile .editor-heading { flex: 1 1 calc(100% - 126px); }
 #person-profile .editor-head > :is(.secondary, .mode-switch) { order: 1; }
 #person-profile .mode-switch { margin-left: auto; }
+/* The same place as in the profile, so that the switch does not move under the pointer. */
+#person-editor .editor-head:has(.mode-switch:not([hidden])) { flex-wrap: wrap; gap: 10px; }
+#person-editor .editor-head:has(.mode-switch:not([hidden])) .editor-heading { flex: 1 1 calc(100% - 126px); }
+#person-editor .editor-head:has(.mode-switch:not([hidden])) .avatar { width: 52px; height: 52px; font-size: 20px; }
+#person-editor .mode-switch { order: 1; margin-left: auto; }
 body:has(#person-profile[open]) .tree-hint { display: none; }
 #person-profile[open] { display: flex; flex-direction: column; outline: none; }
 #person-profile[open] ~ #person-editor::backdrop { background: transparent; }
@@ -484,6 +489,10 @@ body:has(#person-profile[open]) .tree-hint { display: none; }
 .editor-tabs button[aria-current="true"] small { background: var(--tint-strong); }
 .editor-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 20px 28px; background: var(--sunken); scroll-padding-top: 12px; }
 .editor-section { padding-top: 16px; scroll-margin-top: 0; }
+#person-editor .editor-section + .editor-section { margin-top: 20px; border-top: 1px solid var(--edge); }
+#person-editor .editor-body:focus { outline: none; }
+/* An action, not one more card: as wide as its words. */
+#person-editor .add-button { width: auto; min-height: 44px; padding: 0 16px 0 12px; border-color: var(--field-edge); border-radius: 8px; }
 .section-title { display: flex; align-items: center; gap: 8px; color: var(--link); }
 .section-title svg { width: 17px; height: 17px; }
 .section-title h3 { margin: 0; font: 600 19px var(--display); letter-spacing: -.01em; }
@@ -492,10 +501,6 @@ body:has(#person-profile[open]) .tree-hint { display: none; }
 .card-list:empty { display: none; }
 .editor-section > .card-fields, .editor-section > .sex-choice { margin-top: 12px; }
 .editor-card { position: relative; padding: 12px 14px 14px; border: 1px solid var(--edge); border-radius: 12px; background: var(--card); box-shadow: var(--shadow-s); }
-/* The dot has the colour of the same event in the timeline. */
-.editor-card h4::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--point-own); }
-.editor-card.is-fact h4::before { background: var(--point-fact); }
-.editor-card[data-family] h4::before { background: var(--point-union); }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 38px; margin-bottom: 6px; }
 .card-head h4 { margin: 0; font-size: 16px; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
 .card-fields { display: flex; flex-wrap: wrap; gap: 10px 12px; }
@@ -516,7 +521,7 @@ body:has(#person-profile[open]) .tree-hint { display: none; }
 .field input:hover, .field textarea:hover, .extra-value input:hover, .extra-value textarea:hover { border-color: var(--field-edge); }
 .field input:focus, .field textarea:focus, .extra-value input:focus, .extra-value textarea:focus { outline: none; border-color: var(--focus); box-shadow:  0 0 0 3px var(--ring); }
 #person-editor [aria-invalid="true"] { border-color: var(--danger-solid); box-shadow:  0 0 0 3px var(--ring); }
-.field-hint { min-height: 15px; font-size: 14px; color: var(--link); }
+.field-hint { min-height: 15px; font-size: 15px; color: var(--link); }
 .field-hint:empty { display: none; }
 .field-hint.is-error { color: var(--danger); }
 .field-hint.is-warning { color: var(--warn); }
@@ -527,6 +532,7 @@ body:has(#person-profile[open]) .tree-hint { display: none; }
   border: 1px solid var(--edge); border-radius: 999px; background: transparent; color: var(--link); font-size: 15px; font-weight: 600;
 }
 .chip svg { width: 13px; height: 13px; }
+.chip[aria-expanded="true"] svg { transform: rotate(180deg); }
 .chip:hover:not(:disabled) { border-color: var(--dash); background: var(--hover); }
 .chip:disabled { color: var(--faint); border-color: var(--edge); cursor: not-allowed; }
 .picker-options .chip { padding: 0 12px; border-color: var(--field-edge); background: var(--card); }
@@ -547,8 +553,7 @@ body:has(#person-profile[open]) .tree-hint { display: none; }
 .editor-remove.armed { background: var(--danger-bg); color: var(--danger); font-size: 15px; font-weight: 700; }
 .sex-choice { min-width: 0; margin: 0; padding: 0; border: 0; }
 .sex-choice legend { padding: 0; margin-bottom: 5px; font-size: 15px; font-weight: 600; color: var(--soft); }
-.confidential-choice { display: flex; align-items: flex-start; gap: 10px; margin-top: 16px; padding: 12px 14px; border: 1px solid var(--edge); border-radius: 10px; background: var(--card); cursor: pointer; }
-.confidential-choice:has(input:checked) { border-color: var(--focus); background: var(--tint); }
+.confidential-choice { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; padding: 8px 0; cursor: pointer; }
 .confidential-choice input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--primary); }
 .confidential-choice span { display: grid; gap: 2px; }
 .confidential-choice strong { font-size: 16px; font-weight: 600; }
@@ -571,10 +576,10 @@ body:has(#person-profile[open]) .tree-hint { display: none; }
 .family-card > * + * { border-top: 1px solid var(--line); border-radius: 0; }
 .family-card > .kin-consequence { border-top: 0; }
 .family-card .kin-row { align-items: center; gap: 8px; min-height: 48px; }
-.kin-entry { flex: 1; display: flex; align-items: baseline; gap: 8px; min-width: 0; padding: 6px 0; }
-.kin-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.kin-entry { --label: 116px; flex: 1; display: flex; align-items: baseline; gap: 12px; min-width: 0; padding: 6px 0; }
+.kin-name { flex: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; overflow-wrap: anywhere; }
 .kin-name strong { font-size: 16px; font-weight: 650; color: var(--ink); }
-.kin-name small { margin-left: 8px; font-size: 15px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kin-name small { font-size: 15px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .family-card .kin-add { width: calc(100% + 12px); margin-inline: -6px; padding-inline: 6px; min-height: 46px; font-size: 16px; font-weight: 600; }
 #person-editor .kin-consequence { display: flex; gap: 8px; margin: 0; padding: 0 0 10px; color: var(--warn); font-size: 15px; line-height: 1.4; }
 .kin-consequence svg { flex: none; width: 17px; height: 17px; margin-top: 2px; }
@@ -594,7 +599,7 @@ body:has(#person-profile[open]) .tree-hint { display: none; }
 #person-editor .marriage-hint { margin: 12px 0 0; color: var(--muted); font-size: 15px; }
 .union-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .union-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.union-actions > * { flex: 1 1 230px; margin-top: 0; }
+.union-actions > * { flex: 0 1 auto; margin-top: 0; }
 .union-actions > :is(.kin-panel, .editor-picker:has(.picker-options)) { flex-basis: 100%; }
 .card-extras { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
 .card-extras > p { margin: 0 0 6px; font-size: 14px; font-weight: 700; color: var(--muted); }
@@ -638,8 +643,7 @@ details.card-extras summary { cursor: pointer; font-size: 16px; font-weight: 600
   .profile-section { --label: 100px; }
   .profile-section :is(.life-event, .person-link) { column-gap: 8px; }
   .editor-card { padding: 10px 12px 12px; }
-  .kin-entry { flex-wrap: wrap; gap: 0 8px; }
-  .kin-entry .relative-role { flex-basis: 100%; }
+  .kin-entry { --label: 84px; gap: 8px; }
   .kin-choices button { flex: 1 1 auto; }
   .extra-row { grid-template-columns: minmax(0, 1fr) auto; }
   .extra-label { grid-column: 1 / -1; padding-top: 0; }

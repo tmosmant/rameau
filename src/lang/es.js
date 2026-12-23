@@ -1562,4 +1562,5 @@ export default {
   'Les autres recherches s’ouvriront une fois son décès ajouté.': 'Las demás búsquedas se abrirán cuando se añada su defunción.',
   'Union': 'Unión',
   'Union {0}': 'Unión {0}',
+  'Plus de détails': 'Más detalles',
 };

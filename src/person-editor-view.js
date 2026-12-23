@@ -124,6 +124,17 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
     </div></fieldset>`;
   }
 
+  // The source is what a genealogist adds most; the rest opens on demand, or every card would end in a wall of buttons.
+  function moreFields(item, hidden) {
+    const open = state.detailed.has(item.uid);
+    return `<div class="card-more">
+        <button type="button" class="chip" data-add-source="${html(item.uid)}">${icon('plus')}${item.sources.length ? t`Autre source` : t`Source`}</button>
+        ${hidden.length ? `<button type="button" class="chip" data-more="${html(item.uid)}" aria-expanded="${open}">${icon('chevron-down')}${t`Plus de détails`}</button>` : ''}
+      </div>
+      ${open && hidden.length ? `<div class="card-more" role="group" aria-label="${t`Plus de détails`}">${hidden.map(tag =>
+        `<button type="button" class="chip" data-add-field="${tag}" data-uid="${html(item.uid)}">${icon('plus')}${html(fieldLabel(item, tag))}</button>`).join('')}</div>` : ''}`;
+  }
+
   function itemCard(item, family) {
     const kind = kindsFor(item.scope)[item.tag];
     const label = item.tag === 'MARR' ? marriageTitle(item) : item.tag === 'EVEN' && item.fields.TYPE.trim() ? item.fields.TYPE.trim() : item.label;
@@ -141,9 +152,7 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
       ${choosesKind ? marriageChoice(item) : ''}
       <div class="card-fields">${value}${fields.map(tag => itemField(item, tag)).join('')}</div>
       ${item.sources.map(sourceRow).join('')}
-      <div class="card-more"><span>${t`Préciser`}</span>${hidden.map(tag =>
-        `<button type="button" class="chip" data-add-field="${tag}" data-uid="${html(item.uid)}">${icon('plus')}${html(fieldLabel(item, tag))}</button>`).join('')}
-        <button type="button" class="chip" data-add-source="${html(item.uid)}">${icon('plus')}${item.sources.length ? t`Autre source` : t`Source`}</button></div>
+      ${moreFields(item, hidden)}
       ${item.template && item.tag === 'MARR' ? `<p class="marriage-hint">${t`Laisse vide si le couple n’est pas marié.`} <button type="button" class="link-button" data-married="${html(item.uid)}">${t`Marié, sans date connue`}</button></p>` : ''}
       ${item.extras.length ? `<div class="card-extras"><p>${t`Autres données de cet événement`}</p>${item.extras.map(extraRow).join('')}</div>` : ''}
     </article>`;
@@ -828,6 +837,10 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
       state.picker = null;
       return render(`[data-card="${item.uid}"] input`);
     }
+    if (dataset.more) {
+      if (!state.detailed.delete(dataset.more)) state.detailed.add(dataset.more);
+      return render(state.detailed.has(dataset.more) ? `[data-add-field][data-uid="${CSS.escape(dataset.more)}"]` : `[data-more="${CSS.escape(dataset.more)}"]`);
+    }
     if (dataset.addField) {
       const item = findItem(dataset.uid);
       item.shown.push(dataset.addField);
@@ -896,7 +909,7 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
       const { form, initial } = readPersonForm(project, id, prefill);
       state = {
         project, canLink, adder: null, drafts: [{ ...(canLink ? startDraft(project, id) : { project, id }), created: [] }],
-        form, initial, snapshot: '', picker: null, armed: null, opened: new Set(), busy: false, confirming: false, section, canHide,
+        form, initial, snapshot: '', picker: null, armed: null, opened: new Set(), detailed: new Set(), busy: false, confirming: false, section, canHide,
       };
       offerMarriages();
       state.snapshot = JSON.stringify(form);
@@ -911,11 +924,14 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
       setBusy(false);
       body.scrollTop = 0;
       render();
+      // On a touch screen, a field in focus brings up the keyboard, over the profile one came to correct.
+      const reading = existing && matchMedia('(pointer: coarse)').matches;
       const target = section && body.querySelector(`#editor-${section}`);
       if (target) {
         target.scrollIntoView({ block: 'start' });
-        target.querySelector(section === 'family' ? '.kin-add' : section === 'unions' ? '[data-field="DATE"], .add-button' : 'input, textarea, .add-button')?.focus({ preventScroll: true });
-      } else body.querySelector('[data-name="given"]').focus();
+        if (reading) body.focus({ preventScroll: true });
+        else target.querySelector(section === 'family' ? '.kin-add' : section === 'unions' ? '[data-field="DATE"], .add-button' : 'input, textarea, .add-button')?.focus({ preventScroll: true });
+      } else (reading ? body : body.querySelector('[data-name="given"]')).focus();
       const block = union && body.querySelector(`[data-union="${CSS.escape(union)}"]`);
       if (block) {
         block.scrollIntoView({ block: 'start' });

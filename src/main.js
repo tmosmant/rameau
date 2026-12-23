@@ -215,7 +215,7 @@ document.querySelector('#app').innerHTML = `
         <button id="close-editor" class="icon-button" type="button" aria-label="${t`Fermer`}">${icon('x')}</button>
       </header>
       <nav class="editor-tabs" aria-label="${t`Sections de la fiche`}"></nav>
-      <div class="editor-body"></div>
+      <div class="editor-body" tabindex="-1"></div>
       <footer class="editor-foot">
         <p id="editor-error" role="alert"></p>
         <div class="editor-foot-row">
