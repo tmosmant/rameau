@@ -28,20 +28,11 @@ export function alertEmail(alert) {
   const count = Number(issue.count);
   return {
     subject: `Rameau : ${summary}`.slice(0, 150),
-    text: `Bonjour,
+    text: `${details}
 
-${details}
+${back ? `Ce problème était déjà apparu le ${time(first)}. Il est revenu le ${time(last)}, après au moins 7 jours de calme.` : `C’est la première fois que ce problème apparaît. Il date du ${time(last)}.`} ${count > 1 ? `Il a été compté ${count} fois en tout.` : 'Il a été compté une seule fois.'}
 
-${back ? `Ce problème était déjà apparu le ${time(first)}. Il est revenu le ${time(last)}, après au moins 7 jours de calme.` : `C’est la première fois que ce problème apparaît. Il date du ${time(last)}.`}
-${count > 1 ? `Il a été compté ${count} fois en tout.` : 'Il a été compté une seule fois.'}
-Tu ne recevras pas d’autre email à son sujet, sauf s’il revient après 7 jours de calme.
-
-Pour aller plus loin
-- Le détail (page demandée, version du site, position dans le code quand elle est connue) est gardé 7 jours dans Cloudflare :
-  https://dash.cloudflare.com/?to=/:account/workers/services/view/rameau/production/issues?status=active
-- Si tu veux faire analyser ou corriger le problème, tu peux transférer cet email dans le projet Rameau. Les références ci-dessous suffisent pour le retrouver.
-
-Références
+Détails, gardés 7 jours : https://dash.cloudflare.com/?to=/:account/workers/services/view/rameau/production/issues?status=active
 Message technique : ${title}
 Numéro : ${issue.id}
 `,

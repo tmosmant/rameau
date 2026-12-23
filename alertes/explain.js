@@ -15,7 +15,7 @@ function browserCause(name) {
   if (name.startsWith('CSP ')) return 'Les règles de sécurité du site ont bloqué un élément de la page.';
   if (name.startsWith('HTTP ')) return 'Le serveur a refusé une demande que la page avait mal formulée.';
   if (['TypeError', 'ReferenceError', 'RangeError', 'SyntaxError', 'URIError', 'InternalError'].includes(name)) {
-    return 'Le code de la page est tombé sur une situation qu’il ne savait pas traiter. C’est le plus souvent un bug à corriger.';
+    return 'Le code de la page est tombé sur une situation qu’il ne savait pas traiter.';
   }
   return 'Une opération a échoué dans le navigateur. La cause peut être dans Rameau ou dans le navigateur lui-même.';
 }
