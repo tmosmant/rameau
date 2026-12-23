@@ -290,7 +290,7 @@ dialog p { color: var(--muted); font-size: 16px; line-height: 1.4; margin: 6px 0
 .choice:hover { background: var(--hover); }
 .choice input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--primary); }
 .choice small { display: block; color: var(--muted); font-size: 15px; }
-#settings-dialog { width: min(540px, calc(100% - 24px)); }
+@media (min-width: 641px) { #settings-dialog { width: min(540px, calc(100% - 24px)); } }
 /* The sample stands beside the choices, so that the window keeps its height as lines come and go. */
 .card-setting { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 20px; }
 #card-preview { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 14px 12px; border: 1px solid var(--edge); border-radius: 12px; background: var(--card); box-shadow: var(--shadow-s); }
