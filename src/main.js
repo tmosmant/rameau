@@ -45,10 +45,12 @@ import { createPrinting } from './print-view.js';
 import { timelineMarkup } from './timeline-view.js';
 import { bindTouchNavigation } from './touch-navigation.js';
 import { reportError } from './error-report.js';
+import { searchLinks, searchSites, searchable } from './online-search.js';
+import { news, newsRead, unreadNews } from './news.js';
 import { matchRanges, searchPeople, searchTerms } from './person-search.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
-const icons = import.meta.glob('/node_modules/lucide-static/icons/{languages,sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,chart-no-axes-gantt,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,file-spreadsheet,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down,merge,link,undo-2,redo-2,scan-text,arrow-right,keyboard,key-round,fingerprint,shield-check,smartphone,eye-off,copy,lock-keyhole,mail-check,badge-check,crop,camera,image-plus}.svg', { eager: true, query: '?raw', import: 'default' });
+const icons = import.meta.glob('/node_modules/lucide-static/icons/{languages,sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,chart-no-axes-gantt,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,file-spreadsheet,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down,merge,link,undo-2,redo-2,scan-text,arrow-right,keyboard,key-round,fingerprint,shield-check,smartphone,eye-off,copy,lock-keyhole,mail-check,badge-check,crop,camera,image-plus,external-link,sparkles}.svg', { eager: true, query: '?raw', import: 'default' });
 const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '';
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -68,11 +70,18 @@ const preferenceKeys = {
   legacyFields: 'geneal-fields',
   legacySidebar: 'rameau-sidebar-collapsed',
   ancestorChart: 'rameau-ancestor-chart',
+  onlineSearch: 'rameau-online-search',
 };
 let preferences = [...defaultFields];
 try {
   const saved = JSON.parse(localStorage.getItem(preferenceKeys.fields) ?? localStorage.getItem(preferenceKeys.legacyFields));
   if (Array.isArray(saved)) preferences = saved.filter(field => Object.hasOwn(fields, field));
+} catch { /* Local storage may be unavailable. */ }
+/** The sites offered on each profile; none until the visitor chooses. */
+let onlineSites = [];
+try {
+  const saved = JSON.parse(localStorage.getItem(preferenceKeys.onlineSearch));
+  if (Array.isArray(saved)) onlineSites = saved.filter(site => Object.hasOwn(searchSites, site));
 } catch { /* Local storage may be unavailable. */ }
 
 document.querySelector('#app').innerHTML = `
@@ -332,9 +341,17 @@ document.querySelector('#app').innerHTML = `
       <section class="sheet-section">
         <div class="section-title">${icon('user')}<h3>${t`Fiches dans l’arbre`}</h3></div>
         <p>${t`Choisis ce qui s’affiche sous le nom de chaque personne.`}</p>
-        <div id="choices" class="choices"></div>
+        <div class="card-setting">
+          <div id="choices" role="group" aria-label="${t`Fiches dans l’arbre`}"></div>
+          <div id="card-preview" aria-hidden="true"></div>
+        </div>
       </section>
-      <section class="sheet-section">
+      <section id="online-search" class="sheet-section">
+        <div class="section-title">${icon('search')}<h3>${t`Recherche en ligne`}</h3></div>
+        <p>${t`Ajoute à chaque fiche un bouton vers ces sites, avec le nom, les dates et le lieu déjà remplis. Rien ne leur est envoyé avant ton clic.`}</p>
+        <div id="search-sites" role="group" aria-label="${t`Recherche en ligne`}"></div>
+      </section>
+      <section class="sheet-section setting-row">
         <div class="section-title">${icon('languages')}<h3>${t`Langue`}</h3></div>
         <div id="languages" class="segmented" role="radiogroup" aria-label="${t`Langue`}">${Object.entries(languages).map(([code, name]) =>
     `<label lang="${code}"><input type="radio" name="language" value="${code}"${code === language ? ' checked' : ''}><span>${name}</span></label>`).join('')}</div>
@@ -344,12 +361,25 @@ document.querySelector('#app').innerHTML = `
         <p id="install-text"></p>
         <button id="install" type="button" class="secondary">${t`Installer Rameau`}</button>
       </section>
-      <p id="settings-status" role="status"></p>
     </div>
-    <footer class="editor-foot"><div class="editor-buttons">
-      <button id="reset-settings" type="button" class="secondary">${t`Réinitialiser`}</button>
-      <button class="import" type="button" data-close>${t`Terminé`}</button>
-    </div></footer>
+    <footer class="editor-foot">
+      <p id="settings-status" role="status"></p>
+      <div class="editor-buttons">
+        <button id="reset-settings" type="button">${icon('undo-2')} ${t`Réinitialiser`}</button>
+        <button class="import" type="button" data-close>${t`Terminé`}</button>
+      </div>
+    </footer>
+  </dialog>
+  <dialog id="news-dialog" class="small-sheet" tabindex="-1" aria-labelledby="news-title">
+    <header class="editor-head">
+      <div class="editor-heading"><h2 id="news-title">${t`Du nouveau dans Rameau`}</h2></div>
+      <button class="icon-button" type="button" data-close aria-label="${t`Fermer`}">${icon('x')}</button>
+    </header>
+    <div class="sheet-body">${news.map(item => `<article class="news-item">
+      <time datetime="${item.date}">${new Date(`${item.date}T12:00`).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' })}</time>
+      <h3>${item.title}</h3><p>${item.text}</p><p>${item.more}</p>
+      ${item.action ? `<button type="button" class="import" data-news-settings="${item.action.settings}">${icon('settings-2')} ${item.action.label}</button>` : ''}
+    </article>`).join('')}</div>
   </dialog>
   <dialog id="shortcuts-dialog" class="small-sheet" tabindex="-1" aria-labelledby="shortcuts-title">
     <header class="editor-head">
@@ -362,6 +392,7 @@ document.querySelector('#app').innerHTML = `
 
 const $ = selector => document.querySelector(selector);
 const viewport = $('#viewport');
+const newsDialog = $('#news-dialog');
 const canvas = $('canvas');
 const cards = $('.cards');
 const search = $('#search');
@@ -844,10 +875,19 @@ function profile(person, sections) {
         ? `<button type="button" class="section-edit" data-edit-section="${target}" aria-label="${html(`${action} : ${title}`)}">${icon(action === t`Ajouter` ? 'plus' : 'pencil')} ${action}</button>` : ''}</div>
       <div class="profile-card">${content}</div>
     </section>`;
+  const searches = {
+    yes: () => `<div class="search-links">${searchLinks(data, person, onlineSites).map(({ name, url }) =>
+      `<a class="secondary" href="${html(url)}" target="_blank" rel="noopener noreferrer" aria-label="${html(t`Chercher ${person.name} sur ${name} (nouvel onglet)`)}">${name} ${icon('external-link')}</a>`).join('')}</div>`,
+    living: () => `<p class="profile-empty">${t`Pas de recherche pour une personne peut-être encore en vie. Si elle est décédée, ajoute son décès.`}</p>`,
+    unnamed: () => `<p class="profile-empty">${t`Il faut un nom de famille pour lancer une recherche.`}</p>`,
+  };
+  const onlineSearch = onlineSites.length && !sections.confidential
+    ? `<div class="profile-search">${section(t`Chercher en ligne`, 'search', searches[searchable(person)]())}</div>` : '';
   const list = (nodes, render) => `<ol class="life-events">${nodes.map(node => render(node)).join('')}</ol>`;
   return `      ${events.length ? section(t`Événements`, 'calendar', list(events, node => lifeEvent(node)), 'life')
         : section(t`Événements`, 'calendar', `<p class="profile-empty">${t`Aucune date connue pour l’instant.`}</p>`, 'life', t`Ajouter`)}
       ${section(t`Famille`, 'users', familyDetails, origins.length || !unions.length ? 'family' : 'unions', origins.length || unions.length ? t`Modifier` : t`Ajouter`)}
+      ${onlineSearch}
       ${media.markup(person.id)}
       ${sections.facts.length ? section(t`Profession et parcours`, 'briefcase', list(sections.facts, fact), 'facts') : ''}
       ${sections.notes.length ? section(t`Notes`, 'sticky-note', `<dl class="profile-notes">${details(sections.notes)}</dl>`, 'notes') : ''}
@@ -1614,26 +1654,45 @@ function loadDemo() {
   $('#file-status').textContent = '';
   setData(parseGedcom(demo), t`Famille Moreau`, true);
 }
+const cardSample = { name: 'Lucie Bernard', initials: 'LB', sex: 'F', birth: '1931', death: '2014', place: 'Amboise', job: t`Institutrice`, residence: 'Tours' };
+const choice = (value, label, checked, help = '') => `<label class="choice"><input type="checkbox" value="${value}"${checked ? ' checked' : ''}>
+  <span>${label}${help && `<small>${help}</small>`}</span></label>`;
 function renderSettings() {
-  $('#choices').innerHTML = Object.entries(fields).map(([field, [label]]) =>
-    `<label class="choice"><span>${label}</span><input type="checkbox" value="${field}" ${preferences.includes(field) ? 'checked' : ''}></label>`).join('');
+  $('#choices').innerHTML = Object.entries(fields).map(([field, [label]]) => choice(field, label, preferences.includes(field))).join('');
+  $('#search-sites').innerHTML = Object.entries(searchSites).map(([site, { name, help }]) => choice(site, name, onlineSites.includes(site), help)).join('');
+  renderCardPreview();
+}
+function renderCardPreview() {
+  $('#card-preview').innerHTML = `<span class="avatar ${avatarTone(cardSample)}">${cardSample.initials}</span>
+    <span class="card-text"><strong>${cardSample.name}</strong>${preferences.map(field => `<small>${fields[field][1](cardSample)}</small>`).join('')}</span>`;
 }
 function changeLanguage(code) {
   saveLanguage(code);
   location.reload();
 }
-function openSettings() {
+function openSettings(section) {
   $('#settings-status').textContent = '';
   renderSettings();
   renderInstall();
   openPlain(dialog);
+  dialog.querySelector('.sheet-body').scrollTop = 0;
+  if (!section) return;
+  $(`#${section}`).scrollIntoView({ block: 'start' });
+  $(`#${section} input`).focus({ preventScroll: true });
 }
 $('#choices').addEventListener('change', () => {
   $('#settings-status').textContent = '';
   preferences = [...$('#choices').querySelectorAll('input:checked')].map(input => input.value);
   try { localStorage.setItem(preferenceKeys.fields, JSON.stringify(preferences)); } catch { /* Browser storage is optional. */ }
+  renderCardPreview();
   rebuild();
   draw();
+});
+$('#search-sites').addEventListener('change', () => {
+  $('#settings-status').textContent = '';
+  onlineSites = [...$('#search-sites').querySelectorAll('input:checked')].map(input => input.value);
+  try { localStorage.setItem(preferenceKeys.onlineSearch, JSON.stringify(onlineSites)); } catch { /* Browser storage is optional. */ }
+  syncProfile();
 });
 $('#languages').addEventListener('change', event => {
   if (!activeTree && !demoActive) {
@@ -1645,12 +1704,14 @@ $('#languages').addEventListener('change', event => {
 });
 $('#reset-settings').addEventListener('click', () => {
   preferences = [...defaultFields];
+  onlineSites = [];
   try {
     for (const key of Object.values(preferenceKeys)) localStorage.removeItem(key);
   } catch { /* Browser storage is optional. */ }
   renderSettings();
   rebuild();
   draw();
+  syncProfile();
   $('#settings-status').textContent = t`Réglages réinitialisés.`;
 });
 function renderInstall() {
@@ -2496,16 +2557,30 @@ function openPlain(plain) {
   plain.showModal();
   plain.focus();
 }
-for (const plain of [dialog, shortcutsDialog, exportDialog]) {
+for (const plain of [dialog, shortcutsDialog, exportDialog, newsDialog]) {
   plain.addEventListener('click', event => { if (event.target.closest('[data-close]')) plain.close(); });
 }
 // A click beside a window closes it, as long as nothing typed can be lost.
-for (const light of [dialog, shortcutsDialog, shareDialog, renameDialog, exportDialog]) {
+for (const light of [dialog, shortcutsDialog, newsDialog, shareDialog, renameDialog, exportDialog]) {
   light.addEventListener('pointerdown', event => {
     if (event.target !== light || savingPerson || renaming) return;
     const box = light.getBoundingClientRect();
     if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) light.close();
   });
+}
+
+// Read once closed, however it was: until then, it comes back.
+newsDialog.addEventListener('close', newsRead);
+newsDialog.addEventListener('click', event => {
+  const link = event.target.closest('[data-news-settings]');
+  if (!link) return;
+  newsDialog.close();
+  openSettings(link.dataset.newsSettings);
+});
+function announceNews(newcomer) {
+  // Over a tree or a profile, never over something being done.
+  const busy = openedWindows().some(({ name }) => name !== 'person');
+  if (unreadNews(newcomer) && !busy && !document.body.classList.contains('welcoming')) openPlain(newsDialog);
 }
 
 function renderAccount() {
@@ -2527,6 +2602,7 @@ const { open: openAccountMenu, close: closeAccountMenu } = createMenu($('#accoun
     : `<a role="menuitem" class="menu-link" href="/api/auth/login"><span class="menu-check">${icon('log-in')}</span><span class="menu-text"><strong>${t`Se connecter`}</strong></span></a>`}
     ${account && !account.offline ? entry('data-security', 'shield-check', t`Sécurité du compte`) : ''}
     ${entry('data-settings', 'settings-2', t`Réglages`)}
+    ${entry('data-news', 'sparkles', t`Nouveautés`)}
     ${entry('data-shortcuts', 'keyboard', t`Raccourcis clavier`)}
     ${account ? entry('data-logout', 'log-out', t`Se déconnecter`) : ''}`;
 });
@@ -2535,6 +2611,7 @@ accountMenu.addEventListener('click', event => {
   if (!choice) return;
   closeAccountMenu(true);
   if (choice.hasAttribute('data-settings')) openSettings();
+  if (choice.hasAttribute('data-news')) openPlain(newsDialog);
   if (choice.hasAttribute('data-shortcuts')) openPlain(shortcutsDialog);
   if (choice.hasAttribute('data-security')) auth.openSecurity();
   if (choice.hasAttribute('data-logout')) signOut();
@@ -2740,6 +2817,7 @@ const screens = {
   export: { element: exportDialog, title: () => t`Exporter`, route: () => ({ name: 'export' }), open: () => openExport(), close: () => exportDialog.close() },
   share: { element: shareDialog, title: () => t`Partager`, route: () => ({ name: 'share' }), open: () => Boolean(activeTree?.cloud && canEdit()) && void openShares(), close: () => shareDialog.close() },
   settings: { element: dialog, title: () => t`Réglages`, route: () => ({ name: 'settings' }), open: () => openSettings(), close: () => dialog.close() },
+  news: { element: newsDialog, title: () => t`Nouveautés`, route: () => ({ name: 'news' }), open: () => openPlain(newsDialog), close: () => newsDialog.close() },
   trees: { element: treeMenu, title: () => t`Mes arbres`, route: () => ({ name: 'trees' }), open: () => openTreeMenu(), close: () => closeTreeMenu() },
   shortcuts: { element: shortcutsDialog, title: () => t`Raccourcis clavier`, route: () => ({ name: 'shortcuts' }), open: () => openPlain(shortcutsDialog), close: () => shortcutsDialog.close() },
   signin: {
@@ -2958,6 +3036,7 @@ async function start() {
   }
   accountStep?.();
   if (request) await answerRequest(request);
+  announceNews(!remembered && !account && !hasLocalTree);
 }
 
 async function answerRequest(request) {
