@@ -37,6 +37,8 @@ svg { width: 18px; height: 18px; flex: none; stroke-width: 1.65; vertical-align:
 .brand-icon { width: 30px; height: 30px; background: var(--primary); color: var(--on-primary); border-radius: 8px; }
 .brand-icon svg { width: 18px; height: 18px; }
 .brand-dot { color: var(--leaf); }
+/* At Christmas (src/christmas.js): a garland hangs from the bar, over what follows, and lets every click through. */
+.christmas .topbar::after, .christmas .home-top::after { content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 14px; background: var(--garland) repeat-x; pointer-events: none; }
 .search-wrap { position: relative; }
 .topbar .search-wrap { flex: 0 1 430px; min-width: 150px; margin-inline: auto; }
 .search {
@@ -363,6 +365,7 @@ dialog p { color: var(--muted); font-size: 16px; line-height: 1.4; margin: 6px 0
   .zoom { right: 8px; }
 }
 
+.christmas .tree-header { padding-top: 16px; }
 @media (max-width: 960px) { #sign-in, .topbar .brand > span:last-child, .search kbd { display: none; } }
 @media (max-width: 380px) { .topbar .brand { display: none; } }
 @media (max-width: 460px) {

@@ -1682,4 +1682,6 @@ export default {
   'Elle voit l’arbre, sauf les fiches confidentielles.': 'Ve el árbol, salvo las fichas confidenciales.',
   'Elle voit tout, et peut aussi modifier les fiches et les photos.': 'Lo ve todo, y también puede modificar las fichas y las fotos.',
   'Pour partager : clique sur le nom de l’arbre, puis sur « Partager… ».': 'Para compartir: haz clic en el nombre del árbol y luego en «Compartir…».',
+  'Décor de Noël': 'Decoración de Navidad',
+  'Il s’enlève tout seul le 7 janvier.': 'Se quita sola el 7 de enero.',
 };

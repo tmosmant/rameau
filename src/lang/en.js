@@ -1682,4 +1682,6 @@ export default {
   'Elle voit l’arbre, sauf les fiches confidentielles.': 'They see the tree, except confidential profiles.',
   'Elle voit tout, et peut aussi modifier les fiches et les photos.': 'They see everything, and can also edit profiles and photos.',
   'Pour partager : clique sur le nom de l’arbre, puis sur « Partager… ».': 'To share: click the name of the tree, then “Share…”.',
+  'Décor de Noël': 'Christmas decoration',
+  'Il s’enlève tout seul le 7 janvier.': 'It goes away by itself on January 7.',
 };

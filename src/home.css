@@ -9,7 +9,7 @@ body.welcoming { overflow: hidden; }
 }
 .home ::before, .home ::after { box-sizing: border-box; }
 .home-hero { display: flex; flex-direction: column; min-height: min(100dvh, 860px); background: var(--page); color: var(--ink); }
-.home-top { display: flex; align-items: center; justify-content: space-between; padding: 14px 40px; }
+.home-top { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 14px 40px; }
 .home-doors { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .home-top .brand { font-size: 25px; }
 .home-top .home-second { min-height: 40px; padding: 0 14px; font-size: 15px; }
