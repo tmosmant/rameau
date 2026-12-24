@@ -13,9 +13,10 @@ const localPrefix = 'local-';
 const simple = {
   settings: 'reglages', trees: 'arbres', account: 'compte', shortcuts: 'raccourcis', news: 'nouveautes',
   share: 'partage', export: 'export', rename: 'renommer', act: 'acte', import: 'import', new: 'nouvelle-personne', print: 'impression',
-  signin: 'connexion', signup: 'inscription', security: 'securite', admin: 'administration',
+  signin: 'connexion', signup: 'inscription', security: 'securite', admin: 'admin',
 };
 const toolTabs = { dates: 'dates', kinship: 'parente', checks: 'verification', leads: 'a-chercher', lists: 'listes', stats: 'statistiques', history: 'historique' };
+const adminTabs = { accounts: '', activity: 'activite', quotas: 'quotas' };
 const listKinds = { names: 'noms', places: 'lieux', jobs: 'metiers' };
 const eventKinds = { birth: 'naissances', wedding: 'mariages', death: 'deces' };
 const dateFilters = { memory: 'memoire', all: 'tout' };
@@ -75,6 +76,7 @@ function windowAddress(base, item) {
       }
       return address(parts);
     }
+    case 'admin': return address([...base, simple.admin, ...adminTabs[item.tab] ? [adminTabs[item.tab]] : []]);
     default: return address([...base, simple[item.name]]);
   }
 }
@@ -125,6 +127,10 @@ function readScreen(parts, params, fragment) {
     return found([{ name: 'tools', tab }]);
   }
   const name = keyOf(simple, head);
+  if (name === 'admin') {
+    const tab = keyOf(adminTabs, first ?? '');
+    return tab && !second ? found([{ name, tab }]) : null;
+  }
   if (!name || first) return null;
   if (name === 'rename') return found([{ name, tree: params.get('arbre') ? treeId(params.get('arbre')) : null }]);
   if (name === 'print') {
@@ -164,7 +170,7 @@ export function parseRoute({ pathname, search = '', hash = '' }) {
     const screen = readScreen(parts.slice(2), params, fragment);
     return screen ? { tree, ...screen } : { ...nothing, tree, unknown: true };
   }
-  const screen = parts.length === 1 && readScreen(parts, params, fragment);
+  const screen = readScreen(parts, params, fragment);
   const name = screen?.windows?.[0]?.name;
   if (!anywhere.has(name)) return { ...nothing, unknown: true };
   // Without a tree, signing in happens over the home page.

@@ -824,3 +824,39 @@ test('the dashboard counts accounts, trees and changes, without anything from th
   assert.equal((await call(`/api/trees/${id}`, { method: 'DELETE', cookie: alice })).status, 204);
   assert.equal(edits(await read()), 2);
 });
+
+test('the quotas of Cloudflare are read for the administrator only, and Rameau is told apart', async t => {
+  const asked = [];
+  const accounts = [{
+    workers: [{ dimensions: { scriptName: 'rameau' }, sum: { requests: 180 } }, { dimensions: { scriptName: 'autre' }, sum: { requests: 2700 } }],
+    database: [{ dimensions: { databaseId: '0d475d1a-7710-4d36-a95c-7c9c4c94cbb8' }, sum: { rowsRead: 900, rowsWritten: 30 } }, { dimensions: { databaseId: 'autre' }, sum: { rowsRead: 100, rowsWritten: 0 } }],
+    ai: [],
+    files: [{ dimensions: { bucketName: 'rameau-medias' }, max: { payloadSize: 1000, metadataSize: 5 } }],
+    operations: [['PutObject', 12], ['GetObject', 6], ['HeadBucket', 4], ['DeleteObjects', 50]].map(([actionType, requests]) => ({ dimensions: { actionType, bucketName: 'rameau-medias' }, sum: { requests } })),
+  }];
+  let answer = () => Response.json({ data: { viewer: { accounts } }, errors: null });
+  t.mock.method(globalThis, 'fetch', async (url, init) => (asked.push({ url, init }), answer()));
+  const { env, call, login } = setup({ ADMIN_EMAIL: 'chef@example.org', CLOUDFLARE_ACCOUNT_ID: 'compte' });
+  const cookie = await login('chef@example.org');
+  const open = async () => (await call('/api/admin/quotas', { cookie })).json();
+  assert.equal((await call('/api/admin/quotas', { cookie: await login('alice@example.org') })).status, 404);
+  assert.deepEqual(await open(), { missing: true });
+  assert.equal(asked.length, 0);
+
+  env.CLOUDFLARE_STATS_TOKEN = 'jeton';
+  const { quotas, resetsAt } = await open();
+  assert.equal(asked[0].init.headers.Authorization, 'Bearer jeton');
+  assert.ok(resetsAt > Date.now() && resetsAt % 86_400_000 === 0);
+  assert.deepEqual(Object.fromEntries(quotas.map(({ name, used, rameau }) => [name, [used, rameau]])), {
+    requests: [2880, 180], rowsRead: [1000, 900], rowsWritten: [30, 30], neurons: [0, null], fileBytes: [1005, 1005], fileWrites: [12, 12], fileReads: [10, 10],
+  });
+
+  const warn = t.mock.method(console, 'warn', () => {});
+  const error = t.mock.method(console, 'error', () => {});
+  for (const reply of [() => Response.json({ data: null, errors: [{ message: 'not authorized' }] }), () => new Response('<html>', { status: 502 }), () => { throw new TypeError('réseau'); }]) {
+    answer = reply;
+    assert.deepEqual(await open(), { failed: true });
+  }
+  assert.equal(warn.mock.callCount(), 3);
+  assert.equal(error.mock.callCount(), 0);
+});

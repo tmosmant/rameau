@@ -42,82 +42,121 @@ function sizeText(bytes) {
   return new Intl.NumberFormat(locale, { style: 'unit', unit, maximumFractionDigits: 1 }).format(value);
 }
 
-/** host: { icon(name), html(text), load() → figures } */
-export function createAdmin({ icon, html, load }) {
+/** 0.76 → "0,8 %", 3 → "3 %": a small share is not shown as nothing. */
+export function shareText(used, limit) {
+  const share = used / limit;
+  if (used && share < .001) return `< ${new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(.001)}`;
+  return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: share < .1 ? 1 : 0 }).format(share);
+}
+
+/** host: { icon(name), html(text), load() → figures, loadQuotas() → quotas of Cloudflare, changed() after another tab } */
+export function createAdmin({ icon, html, load, loadQuotas, changed }) {
   const dialog = document.createElement('dialog');
   dialog.id = 'admin-dialog';
-  dialog.className = 'small-sheet';
   dialog.tabIndex = -1;
   dialog.setAttribute('aria-labelledby', 'admin-title');
+  dialog.innerHTML = `<header class="admin-head"><div>
+      <button class="secondary" type="button" data-close>${icon('arrow-left')} ${t`Retour`}</button>
+      <h2 id="admin-title">${t`Tableau de bord`}</h2>
+      <button class="secondary" type="button" data-refresh>${icon('rotate-cw')} ${t`Actualiser`}</button></div>
+      <nav class="editor-tabs" aria-label="${t`Tableau de bord`}"></nav></header>
+    <div class="admin-scroll"><div class="admin-page" aria-live="polite"></div></div>`;
   document.body.append(dialog);
+  const page = dialog.querySelector('.admin-page');
+  const refresh = dialog.querySelector('[data-refresh]');
+  const nav = dialog.querySelector('nav');
+  const tabs = { accounts: t`Comptes`, activity: t`Activité`, quotas: t`Quotas` };
+  let tab = 'accounts';
   let days = [];
+  let figures = null;
+  let quotas = null;
 
-  const tile = (value, text, note) => `<div class="stat-tile"><strong>${value}</strong><span>${text}</span><small>${note}</small></div>`;
-  const block = (title, content, note = '') => `<section class="stat-block"><h3>${title}</h3>${content}${note ? `<p class="tool-note">${note}</p>` : ''}</section>`;
-  const bars = rows => `<ul class="stat-bars">${rows.map(([text, share, value]) => `<li><span>${text}</span>
-      <span class="stat-track"><i data-style="width:${share ? Math.max(1, Math.min(100, share * 100)) : 0}%"></i></span><b>${value}</b></li>`).join('')}</ul>`;
+  const section = (title, content) => `<section><h3>${title}</h3>${content}</section>`;
   const dayText = ({ at, count }) => `${dateText(at, { weekday: 'long', day: 'numeric', month: 'long' })} : ${tn(count, '{n} modification', '{n} modifications')}`;
 
-  function chart() {
-    const most = Math.max(1, ...days.map(({ count }) => count));
-    return `<div class="day-chart"><span class="day-most">${formatCount(most)}</span>
-        <ul>${days.map((item, index) => `<li data-day="${index}" aria-label="${dayText(item)}"><i data-style="height:${item.count ? Math.max(2, item.count / most * 100) : 0}%"></i></li>`).join('')}</ul>
-        <p class="day-axis" aria-hidden="true"><span>${dateText(days[0].at, { day: 'numeric', month: 'short' })}</span><span>${t`Aujourd’hui`}</span></p></div>`;
+  function summary({ accounts, now }) {
+    const active = accounts.filter(({ seenAt }) => seenAt > now - 7 * day).length;
+    const last = Math.max(0, ...accounts.map(({ changedAt }) => changedAt ?? 0));
+    return `<p class="admin-summary"><strong>${tn(active, '{n} personne a utilisé Rameau ces 7 derniers jours', '{n} personnes ont utilisé Rameau ces 7 derniers jours')}</strong>
+      ${last ? `<span>${t`Dernière modification : ${when(last, now, true).toLocaleLowerCase(locale)}`}</span>` : ''}</p>`;
   }
+
+  function accountsTable({ accounts, activity, shares, now }) {
+    const changes = new Map(changesBy(activity, 'author', days[0].at));
+    const sum = key => accounts.reduce((total, account) => total + account[key], 0);
+    const shared = (shares.reader ?? 0) + (shares.editor ?? 0);
+    const labels = { seen: t`Dernière visite`, changed: t`Dernière modification`, changes: t`Modifications en ${days.length} jours`, trees: t`Arbres`, people: t`Fiches` };
+    const cell = (key, value) => `<td data-label="${labels[key]}"${['seen', 'changed'].includes(key) ? '' : ' class="is-number"'}>${value}</td>`;
+    return `<table class="admin-table"><thead><tr><th scope="col">${t`Compte`}</th>${Object.entries(labels).map(([key, label]) =>
+      `<th scope="col"${['seen', 'changed'].includes(key) ? '' : ' class="is-number"'}>${label}</th>`).join('')}</tr></thead>
+      <tbody>${accounts.map(account => `<tr><th scope="row">${html(account.email)}<small>${t`Inscrit le ${dateText(account.createdAt)}`}${account.verified ? '' : `, ${t`adresse non confirmée`}`}</small></th>
+        ${cell('seen', when(account.seenAt, now))}${cell('changed', account.changedAt ? when(account.changedAt, now, true) : t`Jamais`)}
+        ${cell('changes', formatCount(changes.get(account.email) ?? 0))}${cell('trees', formatCount(account.trees))}${cell('people', formatCount(account.people))}</tr>`).join('')}</tbody>
+      <tfoot><tr><th scope="row" colspan="3">${tn(accounts.length, '{n} compte', '{n} comptes')}<small>${tn(shared, '{n} partage', '{n} partages')}</small></th>
+        ${cell('changes', formatCount([...changes.values()].reduce((total, count) => total + count, 0)))}${cell('trees', formatCount(sum('trees')))}${cell('people', formatCount(sum('people')))}</tr></tfoot></table>
+      <p class="admin-note">${t`La dernière visite est connue à un jour près. Les arbres gardés sur un appareil, sans compte, ne sont pas comptés.`}</p>`;
+  }
+
   const chartNote = () => {
     const total = days.reduce((sum, { count }) => sum + count, 0);
     return total ? tn(total, '{n} modification en {0} jours', '{n} modifications en {0} jours', days.length) : t`Aucune modification pour l’instant`;
   };
-
-  function accountsTable({ accounts, now }, byAuthor) {
-    const cell = (label, value, note = '') => `<td data-label="${label}">${value}${note ? ` <small>${note}</small>` : ''}</td>`;
-    return `<table class="admin-table"><thead><tr><th scope="col">${t`Compte`}</th><th scope="col">${t`Dernière visite`}</th><th scope="col">${t`Dernière modification`}</th>
-        <th scope="col">${t`Modifications`}</th><th scope="col">${t`Arbres`}</th></tr></thead>
-      <tbody>${accounts.map(account => `<tr><th scope="row">${html(account.email)}<small>${t`Inscrit le ${dateText(account.createdAt)}`}${account.verified ? '' : ` · ${t`adresse non confirmée`}`}</small></th>
-        ${cell(t`Dernière visite`, when(account.seenAt, now))}
-        ${cell(t`Dernière modification`, account.changedAt ? when(account.changedAt, now, true) : '–')}
-        ${cell(t`Modifications`, formatCount(byAuthor.get(account.email) ?? 0))}
-        ${cell(t`Arbres`, formatCount(account.trees), account.trees ? '· ' + tn(account.people, '{n} fiche', '{n} fiches') : '')}</tr>`).join('')}</tbody></table>`;
+  function chart() {
+    const most = Math.max(1, ...days.map(({ count }) => count));
+    // One date a week, counted back from today.
+    const dated = index => (days.length - 1 - index) % 7 === 0;
+    return `<p class="day-note" data-day-note>${chartNote()}</p>
+      <div class="day-chart"><span class="day-most">${formatCount(most)}</span>
+        <ul>${days.map((item, index) => `<li data-day="${index}" aria-label="${dayText(item)}"><i data-style="height:${item.count ? Math.max(2, item.count / most * 100) : 0}%"></i>${dated(index)
+    ? `<span aria-hidden="true">${index === days.length - 1 ? t`Aujourd’hui` : dateText(item.at, { day: 'numeric', month: 'short' })}</span>` : ''}</li>`).join('')}</ul></div>`;
   }
 
-  function markup(figures) {
-    const { accounts, activity, shares, storage, now } = figures;
-    const since = days[0].at;
-    const seenWithin = count => accounts.filter(({ seenAt }) => seenAt > now - count * day).length;
-    const newcomers = accounts.filter(({ createdAt }) => createdAt > now - 7 * day).length;
-    const last = Math.max(0, ...accounts.map(({ changedAt }) => changedAt ?? 0));
-    const sum = key => accounts.reduce((total, account) => total + account[key], 0);
-    const actions = changesBy(activity, 'action', since);
-    const shared = (shares.reader ?? 0) + (shares.editor ?? 0);
-    return `<div class="stat-tiles">
-        ${tile(tn(accounts.length, '{n} compte', '{n} comptes'), tn(newcomers, 'dont {n} créé en 7 jours', 'dont {n} créés en 7 jours'), '')}
-        ${tile(tn(seenWithin(7), '{n} actif', '{n} actifs'), t`ces 7 derniers jours`, t`${formatCount(seenWithin(30))} en 30 jours`)}
-        ${tile(last ? when(last, now, true) : '–', t`dernière modification`, '')}
-        ${tile(tn(sum('trees'), '{n} arbre en ligne', '{n} arbres en ligne'), tn(sum('people'), '{n} fiche', '{n} fiches'), tn(shared, '{n} partage', '{n} partages'))}
-      </div>
-      <section class="stat-block"><h3>${t`Modifications par jour`}</h3><p class="tool-note" data-day-note>${chartNote()}</p>${chart()}</section>
-      ${block(t`Comptes`, accountsTable(figures, new Map(changesBy(activity, 'author', since))), t`Dernière visite à un jour près. Modifications des ${days.length} derniers jours.`)}
-      <div class="stat-grid">
-        ${block(t`Ce qui a été fait`, actions.length ? bars(actions.map(([action, count]) => [html(changeActions[action] ?? action), count / actions[0][1], formatCount(count)]))
-    : `<p class="stat-names">${t`Aucune modification pour l’instant`}</p>`, t`Sur ${days.length} jours.`)}
-        ${block(t`Place utilisée`, bars([
-    [t`Arbres`, storage.database / storage.maxDatabase, t`${sizeText(storage.database)} sur ${sizeText(storage.maxDatabase)}`],
-    [t`Photos`, storage.files / storage.maxFiles, t`${sizeText(storage.files)} sur ${sizeText(storage.maxFiles)}`],
-  ]), storage.lastBackup ? t`Dernière sauvegarde : ${when(storage.lastBackup, now, true)}` : t`Pas encore de sauvegarde : elle se fait le dimanche.`)}
-      </div>
-      <p class="tool-note">${t`Les arbres gardés sur un appareil, sans compte, ne sont pas comptés.`}</p>`;
+  function actionsList({ activity }) {
+    const actions = changesBy(activity, 'action', days[0].at);
+    if (!actions.length) return `<p class="admin-note">${t`Aucune modification pour l’instant`}</p>`;
+    return `<ul class="stat-bars">${actions.map(([action, count]) => `<li><span>${html(changeActions[action] ?? action)}</span>
+      <span class="stat-track"><i data-style="width:${Math.max(1, count / actions[0][1] * 100)}%"></i></span><b>${formatCount(count)}</b></li>`).join('')}</ul>`;
   }
 
-  function render(body) {
-    setMarkup(dialog, `<header class="editor-head"><div class="editor-heading"><h2 id="admin-title">${t`Tableau de bord`}</h2></div>
-      <button class="icon-button" type="button" data-close aria-label="${t`Fermer`}">${icon('x')}</button></header><div class="sheet-body">${body}</div>`);
+  function storageList({ storage, now }) {
+    const rows = [
+      [t`Arbres`, t`${sizeText(storage.database)} sur ${sizeText(storage.maxDatabase)}`],
+      [t`Photos et documents`, t`${sizeText(storage.files)} sur ${sizeText(storage.maxFiles)}`],
+      [t`Dernière sauvegarde`, storage.lastBackup ? when(storage.lastBackup, now, true) : t`Aucune, la prochaine est dimanche`],
+    ];
+    return `<dl class="admin-facts">${rows.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
+  }
+
+  function quotasTable({ missing, failed, quotas, resetsAt }) {
+    if (missing) return `<p class="admin-note">${t`Pas encore reliés : il manque le jeton de lecture de Cloudflare.`}</p>`;
+    if (failed) return `<p class="admin-note">${t`Cloudflare n’a pas donné les quotas. Réessayez dans un moment.`}</p>`;
+    const names = {
+      requests: [t`Requêtes`, t`par jour`], rowsRead: [t`Lignes lues dans la base`, t`par jour`], rowsWritten: [t`Lignes écrites dans la base`, t`par jour`],
+      neurons: [t`Lecture d’actes par l’IA`, t`neurones par jour`], fileBytes: [t`Fichiers stockés`, t`photos et sauvegardes`],
+      fileWrites: [t`Envois de fichiers`, t`par mois`], fileReads: [t`Lectures de fichiers`, t`par mois`],
+    };
+    const labels = [t`Utilisé`, t`Tout le compte`, t`Limite gratuite`, t`Dont Rameau`];
+    const cell = (index, value, high) => `<td data-label="${labels[index]}" class="is-number${high ? ' is-high' : ''}">${value}</td>`;
+    const rows = quotas.map(({ name, used, limit, rameau }) => {
+      const text = name === 'fileBytes' ? sizeText : formatCount;
+      return `<tr><th scope="row">${names[name][0]}<small>${names[name][1]}</small></th>
+        ${cell(0, shareText(used, limit), used >= limit * .8)}${cell(1, text(used))}${cell(2, text(limit))}${cell(3, rameau === null ? t`Non précisé` : text(rameau))}</tr>`;
+    });
+    const reset = new Date(resetsAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+    return `<table class="admin-table"><thead><tr><th scope="col">${t`Quota`}</th>${labels.map(label => `<th scope="col" class="is-number">${label}</th>`).join('')}</tr></thead>
+      <tbody>${rows.join('')}</tbody></table>
+      <p class="admin-note">${t`Les limites sont communes à tous vos projets Cloudflare. Celles du jour repartent de zéro à ${reset}. Les chiffres peuvent avoir quelques minutes de retard.`}</p>`;
   }
 
   dialog.addEventListener('click', event => {
     if (event.target.closest('[data-close]')) dialog.close();
-  });
-  dialog.addEventListener('pointerdown', event => {
-    if (event.target === dialog) dialog.close();
+    if (event.target.closest('[data-refresh]')) read();
+    const button = event.target.closest('[data-tab]');
+    if (!button || button.dataset.tab === tab) return;
+    tab = button.dataset.tab;
+    render();
+    page.parentElement.scrollTop = 0;
+    changed();
   });
   // The day under the pointer, or the finger, is told above the bars.
   dialog.addEventListener('pointerover', event => {
@@ -126,19 +165,56 @@ export function createAdmin({ icon, html, load }) {
     if (note) note.textContent = item ? dayText(days[item.dataset.day]) : chartNote();
   });
 
-  async function open() {
-    render(`<p class="tool-note" role="status">${t`Lecture…`}</p>`);
-    if (!dialog.open) dialog.showModal();
-    dialog.focus();
+  const content = {
+    accounts: () => summary(figures) + section(t`Comptes`, accountsTable(figures)),
+    activity: () => section(t`Modifications par jour`, chart()) + section(t`Ce qui a été fait`, actionsList(figures)),
+    quotas: () => section(t`Place utilisée`, storageList(figures)) + section(t`Quotas Cloudflare`, quotas ? quotasTable(quotas) : `<p class="admin-note">${t`Lecture…`}</p>`),
+  };
+  function render() {
+    for (const button of nav.children) button.setAttribute('aria-current', button.dataset.tab === tab);
+    if (!figures) return;
+    setMarkup(page, content[tab]());
+    if (tab === 'quotas' && !quotas) readQuotas();
+  }
+
+  /** Cloudflare is only asked when its tab is open. */
+  async function readQuotas() {
+    const asked = figures;
+    const answer = await loadQuotas().catch(error => (reportError(error, 'account'), { failed: true }));
+    // Refreshed in the meantime: another answer is coming.
+    if (asked !== figures) return;
+    quotas = answer;
+    if (tab === 'quotas') render();
+  }
+
+  async function read() {
+    refresh.disabled = true;
     try {
-      const figures = await load();
-      days = changesByDay(figures.activity, figures.now, figures.days);
-      render(markup(figures));
+      const next = await load();
+      days = changesByDay(next.activity, next.now, next.days);
+      figures = next;
+      quotas = null;
+      render();
     } catch (error) {
       reportError(error, 'account');
-      render(`<p class="tool-notice is-error" role="alert">${html(error.message)}</p>`);
+      figures = null;
+      page.innerHTML = `<p class="tool-notice is-error" role="alert">${html(error.message)}</p>`;
+    } finally {
+      refresh.disabled = false;
     }
   }
 
-  return { dialog, open };
+  function open(next = 'accounts') {
+    tab = next;
+    if (dialog.open && figures) return render();
+    figures = null;
+    render();
+    page.innerHTML = `<p class="admin-note">${t`Lecture…`}</p>`;
+    if (!dialog.open) dialog.showModal();
+    dialog.focus();
+    return read();
+  }
+
+  nav.innerHTML = Object.entries(tabs).map(([id, label]) => `<button type="button" data-tab="${id}">${label}</button>`).join('');
+  return { dialog, open, tab: () => tab };
 }

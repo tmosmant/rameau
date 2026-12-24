@@ -7,6 +7,7 @@ import { changeActions, historyLimit } from '../src/history.js';
 import { fileExtension, maxFileBytes, mediaNamePattern, mediaTypes, storedNames } from '../src/media.js';
 import { hasConfidential, shareableCopy } from '../src/share-export.js';
 import { isAdmin, readDashboard } from './admin.js';
+import { readQuotas } from './quotas.js';
 import { authRoute, currentUser, forgetAttempts, requireUser, withSession } from './auth.js';
 import { HttpError, json, logError, normalizeEmail, readJson, secure } from './http.js';
 import { searchDeaths } from './deaths.js';
@@ -470,6 +471,7 @@ async function route(request, env) {
   if (method === 'POST' && pathname === '/api/acts/facts') return readAct(request, env, user, 'facts');
   if (method === 'POST' && pathname === '/api/deaths') return searchDeaths(request, env, user);
   if (method === 'GET' && pathname === '/api/admin') return readDashboard(env, user);
+  if (method === 'GET' && pathname === '/api/admin/quotas') return readQuotas(env, user);
   const match = pathname.match(/^\/api\/trees\/([0-9a-f-]{36})(\/[a-z]+)?(?:\/([^/]+))?$/);
   if (match) {
     const [, id, section = '', extra] = match;

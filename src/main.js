@@ -15,7 +15,7 @@ import { profileSections } from './profile-sections.js';
 import { familyOverview } from './kinship.js';
 import { saveEditedPerson } from './family-draft.js';
 import { deleteLocalTree, listLocalTrees, loadLocalTree, renameLocalTree, saveLocalTree } from './local-trees.js';
-import { ConflictError, createCloudTree, currentAccount, deleteCloudTree, downloadFile, extractAct, forgetAccount, isCloudId, listCloudChanges, listCloudTrees, listShares, loadCloudChange, loadCloudTree, readDashboard, removeFile, renameCloudTree, saveCloudTree, searchDeaths, shareTree, signInUrl, transcribeAct, unshareTree, uploadFile } from './cloud.js';
+import { ConflictError, createCloudTree, currentAccount, deleteCloudTree, downloadFile, extractAct, forgetAccount, isCloudId, listCloudChanges, listCloudTrees, listShares, loadCloudChange, loadCloudTree, readDashboard, readQuotas, removeFile, renameCloudTree, saveCloudTree, searchDeaths, shareTree, signInUrl, transcribeAct, unshareTree, uploadFile } from './cloud.js';
 import { createActReader } from './act-view.js';
 import { createAuth } from './auth-view.js';
 import { createAdmin } from './admin-view.js';
@@ -57,7 +57,7 @@ import { news, newsRead, unreadNews } from './news.js';
 import { matchRanges, searchPeople, searchTerms } from './person-search.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
-const icons = import.meta.glob('/node_modules/lucide-static/icons/{languages,sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,chart-no-axes-gantt,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,file-spreadsheet,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down,merge,link,undo-2,redo-2,scan-text,arrow-right,keyboard,key-round,fingerprint,shield-check,smartphone,eye-off,copy,lock-keyhole,mail-check,badge-check,crop,camera,image-plus,external-link,sparkles}.svg', { eager: true, query: '?raw', import: 'default' });
+const icons = import.meta.glob('/node_modules/lucide-static/icons/{languages,sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,chart-no-axes-gantt,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,rotate-cw,chevron-left,image,star,file-archive,file-spreadsheet,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down,merge,link,undo-2,redo-2,scan-text,arrow-right,keyboard,key-round,fingerprint,shield-check,smartphone,eye-off,copy,lock-keyhole,mail-check,badge-check,crop,camera,image-plus,external-link,sparkles}.svg', { eager: true, query: '?raw', import: 'default' });
 const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '';
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -2812,7 +2812,7 @@ function renderAccount() {
   button.setAttribute('aria-label', button.title);
   renderWelcome();
 }
-const admin = createAdmin({ icon, html, load: readDashboard });
+const admin = createAdmin({ icon, html, load: readDashboard, loadQuotas: readQuotas, changed: () => navigation.sync() });
 const accountMenu = $('#account-menu');
 const { open: openAccountMenu, close: closeAccountMenu } = createMenu($('#account'), accountMenu, () => {
   const entry = (attrs, symbol, title) => `<button type="button" role="menuitem" ${attrs}><span class="menu-check">${icon(symbol)}</span><span class="menu-text"><strong>${title}</strong></span></button>`;
@@ -3050,8 +3050,8 @@ const screens = {
     open: () => !account ? auth.open('signin') : !account.offline && void auth.openSecurity(), close: () => auth.security.close(),
   },
   admin: {
-    element: admin.dialog, title: () => t`Tableau de bord`, route: () => ({ name: 'admin' }),
-    open: () => !account ? auth.open('signin') : Boolean(account.admin) && void admin.open(), close: () => admin.dialog.close(),
+    element: admin.dialog, title: () => t`Tableau de bord`, route: () => ({ name: 'admin', tab: admin.tab() }),
+    open: item => !account ? auth.open('signin') : Boolean(account.admin) && void admin.open(item.tab), close: () => admin.dialog.close(),
   },
   account: { element: accountMenu, title: () => t`Compte`, route: () => ({ name: 'account' }), open: () => openAccountMenu(), close: () => closeAccountMenu() },
 };

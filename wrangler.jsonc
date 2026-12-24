@@ -67,6 +67,8 @@
   // only guards /api/auth/email, to prove an address with a code sent by email: forgotten password,
   // confirming the address, claiming an account made before passwords. The Worker checks its token.
   "vars": {
+    // Not a secret. Used with the secret CLOUDFLARE_STATS_TOKEN to read the quotas (worker/quotas.js).
+    "CLOUDFLARE_ACCOUNT_ID": "7ee73453be7b29be1b9b53a881da8427",
     "ACCESS_TEAM_DOMAIN": "mosmant.cloudflareaccess.com",
     "ACCESS_AUD": "389640e60ec8d21ca7d790d2c558a556c893f1305f4074a5f9b561f9ff627631"
   }
