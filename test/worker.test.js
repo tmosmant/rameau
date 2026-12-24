@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import worker, { gunzip, gzip } from '../worker/index.js';
 import { network, totpCode } from '../worker/auth.js';
 import { maxPreviewFileBytes } from '../worker/limits.js';
-import { parseGedcom } from '../src/gedcom.js';
 import { createD1 } from './helpers/d1.js';
 
 const origin = 'https://rameau.test';
@@ -294,7 +295,7 @@ test('writes from another site are refused', async () => {
   assert.equal(response.status, 403);
 });
 
-test('owners save trees, share them read-only and grant writing on one person', async () => {
+test('owners save trees and share them to be read', async () => {
   const { call, login } = setup();
   const owner = await login('owner@example.org');
   const reader = await login('reader@example.org');
@@ -306,50 +307,102 @@ test('owners save trees, share them read-only and grant writing on one person', 
   assert.equal(tree.role, 'owner');
   assert.equal(tree.revision, 1);
 
-  assert.equal((await call(`/api/trees/${tree.id}/gedcom`, { cookie: reader })).status, 404);
-  const shared = await call(`/api/trees/${tree.id}/shares`, { method: 'POST', cookie: owner, body: { email: 'Reader@example.org' } });
-  assert.deepEqual((await shared.json()).readers, ['reader@example.org']);
+  const path = `/api/trees/${tree.id}`;
+  const share = body => call(`${path}/shares`, { method: 'POST', cookie: owner, body });
+  assert.equal((await call(`${path}/gedcom`, { cookie: reader })).status, 404);
+  assert.deepEqual(await (await share({ email: 'Reader@example.org' })).json(), { people: [{ email: 'reader@example.org', role: 'reader' }] });
+  assert.equal((await share({ email: 'reader@example.org', role: 'owner' })).status, 400);
+  assert.equal((await share({ email: 'owner@example.org' })).status, 400);
 
   const list = await (await call('/api/trees', { cookie: reader })).json();
   assert.equal(list.shared[0].name, 'Famille Martin');
   assert.equal(list.shared[0].owner, 'owner@example.org');
-  const download = await call(`/api/trees/${tree.id}/gedcom`, { cookie: reader });
+  const download = await call(`${path}/gedcom`, { cookie: reader });
   assert.equal(await gunzip(new Uint8Array(await download.arrayBuffer())), gedcom);
 
-  // Readers cannot overwrite, share or add relatives.
-  assert.equal((await call(`/api/trees/${tree.id}/gedcom?revision=1`, { method: 'PUT', cookie: reader, raw: await gzip(gedcom) })).status, 404);
-  assert.equal((await call(`/api/trees/${tree.id}/shares`, { method: 'POST', cookie: reader, body: { email: 'x@example.org' } })).status, 404);
-  const refused = await call(`/api/trees/${tree.id}/relatives`, { method: 'POST', cookie: reader, body: { anchorId: '@I3@', role: 'child', fields: { given: 'Léa' } } });
-  assert.equal(refused.status, 403);
-  assert.equal((await call(`/api/trees/${tree.id}/gedcom`, { cookie: stranger })).status, 404);
+  // Readers change nothing, and no profile can be opened to them alone.
+  assert.equal((await call(`${path}/gedcom?revision=1`, { method: 'PUT', cookie: reader, raw: await gzip(gedcom) })).status, 403);
+  assert.equal((await call(`${path}/shares`, { method: 'POST', cookie: reader, body: { email: 'x@example.org' } })).status, 404);
+  assert.equal((await call(`${path}/grants`, { method: 'POST', cookie: owner, body: { email: 'reader@example.org', person: '@I3@' } })).status, 404);
+  assert.equal((await call(`${path}/relatives`, { method: 'POST', cookie: reader, body: { anchorId: '@I3@', role: 'child', fields: { given: 'Léa' } } })).status, 404);
+  assert.equal((await call(`${path}/gedcom`, { cookie: stranger })).status, 404);
 
-  // Writing on Claire's profile lets the reader add her children, and nothing else.
-  await call(`/api/trees/${tree.id}/grants`, { method: 'POST', cookie: owner, body: { email: 'reader@example.org', person: '@I3@' } });
-  const added = await call(`/api/trees/${tree.id}/relatives`, { method: 'POST', cookie: reader, body: { anchorId: '@I3@', role: 'child', fields: { given: 'Léa', surname: 'Roux' } } });
-  assert.equal(added.status, 201);
-  const { person, tree: after } = await added.json();
-  assert.equal(after.revision, 2);
-  const project = parseGedcom(await gunzip(new Uint8Array(await (await call(`/api/trees/${tree.id}/gedcom`, { cookie: owner })).arrayBuffer())));
-  assert.equal(project.people.get(person).name, 'Léa Roux');
-  const union = [...project.people.get(person).families][0];
-  assert.ok(union.parents.has('@I3@'));
-  const elsewhere = await call(`/api/trees/${tree.id}/relatives`, { method: 'POST', cookie: reader, body: { anchorId: '@I1@', role: 'parent', fields: { given: 'Jean' } } });
-  assert.equal(elsewhere.status, 403);
-  const partner = await call(`/api/trees/${tree.id}/relatives`, { method: 'POST', cookie: reader, body: { anchorId: '@I3@', role: 'partner', fields: { given: 'Marc' } } });
-  assert.equal(partner.status, 400);
+  // A stale copy is refused instead of erasing what was saved since.
+  const put = revision => gzip(gedcom).then(raw => call(`${path}/gedcom?revision=${revision}&people=3`, { method: 'PUT', cookie: owner, raw }));
+  assert.equal((await (await put(1)).json()).revision, 2);
+  assert.equal((await put(1)).status, 409);
 
-  // The owner's stale copy is refused instead of erasing the new child.
-  const stale = await call(`/api/trees/${tree.id}/gedcom?revision=1&people=3`, { method: 'PUT', cookie: owner, raw: await gzip(gedcom) });
-  assert.equal(stale.status, 409);
-  const saved = await call(`/api/trees/${tree.id}/gedcom?revision=2&people=4`, { method: 'PUT', cookie: owner, raw: await gzip(gedcom) });
-  assert.equal((await saved.json()).revision, 3);
+  const unshared = await call(`${path}/shares`, { method: 'DELETE', cookie: owner, body: { email: 'reader@example.org' } });
+  assert.deepEqual(await unshared.json(), { people: [] });
+  assert.equal((await call(path, { cookie: reader })).status, 404);
 
-  // Removing the reader also removes the writing grant.
-  await call(`/api/trees/${tree.id}/shares`, { method: 'DELETE', cookie: owner, body: { email: 'reader@example.org' } });
-  assert.equal((await call(`/api/trees/${tree.id}`, { cookie: reader })).status, 404);
-
-  assert.equal((await call(`/api/trees/${tree.id}`, { method: 'DELETE', cookie: owner })).status, 204);
+  assert.equal((await call(path, { method: 'DELETE', cookie: owner })).status, 204);
   assert.deepEqual((await (await call('/api/trees', { cookie: owner })).json()).owned, []);
+});
+
+test('a tree shared in full can be changed, and stays its owner’s', async () => {
+  const MEDIA = createBucket();
+  const { env, call, login } = setup({ MEDIA });
+  const [owner, editor] = await Promise.all(['owner', 'editor'].map(name => login(`${name}@example.org`)));
+  const secret = gedcom.replace('1 NAME Paul /Bernard/', '1 NAME Paul /Bernard/\r\n1 RESN confidential');
+  const tree = await (await call('/api/trees?name=Martin&people=3', { method: 'POST', cookie: owner, raw: await gzip(secret) })).json();
+  const path = `/api/trees/${tree.id}`;
+  const share = role => call(`${path}/shares`, { method: 'POST', cookie: owner, body: { email: 'editor@example.org', role } });
+  const read = async () => gunzip(new Uint8Array(await (await call(`${path}/gedcom`, { cookie: editor })).arrayBuffer()));
+  const put = async (revision, text) => call(`${path}/gedcom?revision=${revision}&people=3`, { method: 'PUT', cookie: editor, form: await treeForm(text, { action: 'edit', subject: 'Louise' }, []) });
+  const photo = `${path}/files/11111111-1111-4111-8111-111111111111.jpg`;
+  const send = () => call(photo, { method: 'PUT', cookie: editor, raw: Uint8Array.of(0xff, 0xd8, 0xff, 0xe0, 1) });
+
+  await share('reader');
+  assert.doesNotMatch(await read(), /Paul/);
+  assert.equal((await put(1, secret)).status, 403);
+  assert.equal((await send()).status, 403);
+
+  // The same request changes what the address may do. All is seen, so that saving loses nothing.
+  assert.deepEqual((await (await share('editor')).json()).people, [{ email: 'editor@example.org', role: 'editor' }]);
+  assert.equal((await (await call('/api/trees', { cookie: editor })).json()).shared[0].role, 'editor');
+  assert.equal(await read(), secret);
+  const saved = await put(1, secret.replace('Louise', 'Louisa'));
+  assert.equal(saved.status, 200);
+  assert.deepEqual([(await saved.json()).role, await read()], ['editor', secret.replace('Louise', 'Louisa')]);
+  const { changes } = await (await call(`${path}/changes`, { cookie: owner })).json();
+  assert.equal(changes[0].author, 'editor@example.org');
+  assert.equal((await call(`${path}/changes`, { cookie: editor })).status, 200);
+
+  // Photos take the room of the owner's account, not of the editor's.
+  env.DB.raw.prepare("INSERT INTO tree_files (tree_id, name, type, size, created_at) VALUES (?, 'full', 'x', 1000000000, 1)").run(tree.id);
+  const full = await send();
+  assert.equal(full.status, 413);
+  assert.match((await full.json()).error, /personne qui partage/);
+  env.DB.raw.exec("DELETE FROM tree_files WHERE name = 'full'");
+  assert.equal((await send()).status, 201);
+  assert.equal((await call(photo, { method: 'DELETE', cookie: editor })).status, 204);
+
+  // Sharing, renaming and deleting stay with the owner.
+  assert.equal((await call(`${path}/shares`, { cookie: editor })).status, 404);
+  assert.equal((await call(`${path}/shares`, { method: 'POST', cookie: editor, body: { email: 'x@example.org' } })).status, 404);
+  assert.equal((await call(path, { method: 'PATCH', cookie: editor, body: { name: 'X' } })).status, 404);
+  assert.equal((await call(path, { method: 'DELETE', cookie: editor })).status, 404);
+
+  await share('reader');
+  assert.equal((await put(2, secret)).status, 403);
+  assert.doesNotMatch(await read(), /Paul/);
+});
+
+test('who could only complete one profile keeps seeing the tree', () => {
+  const db = new DatabaseSync(':memory:');
+  const folder = new URL('../migrations/', import.meta.url);
+  const files = readdirSync(folder).sort();
+  const last = files.indexOf('0008_partage_entier.sql');
+  const run = name => db.exec(readFileSync(new URL(name, folder), 'utf8'));
+  files.slice(0, last).forEach(run);
+  db.exec(`INSERT INTO users (id, email, created_at) VALUES ('u', 'owner@example.org', 1);
+    INSERT INTO trees (id, owner_id, name, gedcom, created_at, updated_at) VALUES ('t', 'u', 'Martin', x'00', 1, 1);
+    INSERT INTO tree_shares (tree_id, email, created_at) VALUES ('t', 'both@example.org', 5);
+    INSERT INTO node_grants VALUES ('t', 'both@example.org', '@I1@', 6), ('t', 'one@example.org', '@I1@', 8), ('t', 'one@example.org', '@I2@', 7);`);
+  run(files[last]);
+  assert.deepEqual(db.prepare('SELECT email, role, created_at AS at FROM tree_shares ORDER BY email').all().map(row => ({ ...row })),
+    [{ email: 'both@example.org', role: 'reader', at: 5 }, { email: 'one@example.org', role: 'reader', at: 7 }]);
 });
 
 test('only the owner renames a tree, without changing its revision', async () => {
@@ -393,25 +446,23 @@ test('the owner alone sees who changed what in an online tree', async () => {
   const path = `/api/trees/${tree.id}`;
   const list = async cookie => (await (await call(`${path}/changes`, { cookie })).json()).changes;
   assert.deepEqual(await list(owner), []);
-  await call(`${path}/grants`, { method: 'POST', cookie: owner, body: { email: 'reader@example.org', person: '@I3@' } });
-  const added = await call(`${path}/relatives`, { method: 'POST', cookie: reader, body: { anchorId: '@I3@', role: 'child', fields: { given: 'Hugo' } } });
-  assert.equal(added.status, 201);
+  await call(`${path}/shares`, { method: 'POST', cookie: owner, body: { email: 'reader@example.org' } });
 
   const records = [{ id: '@I1@', index: 1, before: null, after: null }];
   const put = async (revision, entry) => call(`${path}/gedcom?revision=${revision}&people=4`, { method: 'PUT', cookie: owner, form: await treeForm(gedcom, entry, records) });
+  assert.equal((await put(1, { action: 'create', subject: 'Hugo' })).status, 200);
   assert.equal((await put(1, { action: 'edit', subject: 'Louise' })).status, 409);
   assert.equal((await put(2, { action: 'pirate', subject: 'Louise' })).status, 400);
   assert.equal((await put(2, { action: 'undo', subject: 'Louise', undoes: 2 })).status, 200);
   const changes = await list(owner);
   assert.deepEqual(changes.map(({ at, ...change }) => change), [
     { revision: 3, author: 'owner@example.org', action: 'undo', subject: 'Louise', undoes: 2 },
-    { revision: 2, author: 'reader@example.org', action: 'create', subject: 'Hugo', undoes: null },
+    { revision: 2, author: 'owner@example.org', action: 'create', subject: 'Hugo', undoes: null },
   ]);
   const change = await call(`${path}/changes/2`, { cookie: owner });
-  assert.deepEqual(JSON.parse(await gunzip(new Uint8Array(await change.arrayBuffer()))).map(record => [record.id, Boolean(record.before)]),
-    [['@I3@', true], ['@I4@', false], ['@F2@', false]]);
-  assert.equal((await call(`${path}/changes`, { cookie: reader })).status, 404);
-  assert.equal((await call(`${path}/changes/2`, { cookie: reader })).status, 404);
+  assert.deepEqual(JSON.parse(await gunzip(new Uint8Array(await change.arrayBuffer()))), records);
+  assert.equal((await call(`${path}/changes`, { cookie: reader })).status, 403);
+  assert.equal((await call(`${path}/changes/2`, { cookie: reader })).status, 403);
   assert.equal((await call(`${path}/changes/9`, { cookie: owner })).status, 404);
 
   // Old changes are forgotten, and deleting the tree erases its history.
@@ -436,7 +487,7 @@ test('photos follow the rights of their tree and disappear with it', async () =>
   const jpeg = Uint8Array.of(0xff, 0xd8, 0xff, 0xe0, 1, 2);
   const put = (cookie, raw = jpeg, to = path) => call(to, { method: 'PUT', cookie, raw, headers: { 'Content-Type': 'text/html' } });
 
-  assert.equal((await put(reader)).status, 404);
+  assert.equal((await put(reader)).status, 403);
   assert.equal((await put(owner, new TextEncoder().encode('<script>'))).status, 415);
   assert.equal((await put(owner, jpeg, path.replace('.jpg', '.html'))).status, 400);
   assert.equal((await put(owner, new Uint8Array(10_000_001))).status, 413);
@@ -448,7 +499,7 @@ test('photos follow the rights of their tree and disappear with it', async () =>
   assert.deepEqual(new Uint8Array(await seen.arrayBuffer()), jpeg);
   assert.equal((await call(path, { cookie: stranger })).status, 404);
   assert.equal((await call(path)).status, 401);
-  assert.equal((await call(path, { method: 'DELETE', cookie: reader })).status, 404);
+  assert.equal((await call(path, { method: 'DELETE', cookie: reader })).status, 403);
 
   // The storage never grows past the free allowance.
   env.DB.raw.exec('UPDATE tree_files SET size = 999999999');
@@ -643,9 +694,9 @@ test('when the model does not answer, the reason is given in plain words', async
   assert.equal((await facts()).status, 503);
 });
 
-test('guests never receive what the tree marks as confidential, and writing keeps it', async () => {
+test('guests never receive what the tree marks as confidential', async () => {
   const MEDIA = createBucket();
-  const { env, call, login } = setup({ MEDIA });
+  const { call, login } = setup({ MEDIA });
   const [owner, guest] = await Promise.all(['owner', 'guest'].map(name => login(`${name}@example.org`)));
   const photo = digit => `${String(digit).repeat(8)}-1111-4111-8111-111111111111.jpg`;
   const secret = [
@@ -661,11 +712,7 @@ test('guests never receive what the tree marks as confidential, and writing keep
   const tree = await (await call('/api/trees?name=X&people=4', { method: 'POST', cookie: owner, raw: await gzip(secret) })).json();
   const path = `/api/trees/${tree.id}`;
   for (const digit of [1, 2]) await call(`${path}/files/${photo(digit)}`, { method: 'PUT', cookie: owner, raw: Uint8Array.of(0xff, 0xd8, 0xff, 0xe0, digit) });
-  const grant = person => call(`${path}/grants`, { method: 'POST', cookie: owner, body: { email: 'guest@example.org', person } });
-  assert.equal((await grant('@I1@')).status, 200);
-  assert.equal((await grant('@I2@')).status, 400);
-  // A grant made before the profile became confidential.
-  env.DB.raw.prepare('INSERT INTO node_grants (tree_id, email, person_id, created_at) VALUES (?, ?, ?, 1)').run(tree.id, 'guest@example.org', '@I2@');
+  await call(`${path}/shares`, { method: 'POST', cookie: owner, body: { email: 'guest@example.org' } });
 
   const read = async cookie => {
     const response = await call(`${path}/gedcom`, { cookie });
@@ -675,32 +722,13 @@ test('guests never receive what the tree marks as confidential, and writing keep
   const seen = await read(guest);
   assert.match(seen.text, /Paul/);
   assert.doesNotMatch(seen.text, hidden);
-  assert.deepEqual(seen.meta.nodes, ['@I1@']);
   assert.ok(!('people' in seen.meta));
   assert.ok(!('people' in (await (await call('/api/trees', { cookie: guest })).json()).shared[0]));
   assert.equal((await read(owner)).text, secret);
   assert.equal((await call(`${path}/files/${photo(1)}`, { cookie: guest })).status, 200);
   assert.equal((await call(`${path}/files/${photo(2)}`, { cookie: guest })).status, 404);
   assert.equal((await call(`${path}/files/${photo(2)}`, { cookie: owner })).status, 200);
-  assert.equal((await call(`${path}/changes`, { cookie: guest })).status, 404);
-
-  // A child goes to a new union, not silently to the hidden one; hidden families cannot be named.
-  const add = body => call(`${path}/relatives`, { method: 'POST', cookie: guest, body });
-  const added = await add({ anchorId: '@I1@', role: 'child', fields: { given: 'Léa', surname: 'Rivet' } });
-  assert.equal(added.status, 201);
-  const { person } = await added.json();
-  const whole = await read(owner);
-  for (const line of secret.split('\r\n').filter(line => !/^\d (RESN CONF|CONC)/.test(line))) assert.ok(whole.text.includes(line), line);
-  const project = parseGedcom(whole.text);
-  assert.deepEqual([...[...project.people.get(person).families][0].parents], ['@I1@']);
-  const again = await read(guest);
-  assert.match(again.text, /Léa/);
-  assert.doesNotMatch(again.text, hidden);
-  assert.equal((await add({ anchorId: '@I1@', role: 'child', familyId: '@F1@', fields: { given: 'Luc' } })).status, 400);
-  assert.equal((await add({ anchorId: '@I2@', role: 'child', fields: { given: 'Luc' } })).status, 403);
-  const parent = await add({ anchorId: '@I1@', role: 'parent', fields: { given: 'Jean' } });
-  assert.equal(parent.status, 400);
-  assert.match((await parent.json()).error, /ne peut pas être complétée ainsi/);
+  assert.equal((await call(`${path}/changes`, { cookie: guest })).status, 403);
 });
 
 test('a tree whose every profile is confidential stays closed to guests', async () => {

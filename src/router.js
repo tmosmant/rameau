@@ -26,7 +26,7 @@ const printKinds = { tree: 'arbre', ancestorTree: 'ancetres', fan: 'eventail', a
 /** Screens that make sense whatever the tree: /reglages opens over the last tree used. */
 const anywhere = new Set(['settings', 'trees', 'account', 'shortcuts', 'news', 'signin', 'signup', 'security']);
 /** Forms: once left, going back does not return to them. */
-const passing = new Set(['new', 'relative', 'link', 'act', 'merge', 'rename', 'export', 'trees', 'account', 'news', 'edit', 'print', 'photo', 'portrait', 'signin', 'signup', 'security']);
+const passing = new Set(['new', 'link', 'act', 'merge', 'rename', 'export', 'trees', 'account', 'news', 'edit', 'print', 'photo', 'portrait', 'signin', 'signup', 'security']);
 
 const keyOf = (words, word) => Object.keys(words).find(key => words[key] === word);
 const pointer = /^@([^@]+)@$/;
@@ -60,7 +60,6 @@ function windowAddress(base, item) {
     case 'photo': return address([...person, 'photo', item.index + 1]);
     case 'portrait': return address([...person, 'photo-de-profil']);
     case 'link': return address([...person, 'ajouter', roles[item.role]], { famille: item.familyId && item.familyId.replaceAll('@', '') });
-    case 'relative': return address([...person, 'ajouter', roles[item.role], 'nouveau'], { famille: item.familyId && item.familyId.replaceAll('@', '') });
     case 'merge': return address([...base, 'fusion', ...item.people.map(personPart)]);
     case 'rename': return address([...base, simple.rename], { arbre: item.tree && treePart(item.tree) });
     case 'print': return address([...base, simple.print], {
@@ -153,14 +152,14 @@ export function parseRoute({ pathname, search = '', hash = '' }) {
   if (parts[0] === 'bienvenue' && parts.length === 1) return { ...nothing, welcome: true };
   if (parts[0] === 'arbre' && parts[1]) {
     const tree = treeId(parts[1]);
-    // Five levels at most: personne/<id>/ajouter/<rôle>/nouveau
+    // personne/<id>/ajouter/<rôle>, with « nouveau » after it in older links.
     const [head, id, action, role, last] = parts.slice(2);
     if (head === 'personne' && action === 'ajouter' && parts.length <= 7) {
       const kind = keyOf(roles, role);
       if (!kind || last && last !== 'nouveau') return { ...nothing, tree, unknown: true };
       const anchor = personId(id);
       const familyId = params.get('famille') ? `@${params.get('famille')}@` : '';
-      return { tree, view: null, windows: [{ name: 'person', id: anchor, timeline: false }, { name: last ? 'relative' : 'link', id: anchor, role: kind, familyId }] };
+      return { tree, view: null, windows: [{ name: 'person', id: anchor, timeline: false }, { name: 'link', id: anchor, role: kind, familyId }] };
     }
     const screen = readScreen(parts.slice(2), params, fragment);
     return screen ? { tree, ...screen } : { ...nothing, tree, unknown: true };
