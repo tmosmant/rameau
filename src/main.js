@@ -15,7 +15,7 @@ import { profileSections } from './profile-sections.js';
 import { familyOverview } from './kinship.js';
 import { saveEditedPerson } from './family-draft.js';
 import { deleteLocalTree, listLocalTrees, loadLocalTree, renameLocalTree, saveLocalTree } from './local-trees.js';
-import { ConflictError, createCloudTree, currentAccount, deleteCloudTree, downloadFile, extractAct, forgetAccount, isCloudId, listCloudChanges, listCloudTrees, listShares, loadCloudChange, loadCloudTree, readDashboard, removeFile, renameCloudTree, saveCloudTree, searchDeaths, shareTree, signInUrl, transcribeAct, unshareTree, uploadFile } from './cloud.js';
+import { ConflictError, createCloudTree, currentAccount, deleteCloudTree, downloadFile, extractAct, forgetAccount, isCloudId, listCloudChanges, listCloudTrees, listShares, loadCloudChange, loadCloudTree, readDashboard, readQuotas, removeFile, renameCloudTree, saveCloudTree, searchDeaths, shareTree, signInUrl, transcribeAct, unshareTree, uploadFile } from './cloud.js';
 import { createActReader } from './act-view.js';
 import { createAuth } from './auth-view.js';
 import { createAdmin } from './admin-view.js';
@@ -2812,7 +2812,7 @@ function renderAccount() {
   button.setAttribute('aria-label', button.title);
   renderWelcome();
 }
-const admin = createAdmin({ icon, html, load: readDashboard });
+const admin = createAdmin({ icon, html, load: readDashboard, loadQuotas: readQuotas });
 const accountMenu = $('#account-menu');
 const { open: openAccountMenu, close: closeAccountMenu } = createMenu($('#account'), accountMenu, () => {
   const entry = (attrs, symbol, title) => `<button type="button" role="menuitem" ${attrs}><span class="menu-check">${icon(symbol)}</span><span class="menu-text"><strong>${title}</strong></span></button>`;

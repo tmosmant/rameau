@@ -202,6 +202,7 @@ export async function unshareTree(id, email) {
 
 /** Who uses Rameau, for its administrator only. */
 export const readDashboard = async () => (await request('/api/admin')).json();
+export const readQuotas = async () => (await request('/api/admin/quotas')).json();
 
 /** Reads the images of an act (data URLs). onText receives the text as it comes; resolves to the whole text. */
 export async function transcribeAct({ images, names, hint }, onText, signal) {

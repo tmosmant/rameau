@@ -42,8 +42,15 @@ function sizeText(bytes) {
   return new Intl.NumberFormat(locale, { style: 'unit', unit, maximumFractionDigits: 1 }).format(value);
 }
 
-/** host: { icon(name), html(text), load() → figures } */
-export function createAdmin({ icon, html, load }) {
+/** 0.76 → "0,8 %", 3 → "3 %": a small share is not shown as nothing. */
+export function shareText(used, limit) {
+  const share = used / limit;
+  if (used && share < .001) return `< ${new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(.001)}`;
+  return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: share < .1 ? 1 : 0 }).format(share);
+}
+
+/** host: { icon(name), html(text), load() → figures, loadQuotas() → quotas of Cloudflare } */
+export function createAdmin({ icon, html, load, loadQuotas }) {
   const dialog = document.createElement('dialog');
   dialog.id = 'admin-dialog';
   dialog.tabIndex = -1;
@@ -114,6 +121,27 @@ export function createAdmin({ icon, html, load }) {
     return `<dl class="admin-facts">${rows.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
   }
 
+  function quotasTable({ missing, failed, quotas, resetsAt }) {
+    if (missing) return `<p class="admin-note">${t`Pas encore reliés : il manque le jeton de lecture de Cloudflare.`}</p>`;
+    if (failed) return `<p class="admin-note">${t`Cloudflare n’a pas donné les quotas. Réessayez dans un moment.`}</p>`;
+    const names = {
+      requests: [t`Requêtes`, t`par jour`], rowsRead: [t`Lignes lues dans la base`, t`par jour`], rowsWritten: [t`Lignes écrites dans la base`, t`par jour`],
+      neurons: [t`Lecture d’actes par l’IA`, t`neurones par jour`], fileBytes: [t`Fichiers stockés`, t`photos et sauvegardes`],
+      fileWrites: [t`Envois de fichiers`, t`par mois`], fileReads: [t`Lectures de fichiers`, t`par mois`],
+    };
+    const labels = [t`Utilisé`, t`Tout le compte`, t`Limite gratuite`, t`Dont Rameau`];
+    const cell = (index, value, high) => `<td data-label="${labels[index]}" class="is-number${high ? ' is-high' : ''}">${value}</td>`;
+    const rows = quotas.map(({ name, used, limit, rameau }) => {
+      const text = name === 'fileBytes' ? sizeText : formatCount;
+      return `<tr><th scope="row">${names[name][0]}<small>${names[name][1]}</small></th>
+        ${cell(0, shareText(used, limit), used >= limit * .8)}${cell(1, text(used))}${cell(2, text(limit))}${cell(3, rameau === null ? t`Non précisé` : text(rameau))}</tr>`;
+    });
+    const reset = new Date(resetsAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+    return `<table class="admin-table"><thead><tr><th scope="col">${t`Quota`}</th>${labels.map(label => `<th scope="col" class="is-number">${label}</th>`).join('')}</tr></thead>
+      <tbody>${rows.join('')}</tbody></table>
+      <p class="admin-note">${t`Les limites sont communes à tous vos projets Cloudflare. Celles du jour repartent de zéro à ${reset}. Les chiffres peuvent avoir quelques minutes de retard.`}</p>`;
+  }
+
   dialog.addEventListener('click', event => {
     if (event.target.closest('[data-close]')) dialog.close();
     if (event.target.closest('[data-refresh]')) read();
@@ -127,13 +155,17 @@ export function createAdmin({ icon, html, load }) {
 
   async function read() {
     refresh.disabled = true;
+    // Cloudflare may be slow or down: the rest does not wait for it.
+    const quotas = loadQuotas().catch(error => (reportError(error, 'account'), { failed: true }));
     try {
       const figures = await load();
       days = changesByDay(figures.activity, figures.now, figures.days);
       setMarkup(page, `${summary(figures)}
         ${section(t`Comptes`, accountsTable(figures))}
         ${section(t`Modifications par jour`, chart())}
-        <div class="admin-pair">${section(t`Ce qui a été fait`, actionsList(figures))}${section(t`Place utilisée`, storageList(figures))}</div>`);
+        <div class="admin-pair">${section(t`Ce qui a été fait`, actionsList(figures))}${section(t`Place utilisée`, storageList(figures))}</div>
+        ${section(t`Quotas Cloudflare`, `<div data-quotas><p class="admin-note">${t`Lecture…`}</p></div>`)}`);
+      page.querySelector('[data-quotas]').innerHTML = quotasTable(await quotas);
     } catch (error) {
       reportError(error, 'account');
       page.innerHTML = `<p class="tool-notice is-error" role="alert">${html(error.message)}</p>`;
