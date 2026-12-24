@@ -1,4 +1,4 @@
-import { formatCount, language, languages, listText, locale, t, tn } from './i18n.js';
+import { language, languages, listText, locale, t, tn } from './i18n.js';
 import { browserLanguage, saveLanguage, savedLanguage } from './language.js';
 import { demo } from './demo.js';
 import { branchNeighbors, initialBranch, visibleBranch } from './branch.js';
@@ -33,6 +33,8 @@ import { writeZip } from './zip.js';
 import { describeChange, diffRecords, revertChange } from './history.js';
 import { addLocalChange, listLocalChanges, loadLocalChange } from './local-history.js';
 import { createMergeDialog } from './merge-view.js';
+import { createImportDialog, issuesMarkup } from './import-view.js';
+import { filesToStore } from './tree-import.js';
 import { createTools } from './tools-view.js';
 import { settleAddress } from './move.js';
 import { takeFile } from './handoff.js';
@@ -259,7 +261,21 @@ document.querySelector('#app').innerHTML = `
       </div>
     </footer>
   </dialog>
-  <div id="drop-hint" popover="manual">${icon('scan-text')}<strong>${t`Dépose ton fichier`}</strong><span>${t`Un acte en photo ou en PDF pour compléter l’arbre, ou un fichier GEDCOM à ouvrir`}</span></div>
+  <dialog id="import-dialog" class="small-sheet" aria-labelledby="import-title">
+    <header class="editor-head">
+      <div class="editor-heading"><h2 id="import-title">${t`Importer un fichier`}</h2></div>
+      <button class="icon-button" type="button" data-close aria-label="${t`Fermer`}">${icon('x')}</button>
+    </header>
+    <div class="sheet-body import-body"></div>
+    <footer class="editor-foot">
+      <p id="import-error" class="form-error" role="alert"></p>
+      <div class="editor-buttons">
+        <button class="secondary" type="button" data-close>${t`Annuler`}</button>
+        <button id="import-confirm" class="import" type="button"></button>
+      </div>
+    </footer>
+  </dialog>
+  <div id="drop-hint" popover="manual">${icon('scan-text')}<strong>${t`Dépose ton fichier`}</strong><span>${t`Un acte en photo ou en PDF pour compléter l’arbre, ou un fichier GEDCOM à importer`}</span></div>
   <dialog id="print-dialog" class="person-sheet" aria-labelledby="print-title">
     <header class="editor-head">
       <div class="editor-heading"><h2 id="print-title">${t`Imprimer`}</h2></div>
@@ -443,35 +459,42 @@ function renderPermissions() {
   renderImportNotice();
 }
 
-// What the file just imported holds that could not be used, until the notice is closed.
+// What the file just imported holds that could not be used, and what it brought to the open tree, until the notice is closed.
 let importIssues = [];
 let importedFiles = null;
+// { name, added, completed, revision, session }
+let addedFile = null;
 
-/** Under the bar: an imported tree that is not saved yet, and what its file holds that could not be used. */
+/** Under the bar: an imported tree that is not saved yet, or what the last import did. */
 function renderImportNotice() {
   const notice = $('#import-notice');
   const unsaved = !activeTree && !demoActive;
-  notice.hidden = storingImport || !unsaved && !importIssues.length;
+  notice.hidden = storingImport || !unsaved && !importIssues.length && !addedFile;
+  notice.classList.toggle('is-done', !unsaved);
   if (notice.hidden) return void notice.replaceChildren();
   const open = Boolean(notice.querySelector('details')?.open);
-  const count = importIssues.reduce((total, group) => total + group.count, 0);
+  const close = `<button id="close-notice" class="icon-button" type="button" aria-label="${t`Fermer ce message`}">${icon('x')}</button>`;
+  const counts = addedFile && listText([
+    addedFile.added && tn(addedFile.added, '{n} personne ajoutée', '{n} personnes ajoutées'),
+    addedFile.completed && tn(addedFile.completed, '{n} complétée', '{n} complétées'),
+  ].filter(Boolean));
   notice.innerHTML = `<div class="notice-row">
       ${unsaved ? `<p><strong>${t`Importé, pas encore enregistré.`}</strong> <span>${t`Il disparaîtra si tu recharges la page.`}</span></p>
-        <button id="save-import" class="import" type="button" ${readingImport ? 'disabled' : ''}>${t`Enregistrer cet arbre`}</button>` : `<p><strong>${t`Arbre importé et enregistré.`}</strong></p>`}
-      ${unsaved ? '' : `<button id="close-notice" class="icon-button" type="button" aria-label="${t`Fermer ce message`}">${icon('x')}</button>`}
+        <button id="save-import" class="import" type="button" ${readingImport ? 'disabled' : ''}>${t`Enregistrer cet arbre`}</button>`
+    : addedFile ? `<p><strong>${t`« ${html(addedFile.name)} » est dans ton arbre.`}</strong> ${counts ? `${counts}.` : ''}</p>
+        ${activeTree?.revision === addedFile.revision ? `<button id="undo-import" class="section-edit" type="button">${icon('undo-2')} ${t`Annuler l’ajout`}</button>` : ''}${close}`
+      : `<p><strong>${t`Arbre importé et enregistré.`}</strong></p>${close}`}
     </div>
-    ${count ? `<details${open ? ' open' : ''}><summary>${tn(count, '{n} anomalie dans le fichier', '{n} anomalies dans le fichier')}</summary>
-      <p>${t`L’export complet garde les liens tels quels. Les lignes illisibles, elles, n’y seront pas : garde le fichier d’origine.`}</p>
-      ${importIssues.map(group => `<h3>${html(group.title)} (${formatCount(group.count)})</h3>
-        <ul>${group.items.map(item => `<li>${html(item)}</li>`).join('')}${group.count > group.items.length ? `<li>${t`… et ${formatCount(group.count - group.items.length)} de plus`}</li>` : ''}</ul>`).join('')}
-    </details>` : ''}`;
+    ${issuesMarkup(importIssues, html, open)}`;
 }
 $('#import-notice').addEventListener('click', async event => {
   const button = event.target.closest('button');
   if (button?.id === 'close-notice') {
     importIssues = [];
+    addedFile = null;
     renderImportNotice();
   }
+  if (button?.id === 'undo-import') return undoImport(button);
   if (button?.id !== 'save-import' || savingPerson || readingImport) return;
   button.disabled = savingPerson = true;
   $('#file-status').textContent = '';
@@ -485,6 +508,22 @@ $('#import-notice').addEventListener('click', async event => {
     savingPerson = false;
   }
 });
+
+async function undoImport(button) {
+  const { revision, name } = addedFile;
+  button.disabled = true;
+  try {
+    await undoChange({ revision, action: 'import', subject: name });
+    importIssues = [];
+    addedFile = null;
+    renderImportNotice();
+    $('#file-status').textContent = t`L’ajout de « ${name} » est annulé.`;
+  } catch (error) {
+    reportError(error, 'history');
+    button.disabled = false;
+    $('#file-status').textContent = error.message || t`Impossible d’annuler cette modification.`;
+  }
+}
 
 let data, layout, cardHeight, selected, focused, searchMatches, activeResult = -1;
 let rootId, visible, mode = 'branch';
@@ -520,6 +559,7 @@ function setData(next, filename, isDemo, tree = null) {
   demoActive = isDemo;
   importIssues = [];
   importedFiles = null;
+  addedFile = null;
   renderPermissions();
   media.reset();
   renderToolsBadge();
@@ -1702,6 +1742,7 @@ fileInput.addEventListener('change', () => {
   importFile(file);
 });
 
+/** Reads a file, then asks whether it completes the open tree or opens on its own. The example is never completed. */
 async function importFile(file) {
   if (storingImport || savingPerson) return;
   const current = ++importVersion;
@@ -1709,41 +1750,92 @@ async function importFile(file) {
   const controller = new AbortController();
   readingImport = controller;
   renderImportNotice();
-  $('#file-status').textContent = t`Lecture du fichier…`;
+  const asks = !demoActive && canEdit();
+  if (asks) {
+    $('#file-status').textContent = '';
+    importDialog.reading(file.name);
+  } else {
+    importDialog.close();
+    $('#file-status').textContent = t`Lecture du fichier…`;
+  }
   try {
-    const { project, files, issues } = await readImport(file, controller.signal);
+    const result = await readImport(file, controller.signal);
     if (current !== importVersion) return;
     readingImport = null;
-    const name = file.name.replace(/\.(?:zip|gdz)$/i, '');
-    setData(project, name, false);
-    rememberTree(null);
-    $('#file-status').textContent = '';
-    importIssues = issues;
-    importedFiles = files.size ? files : null;
-    renderImportNotice();
-    // The account and archives with files are saved immediately. A plain local GED can be saved on request.
-    if (account || files.size) {
-      $('#file-status').textContent = account ? t`Enregistrement dans ton compte…` : t`Enregistrement sur cet appareil…`;
-      storingImport = true;
+    const read = { ...result, name: file.name.replace(/\.(?:zip|gdz)$/i, '') };
+    if (asks) {
       renderImportNotice();
-      try {
-        const missed = await storeProject(project, name);
-        if (current === importVersion && !missed) $('#file-status').textContent = '';
-      } catch (error) {
-        reportError(error, 'save');
-        if (current === importVersion) $('#file-status').textContent = t`${error.message || t`Enregistrement impossible.`} L’arbre reste ouvert.`;
-      } finally {
-        storingImport = false;
-        renderImportNotice();
-      }
-    }
+      await importDialog.review(read);
+    } else if (read.twins.length) {
+      $('#file-status').textContent = '';
+      await importDialog.review(read, true);
+    } else await openImported(read);
   } catch (error) {
+    if (current !== importVersion) return;
     reportError(error, 'import');
-    if (current === importVersion) $('#file-status').textContent = error.message || t`Impossible de lire ce fichier.`;
+    if (asks) importDialog.fail(error);
+    else $('#file-status').textContent = error.message || t`Impossible de lire ce fichier.`;
   } finally {
     if (readingImport === controller) stopImportRead();
   }
 }
+
+async function openImported({ name, project, files, issues }) {
+  const current = ++importVersion;
+  setData(project, name, false);
+  rememberTree(null);
+  $('#file-status').textContent = '';
+  importIssues = issues;
+  importedFiles = files.size ? files : null;
+  renderImportNotice();
+  // The account and archives with files are saved immediately. A plain local GED can be saved on request.
+  if (!account && !files.size) return;
+  $('#file-status').textContent = account ? t`Enregistrement dans ton compte…` : t`Enregistrement sur cet appareil…`;
+  storingImport = true;
+  renderImportNotice();
+  try {
+    const missed = await storeProject(project, name);
+    if (current === importVersion && !missed) $('#file-status').textContent = '';
+  } catch (error) {
+    reportError(error, 'save');
+    if (current === importVersion) $('#file-status').textContent = t`${error.message || t`Enregistrement impossible.`} L’arbre reste ouvert.`;
+  } finally {
+    storingImport = false;
+    renderImportNotice();
+  }
+}
+
+async function addImported({ name, files, issues }, { base, pairs }, { project, added, completed }) {
+  if (savingPerson) throw new Error(t`Un enregistrement est déjà en cours.`);
+  if (base !== data || !canEdit()) throw new Error(t`L’arbre a changé entre-temps. Importe à nouveau le fichier.`);
+  savingPerson = true;
+  const waiting = importedFiles;
+  const fresh = filesToStore(base, project, files);
+  if (fresh.size) importedFiles = new Map([...waiting ?? [], ...fresh]);
+  try {
+    await storeProject(project, sourceName, { action: 'import', subject: name });
+  } catch (error) {
+    importedFiles = waiting;
+    throw error;
+  } finally {
+    savingPerson = false;
+  }
+  importIssues = issues;
+  addedFile = { name, added: added.length, completed: completed.length, revision: activeTree.revision };
+  // Without anyone in common, the newcomers have no link to the people on screen.
+  if (!pairs.length && added.length) setBranchRoot(added[0]);
+  else showChangedTree();
+  renderImportNotice();
+}
+
+const importDialog = createImportDialog($('#import-dialog'), {
+  icon, html, lifespan: fields.dates[1], getProject: () => data, treeName: () => sourceName.replace(/\.ged(?:com)?$/i, ''),
+  unsaved: () => !activeTree, choose: () => fileInput.click(), openAsNew: openImported, add: addImported,
+  cancel() {
+    importVersion++;
+    stopImportRead();
+  },
+});
 
 function stopImportRead() {
   if (!readingImport) return;
@@ -2368,13 +2460,14 @@ const actReader = createActReader($('#act-dialog'), $('#act-file'), $('#act-stri
 const dropHint = $('#drop-hint');
 const carriesFiles = event => event.dataTransfer?.types.includes('Files');
 // A window with unsaved work keeps the page: the drop is ignored rather than losing it.
-const canDrop = () => !document.body.classList.contains('welcoming') && !savingPerson && !($('#act-dialog').open && actReader.busy()) &&
-  [...document.querySelectorAll('dialog[open]')].every(open => [profileDialog, $('#act-dialog'), $('#tools-dialog')].includes(open));
+const canDrop = () => !document.body.classList.contains('welcoming') && !savingPerson && !storingImport && !($('#act-dialog').open && actReader.busy()) &&
+  [...document.querySelectorAll('dialog[open]')].every(open => [profileDialog, $('#act-dialog'), $('#tools-dialog'), $('#import-dialog')].includes(open));
 function showDropHint(shown) {
-  // The window that reads an act lights up its own drop area.
+  // The windows that take a file light up their own drop area.
   const act = $('#act-dialog');
-  act.classList.toggle('is-dropping', shown && act.open);
-  shown &&= !act.open;
+  const importing = $('#import-dialog');
+  for (const window of [act, importing]) window.classList.toggle('is-dropping', shown && window.open);
+  shown &&= !act.open && !importing.open;
   if (dropHint.matches(':popover-open') !== shown) dropHint.togglePopover(shown);
 }
 window.addEventListener('dragover', event => {
@@ -2391,7 +2484,10 @@ window.addEventListener('drop', event => {
   const files = [...event.dataTransfer.files];
   if (!files.length || !canDrop()) return;
   const tree = files.find(file => /\.(?:ged|gedcom|zip|gdz)$/i.test(file.name));
-  if (!tree) return actReader.open(files);
+  if (!tree) {
+    importDialog.close();
+    return actReader.open(files);
+  }
   actReader.close();
   importFile(tree);
 });
@@ -2948,6 +3044,7 @@ const screens = {
     open: ({ id }) => canChoosePortrait(data.people.get(id)) && portrait.open(), close: () => $('#portrait-dialog').close(),
   },
   act: { element: $('#act-dialog'), title: () => t`Lire un acte`, route: () => ({ name: 'act' }), open: () => actReader.open(), close: () => actReader.close() },
+  import: { element: $('#import-dialog'), title: () => t`Importer un fichier`, route: () => ({ name: 'import' }), open: () => importDialog.open(), close: () => importDialog.close() },
   print: { element: $('#print-dialog'), title: () => t`Imprimer`, route: () => printing.route(), open: item => printing.open(item), close: () => printing.close() },
   rename: {
     element: renameDialog, title: () => t`Modifier l’arbre`, route: () => ({ name: 'rename', tree: renamed.id && renamed.id !== activeTree?.id ? renamed.id : null }),

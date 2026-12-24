@@ -3,12 +3,13 @@ import { reportError } from './error-report.js';
 import { loadLanguage } from './language.js';
 
 // The page gives its language as the name of the worker. The other modules write their texts as they load.
-const ready = loadLanguage(self.name || 'fr').catch(() => {}).then(() => Promise.all([import('./import-report.js'), import('./import-reader.js')]));
+const ready = loadLanguage(self.name || 'fr').catch(() => {}).then(() => Promise.all([import('./import-report.js'), import('./import-reader.js'), import('./tree-import.js')]));
 
 self.onmessage = async ({ data: file }) => {
   try {
-    const [{ importReport }, { readImport }] = await ready;
-    const result = await readImport(file);
+    const [{ importReport }, { readImport }, { tidyFile }] = await ready;
+    const read = await readImport(file);
+    const result = { ...read, ...tidyFile(read.project) };
     const issues = importReport(result.project);
     const leftOut = {
       [t`Documents de plus de 10 Mo laissés de côté`]: result.skippedFiles,

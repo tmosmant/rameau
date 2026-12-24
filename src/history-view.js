@@ -2,9 +2,11 @@ import { locale, t, tn } from './i18n.js';
 import { reportError } from './error-report.js';
 import { canUndo, changeActions, withUndone } from './history.js';
 
-const symbols = { create: 'user-plus', edit: 'pencil', link: 'link', unlink: 'unlink', merge: 'merge', media: 'image', unmedia: 'trash-2', act: 'scan-text', undo: 'undo-2', redo: 'redo-2' };
+const symbols = { create: 'user-plus', edit: 'pencil', link: 'link', unlink: 'unlink', merge: 'merge', media: 'image', unmedia: 'trash-2', act: 'scan-text', import: 'file-up', undo: 'undo-2', redo: 'redo-2' };
 const pageSize = 60;
 const maxLines = 14;
+// A whole file can touch thousands of records.
+const maxRecords = 60;
 
 /**
  * The "Historique" tab of the tools: what changed in the tree, by whom, with a way back.
@@ -36,11 +38,11 @@ export function createHistoryTab(host, { empty, refresh }) {
     if (!details) return `<p class="tool-note">${t`Lecture…`}</p>`;
     if (details.error) return `<p class="tool-note">${html(details.error)}</p>`;
     if (!details.length) return `<p class="tool-note">${t`Seul l’ordre des informations a changé.`}</p>`;
-    return details.map(({ title, status, lines }) => `<div class="change-record">
+    return details.slice(0, maxRecords).map(({ title, status, lines }) => `<div class="change-record">
         <h4>${html(title)}${status === 'changed' ? '' : `<small>${status === 'added' ? t`ajoutée` : t`supprimée`}</small>`}</h4>
         <ul>${lines.slice(0, maxLines).map(({ label, before, after }) => `<li><span>${html(label)}</span>
           <span>${before ? `<del>${html(before)}</del>` : ''}${before && after ? ' ' : ''}${after ? `<ins>${html(after)}</ins>` : ''}</span></li>`).join('')}
-        ${lines.length > maxLines ? `<li><span></span><span>${tn(lines.length - maxLines, 'et {n} autre information', 'et {n} autres informations')}</span></li>` : ''}</ul></div>`).join('');
+        ${lines.length > maxLines ? `<li><span></span><span>${tn(lines.length - maxLines, 'et {n} autre information', 'et {n} autres informations')}</span></li>` : ''}</ul></div>`).join('') + (details.length > maxRecords ? `<p class="tool-note">${tn(details.length - maxRecords, 'et {n} autre fiche', 'et {n} autres fiches')}</p>` : '');
   }
 
   function entryRow(entry) {

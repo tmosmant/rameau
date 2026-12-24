@@ -183,8 +183,10 @@ function removeReferences(record, tags, id) {
   record.children = record.children.filter(item => !(tags.includes(item.tag) && item.value === id));
 }
 
-export function editableCopy(project) {
-  const roots = structuredClone(project.roots);
+export const editableCopy = project => editable(structuredClone(project.roots));
+
+/** What it takes to add families and links to these records, which are changed in place. */
+export function editable(roots) {
   const records = new Map(roots.filter(item => item.id).map(item => [item.id, item]));
   const addFamily = () => {
     const family = node('FAM', '', [], freeId(roots, 'F'));

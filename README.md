@@ -14,6 +14,8 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 ## Fonctionnalités
 
 - **Import et export GEDCOM** : le fichier `.ged` est lu localement, modifié dans l’appli, puis réexporté. Un arbre importé sans compte s’enregistre sur l’appareil en un clic. Les lignes illisibles et les liens sans destination sont signalés à l’import. GEDCOM 5.5.1 et 7 sont lus, ainsi que les archives GEDZIP (`.gdz`) avec leurs photos.
+- **Ajouter un fichier à l’arbre ouvert** : à l’import, le fichier complète l’arbre ouvert ou s’ouvre comme un autre arbre. Les personnes présentes des deux côtés sont reconnues (nom, dates, lieux, proches) et leurs unions réunies ; les cas douteux sont demandés, et on choisit quelle version garder quand les deux se contredisent. L’ajout s’annule en une fois, depuis le message ou l’historique ([`src/tree-import.js`](src/tree-import.js)).
+- **Fichier remis au propre** : à l’import, les dates écrites en toutes lettres ou en chiffres (« 17 Juillet 1891 », « November 9, 1807 », « 10/14/1911 ») prennent la forme standard ([`src/standard-date.js`](src/standard-date.js)), les naissances et décès répétés pour chaque source n’en font plus qu’un, et les personnes que le fichier contient en double peuvent être réunies avec leurs unions. Dans un arbre importé auparavant, ces dates sont comprises sans être réécrites.
 - **Fiche confidentielle** : une case dans « Modifier » cache une personne aux invités de l’arbre et à l’export pour partager. La marque est écrite dans le GEDCOM (`RESN`).
 - **Export pour partager** : quand le fichier contient des données marquées confidentielles (`RESN`), un second export les laisse de côté, avec les liens, notes, sources et événements de couple qui ne concernaient qu’elles. Les textes libres ne sont pas relus.
 - **Export CSV** : la liste des personnes (prénoms, nom, année et lieu de naissance) pour un tableur, données confidentielles comprises.
@@ -69,7 +71,7 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 | `/personne/I5/ajouter/enfant`, `/personne/I5/ajouter/enfant/nouveau` | Ajouter un proche : ouvre « Modifier » au bon endroit (un invité y arrive sur le formulaire de création) |
 | `/nouvelle-personne`, `/acte`, `/fusion/I1/I9` | Nouvelle fiche, lecture d’un acte, fusion de deux fiches |
 | `/outils/dates`, `/parente?qui=I1&pour=I8`, `/verification`, `/a-chercher`, `/listes/noms`, `/statistiques`, `/historique` | Outils |
-| `/arbres`, `/partage`, `/export`, `/renommer`, `/impression` | Menu des arbres, partage, export, nom et suppression de l’arbre, impression |
+| `/arbres`, `/partage`, `/export`, `/import`, `/renommer`, `/impression` | Menu des arbres, partage, export, import, nom et suppression de l’arbre, impression |
 | `/reglages`, `/raccourcis`, `/nouveautes`, `/compte` | Réglages, raccourcis clavier, nouveautés, menu du compte |
 | `/connexion`, `/inscription`, `/securite` | Se connecter, créer un compte, sécurité du compte |
 

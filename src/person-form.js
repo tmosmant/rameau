@@ -1,4 +1,5 @@
 import { dateWords, linkDate, monthNumbers } from './date-words.js';
+import { standardDate } from './standard-date.js';
 import { t } from './i18n.js';
 import { eventChildren, familyEventLabel, hasContent, visibleEvents } from './events.js';
 import { buildProject, formatGedcomDate, formatPlace, freeId, gedcomFieldLabel, isConfidential, onlyConfidential, readableCode, setConfidential, surnameOf } from './gedcom.js';
@@ -166,7 +167,7 @@ const sameDate = (a, b) => a.replace(/\b0(\d)\b/g, '$1') === b.replace(/\b0(\d)\
 export function dateInputText(value) {
   const gedcom = String(value ?? '').trim().replace(/\s+/g, ' ');
   if (!gedcom) return '';
-  const upper = gedcom.toUpperCase();
+  const upper = standardDate(gedcom).toUpperCase();
   let text = null;
   let match;
   if ((match = upper.match(/^BET (.+) AND (.+)$/))) {

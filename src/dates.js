@@ -1,6 +1,7 @@
 import { readOtherCalendar } from './calendars.js';
 import { t, tn } from './i18n.js';
 import { dayNumber } from './day-number.js';
+import { standardDate } from './standard-date.js';
 
 // GEDCOM dates as periods that can be compared: "ABT 1890" or "BET 1890 AND 1895" are
 // ranges, not days, so that a vague date never looks like a contradiction.
@@ -36,7 +37,7 @@ function simple(text) {
  * first and last possible days. Returns null when the date is missing or cannot be placed in time.
  */
 export function readDate(value) {
-  const text = String(value ?? '').toUpperCase().replace(/^@#DGREGORIAN@/, '').replace(/\bGREGORIAN /g, '').replace(/^INT /, '').replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+  const text = String(standardDate(value) ?? '').toUpperCase().replace(/^@#DGREGORIAN@/, '').replace(/\bGREGORIAN /g, '').replace(/^INT /, '').replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
   let match;
   if ((match = text.match(/^BET (.+) AND (.+)$/)) || (match = text.match(/^FROM (.+) TO (.+)$/))) {
     const [from, to] = [simple(match[1]), simple(match[2])];
