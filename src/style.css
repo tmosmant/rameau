@@ -37,10 +37,12 @@ svg { width: 18px; height: 18px; flex: none; stroke-width: 1.65; vertical-align:
 .brand-icon { width: 30px; height: 30px; background: var(--primary); color: var(--on-primary); border-radius: 8px; }
 .brand-icon svg { width: 18px; height: 18px; }
 .brand-dot { color: var(--leaf); }
-/* At Christmas (src/christmas.js): snowflakes behind the bar, and a hat on the corner of the logo. */
-.christmas .topbar, .christmas .home-top { background-image: var(--snow); }
+/* At Christmas (src/christmas.js): snowflakes behind the bars at the top, and a hat on the corner of the logo. */
+.christmas :is(.topbar, .tree-header, .home-top) { background-image: var(--snow); }
+.christmas .tree-header { background-position: 110px 0; }
 .christmas .home-top { background-repeat: repeat-x; }
 /* No snowflake behind a name to read. */
+.christmas :is(#open-active, #edit-active):not(:hover), .christmas #active-details { background: var(--surface); }
 .christmas .topbar :is(.tree-button, .quiet, #account.is-settings):not(:hover, [aria-expanded="true"]) { background: var(--surface); }
 .christmas .brand-icon { position: relative; }
 .christmas .brand-icon::after { content: ""; position: absolute; top: -28%; left: 42%; width: 80%; aspect-ratio: 4 / 3; background: var(--santa-hat) no-repeat center / contain; transform: rotate(14deg); pointer-events: none; }

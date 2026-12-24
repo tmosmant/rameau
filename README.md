@@ -47,7 +47,7 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 
 - **Photos et documents** : chaque fiche a sa galerie (photos, actes scannés, PDF). La **photo de profil** se choisit parmi elles et se recadre, sans toucher à l’original ; sans choix, c’est la première photo, jamais un acte. L’export `.zip` contient le GEDCOM et les fichiers.
 - **Lecture d’un acte** (connecté) : on dépose un acte n’importe où sur la page, en photo ou en PDF (4 pages au plus). Un registre ouvert sur deux pages est coupé en deux pour être lu en entier, et chaque acte trouvé se traite à son tour. La fenêtre se réduit pendant la lecture : un bandeau la rappelle, et le navigateur demande confirmation avant de fermer l’onglet. Une IA lit le document, Rameau retrouve les personnes déjà dans l’arbre et propose les fiches à créer, les informations manquantes et les liens. Rien n’est enregistré avant validation : chaque valeur se corrige ou se décoche, et l’ajout s’annule en une fois dans l’historique. Un acte tapé se lit bien ; sur une écriture ancienne, des noms et des dates peuvent être faux.
-- **Décor de Noël** : des flocons derrière la barre du haut et un bonnet sur le logo, du 1er décembre au 6 janvier, chaque année ([`src/christmas.js`](src/christmas.js)). Il se coupe dans les réglages, où la case n’apparaît qu’à cette période.
+- **Décor de Noël** : des flocons derrière la barre du haut et celle du nom, et un bonnet sur le logo, du 1er décembre au 6 janvier, chaque année ([`src/christmas.js`](src/christmas.js)). Il se coupe dans les réglages, où la case n’apparaît qu’à cette période.
 - **Application installable** : Rameau s’installe sur ordinateur et téléphone (Réglages) et s’ouvre sans internet.
 
 ## Utiliser Rameau
