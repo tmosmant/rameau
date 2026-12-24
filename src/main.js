@@ -21,6 +21,7 @@ import { createAuth } from './auth-view.js';
 import { emailCodeUrl, signOutAccount } from './account.js';
 import { addMedia, mediaFolder, mediaItems, portraitChoices, portraitOf, storedName, storedNames } from './media.js';
 import { deleteFile, forgetTree, readFile, writeFile } from './media-store.js';
+import { christmasSeason, christmasWanted, wantChristmas } from './christmas.js';
 import { at as homeMapYear, homeMarkup } from './home.js';
 import { createHomeMap } from './home-map.js';
 import { neighbour, shortcutFor, shortcutHelp } from './shortcuts.js';
@@ -55,7 +56,7 @@ import { news, newsRead, unreadNews } from './news.js';
 import { matchRanges, searchPeople, searchTerms } from './person-search.js';
 import { attachEditorSuggestions, buildSuggestionIndex, searchSuggestions } from './editor-suggestions.js';
 
-const icons = import.meta.glob('/node_modules/lucide-static/icons/{languages,sprout,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,chart-no-axes-gantt,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,file-spreadsheet,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down,merge,link,undo-2,redo-2,scan-text,arrow-right,keyboard,key-round,fingerprint,shield-check,smartphone,eye-off,copy,lock-keyhole,mail-check,badge-check,crop,camera,image-plus,external-link,sparkles}.svg', { eager: true, query: '?raw', import: 'default' });
+const icons = import.meta.glob('/node_modules/lucide-static/icons/{languages,sprout,tree-pine,check,search,settings-2,network,file-text,upload,locate-fixed,download,pencil,user-plus,minus,plus,maximize,minimize,chart-no-axes-gantt,x,chevron-down,chevron-right,unlink,trash-2,user,calendar,briefcase,heart,sticky-note,database,share-2,circle-user-round,log-in,log-out,cloud,eye,hard-drive,monitor-smartphone,users,wifi-off,mail,file-up,cake,gem,flower-2,baby,waypoints,list-checks,history,wrench,arrow-left-right,chevron-left,image,star,file-archive,file-spreadsheet,monitor-down,circle-alert,circle-check,triangle-alert,printer,git-fork,fan,list,list-ordered,list-tree,chart-no-axes-column,arrow-left,arrow-up-down,merge,link,undo-2,redo-2,scan-text,arrow-right,keyboard,key-round,fingerprint,shield-check,smartphone,eye-off,copy,lock-keyhole,mail-check,badge-check,crop,camera,image-plus,external-link,sparkles}.svg', { eager: true, query: '?raw', import: 'default' });
 const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '';
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -374,6 +375,9 @@ document.querySelector('#app').innerHTML = `
         <div class="section-title">${icon('languages')}<h3>${t`Langue`}</h3></div>
         <div id="languages" class="segmented" role="radiogroup" aria-label="${t`Langue`}">${Object.entries(languages).map(([code, name]) =>
     `<label lang="${code}"><input type="radio" name="language" value="${code}"${code === language ? ' checked' : ''}><span>${name}</span></label>`).join('')}</div>
+      </section>
+      <section id="christmas-setting" class="sheet-section" hidden>
+        <label class="choice"><input id="christmas" type="checkbox"><span>${t`Décor de Noël`}<small>${t`Il s’enlève tout seul le 7 janvier.`}</small></span></label>
       </section>
       <section id="install-app" class="sheet-section" hidden>
         <div class="section-title">${icon('monitor-down')}<h3>${t`Application`}</h3></div>
@@ -1856,7 +1860,26 @@ function renderSettings() {
   $('#choices').innerHTML = Object.entries(fields).map(([field, [label]]) => choice(field, label, preferences.includes(field))).join('');
   $('#search-sites').innerHTML = Object.entries(searchSites).map(([site, { name, help }]) => choice(site, name, onlineSites.includes(site), help)).join('');
   renderCardPreview();
+  renderChristmas();
 }
+/** Puts the Christmas decoration up or takes it down, by the date and the choice of the visitor. */
+function renderChristmas() {
+  const season = christmasSeason(), shown = season && christmasWanted();
+  $('#christmas-setting').hidden = !season;
+  $('#christmas').checked = shown;
+  if (document.documentElement.classList.toggle('christmas', shown) === christmasShown) return;
+  christmasShown = shown;
+  for (const logo of document.querySelectorAll('.brand-icon')) logo.innerHTML = icon(shown ? 'tree-pine' : 'sprout');
+}
+let christmasShown = false;
+renderChristmas();
+// An installed application can stay open for days.
+document.addEventListener('visibilitychange', renderChristmas);
+$('#christmas').addEventListener('change', event => {
+  $('#settings-status').textContent = '';
+  wantChristmas(event.target.checked);
+  renderChristmas();
+});
 function renderCardPreview() {
   $('#card-preview').innerHTML = `<span class="avatar ${avatarTone(cardSample)}">${cardSample.initials}</span>
     <span class="card-text"><strong>${cardSample.name}</strong>${preferences.map(field => `<small>${fields[field][1](cardSample)}</small>`).join('')}</span>`;
@@ -1903,6 +1926,7 @@ $('#reset-settings').addEventListener('click', () => {
   try {
     for (const key of Object.values(preferenceKeys)) localStorage.removeItem(key);
   } catch { /* Browser storage is optional. */ }
+  wantChristmas(true);
   renderSettings();
   rebuild();
   draw();
