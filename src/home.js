@@ -82,6 +82,7 @@ export function homeMarkup(icon) {
   return `<section id="welcome" class="home" aria-labelledby="welcome-title" hidden>
     <div class="home-hero">
       <header class="home-top">
+        <div class="snow" aria-hidden="true"></div>
         <div class="brand"><div class="brand-icon">${icon('sprout')}</div><span>Rameau<span class="brand-dot">.</span></span></div>
         <div class="home-doors">
           <button id="welcome-language" type="button" class="home-second" hidden>${icon('languages')} <span></span></button>
