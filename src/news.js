@@ -5,6 +5,25 @@ import { t } from './i18n.js';
 
 export const news = [
   {
+    id: '2026-12-24-import', date: '2026-12-24', title: t`Compléter ton arbre avec un fichier`,
+    text: t`Un fichier GEDCOM, celui d’un cousin par exemple, peut maintenant s’ajouter à l’arbre ouvert.`,
+    points: [
+      [t`Sans tout recommencer`, t`Rameau reconnaît les personnes déjà dans ton arbre, complète leurs fiches et te demande en cas de doute. L’ajout s’annule en un clic.`],
+      [t`Des dates mieux lues`, t`Les dates écrites en toutes lettres, en français ou en anglais, sont comprises et uniformisées.`],
+      [t`Moins de doublons`, t`Les personnes que le fichier contient deux fois sont réunies, avec leurs unions.`],
+    ],
+    actions: [{ screen: 'import', label: t`Importer un fichier` }],
+  },
+  {
+    id: '2026-12-24-partage', date: '2026-12-24', title: t`Partager ton arbre`,
+    text: t`Un arbre enregistré dans ton compte se partage en entier. Tu choisis pour chaque personne :`,
+    points: [
+      [t`Lecture seule`, t`Elle voit l’arbre, sauf les fiches confidentielles.`],
+      [t`Partage total`, t`Elle voit tout, et peut aussi modifier les fiches et les photos.`],
+    ],
+    more: t`Pour partager : clique sur le nom de l’arbre, puis sur « Partager… ».`,
+  },
+  {
     id: '2026-12-24-pistes', date: '2026-12-24', title: t`Chercher un ancêtre`,
     text: t`Rameau t’aide maintenant à retrouver ce qui manque à ton arbre.`,
     points: [

@@ -42,6 +42,12 @@ test('someone new is told nothing, someone who comes back is told once', async (
   await expect(page.locator('#filename')).toContainText('Rivet');
   await page.waitForTimeout(500);
   await expect(page.locator('#news-dialog')).toBeHidden();
+  // The window stays within reach, and its button opens the import.
+  await page.goto('/nouveautes');
+  await page.locator('#news-dialog').getByRole('button', { name: 'Importer un fichier' }).click();
+  await expect(page.locator('#news-dialog')).toBeHidden();
+  await expect(page.locator('#import-dialog')).toBeVisible();
+  await expect(page).toHaveURL(/\/import$/);
 });
 
 test('a death found in the file of the INSEE completes the profile', async ({ page }) => {

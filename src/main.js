@@ -398,8 +398,8 @@ document.querySelector('#app').innerHTML = `
       <time datetime="${item.date}">${new Date(`${item.date}T12:00`).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' })}</time>
       <h3>${item.title}</h3><p>${item.text}</p>
       ${item.points ? `<ul>${item.points.map(([name, what]) => `<li><strong>${name}</strong>${what}</li>`).join('')}</ul>` : ''}${item.more ? `<p>${item.more}</p>` : ''}
-      ${item.actions ? `<div class="news-actions">${item.actions.map(({ settings, tool, label }, index) => `<button type="button" class="${index ? 'secondary' : 'import'}" ${settings
-    ? `data-news-settings="${settings}">${icon('settings-2')}` : `data-news-tool="${tool}">${icon('search')}`} ${label}</button>`).join('')}</div>` : ''}
+      ${item.actions ? `<div class="news-actions">${item.actions.map(({ settings, tool, screen, label }, index) => `<button type="button" class="${index ? 'secondary' : 'import'}" ${settings
+    ? `data-news-settings="${settings}">${icon('settings-2')}` : tool ? `data-news-tool="${tool}">${icon('search')}` : `data-news-screen="${screen}">${icon('upload')}`} ${label}</button>`).join('')}</div>` : ''}
     </article>`).join('')}</div>
   </dialog>
   <dialog id="shortcuts-dialog" class="small-sheet" tabindex="-1" aria-labelledby="shortcuts-title">
@@ -2762,10 +2762,11 @@ for (const light of [dialog, shortcutsDialog, newsDialog, shareDialog, renameDia
 // Read once closed, however it was: until then, it comes back.
 newsDialog.addEventListener('close', newsRead);
 newsDialog.addEventListener('click', event => {
-  const link = event.target.closest('[data-news-settings], [data-news-tool]');
+  const link = event.target.closest('[data-news-settings], [data-news-tool], [data-news-screen]');
   if (!link) return;
   newsDialog.close();
   if (link.dataset.newsTool) tools.open(link.dataset.newsTool);
+  else if (link.dataset.newsScreen) screens[link.dataset.newsScreen].open();
   else openSettings(link.dataset.newsSettings);
 });
 function announceNews(newcomer) {
