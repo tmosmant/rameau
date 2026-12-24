@@ -7,10 +7,10 @@ export const shortcutHelp = [
   [t`Partout`, [[['/'], t`Rechercher une personne`], [['M'], t`Ouvrir le menu des arbres`], [['N'], t`Ajouter une personne`], [['Ctrl', 'P'], t`Imprimer ou créer un PDF`], [['?'], t`Afficher cette aide`], [[t`Échap`], t`Fermer la fenêtre`]]],
   [t`Dans l’arbre`, [[['←', '↑', '→', '↓'], t`Aller à la personne voisine`], [[t`Maj`, '← ↑ → ↓'], t`Déplacer la vue`], [[t`Entrée`], t`Ouvrir sa fiche`], [['E'], t`Modifier sa fiche`], [['C'], t`Les proches`], [['A'], t`Vue des ancêtres`], [['T'], t`Tout l’arbre`], [['+', '−'], t`Zoomer, dézoomer`], [['0'], t`Recentrer`], [['X'], t`Plein écran`]]],
   [t`Dans une fiche`, [[['E'], t`Modifier`], [['F'], t`Frise`], [['C'], t`Centrer l’arbre sur la personne`], [['P'], t`Chercher un lien de parenté`], [['Ctrl', 'S'], t`Enregistrer les modifications`]]],
-  [t`Outils`, [[['D'], t`Dates à fêter`], [['P'], t`Lien de parenté`], [['V'], t`Vérification`], [['L'], t`Listes`], [['S'], t`Statistiques`], [['H'], t`Historique`]]],
+  [t`Outils`, [[['D'], t`Dates à fêter`], [['P'], t`Lien de parenté`], [['V'], t`Vérification`], [['R'], t`À chercher`], [['L'], t`Listes`], [['S'], t`Statistiques`], [['H'], t`Historique`]]],
 ];
 
-const toolKeys = { d: 'dates', p: 'kinship', v: 'checks', l: 'lists', s: 'stats', h: 'history' };
+const toolKeys = { d: 'dates', p: 'kinship', v: 'checks', r: 'leads', l: 'lists', s: 'stats', h: 'history' };
 const treeKeys = { c: 'centred', a: 'ancestors', t: 'full', '+': 'zoomIn', '=': 'zoomIn', '-': 'zoomOut', '−': 'zoomOut', x: 'fullscreen', e: 'edit', enter: 'open' };
 const profileKeys = { e: 'edit', f: 'timeline', c: 'centre', p: 'kinship' };
 const arrows = { arrowleft: 'left', arrowright: 'right', arrowup: 'up', arrowdown: 'down' };

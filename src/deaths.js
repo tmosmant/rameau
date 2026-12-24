@@ -81,10 +81,10 @@ export function readDeaths(project, person, persons) {
 }
 
 /**
- * Completes a profile with a death of the file: what was typed is kept, except a vague date that becomes exact.
+ * Completes a profile with the birth and the death of a public list, and says which: what was typed is kept, except a vague date that becomes exact.
  * Returns { project, id }.
  */
-export function completeFromDeath(project, id, found) {
+export function completeFrom(project, id, found, text) {
   const { form, initial } = readPersonForm(project, id);
   const person = project.people.get(id);
   for (const [tag, event] of [['BIRT', found.birth], ['DEAT', found.death]]) {
@@ -94,9 +94,12 @@ export function completeFromDeath(project, id, found) {
     if (event.date && (!item.fields.DATE.trim() || !isExact(rawDate(person, tag)) && isExact(event.date))) item.fields.DATE = dateInputText(event.date);
     if (!item.fields.PLAC.trim()) item.fields.PLAC = event.place;
   }
-  const { act } = found.death;
-  const text = act ? t`Fichier des décès de l’INSEE, acte n° ${act}` : t`Fichier des décès de l’INSEE`;
   const { sources } = cardOf(form, 'DEAT');
   if (!sources.some(source => source.text.trim() === text)) sources.push({ ...newSource(), text });
   return savePersonForm(project, form, initial);
+}
+
+export function completeFromDeath(project, id, found) {
+  const { act } = found.death;
+  return completeFrom(project, id, found, act ? t`Fichier des décès de l’INSEE, acte n° ${act}` : t`Fichier des décès de l’INSEE`);
 }

@@ -10,7 +10,7 @@ const longLife = 90;
 const about = 5;
 const near = 2;
 
-/** The addresses were checked on each site on 2026-12-23. The deaths have none: they show in the profile (src/deaths.js). */
+/** The addresses were checked on each site on 2026-12-23. The deaths and the press have none: they show in the profile (src/deaths.js, src/press.js). */
 export const searchSites = {
   deaths: { name: t`Décès depuis 1970`, help: t`Fichier de l’INSEE pour la France, lu par le site matchID. Le résultat s’affiche dans la fiche. Gratuit.` },
   census: {
@@ -21,6 +21,7 @@ export const searchSites = {
     }],
     covers: ({ birth, death }) => !(birth && birth.from > 1936) && !(death && death.to < 1836) && !(birth && !death && birth.to + longLife < 1836),
   },
+  press: { name: t`Presse ancienne`, help: t`Journaux numérisés par la BnF (Gallica), surtout avant 1950. Les articles s’affichent dans la fiche. Gratuit.` },
   geneanet: {
     name: 'Geneanet', help: t`Arbres et relevés, surtout en France. En partie gratuit.`,
     address({ given, surname, birth, death, town }) {
@@ -65,7 +66,7 @@ export function lifeEvent(project, person, tags) {
   const date = nodes.map(node => readDate(eventField(node, 'DATE'))).find(found => found && Number.isFinite(found.start) && Number.isFinite(found.end));
   const place = nodes.map(node => readPlace(formatPlace(eventField(node, 'PLAC'), project.placesReversed))).find(Boolean) ?? '';
   const margin = date?.about ? about : near;
-  return { period: date && { year: date.year, from: date.year - margin, to: date.year + margin }, place };
+  return { period: date && { year: date.year, about: date.about, from: date.year - margin, to: date.year + margin }, place };
 }
 
 /**
