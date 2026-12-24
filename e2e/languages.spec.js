@@ -45,6 +45,8 @@ test.describe('in an English browser', () => {
     await expect(page.locator('#import-notice')).toContainText('Links to a record missing from the file');
     await page.getByRole('button', { name: 'Save this tree' }).click();
     await expect(page.locator('#import-notice')).toContainText('Tree imported and saved.');
+    // The address follows the screen a moment later.
+    await expect(page).toHaveURL(/\/arbre\/local-/);
     await page.goto(`${new URL(page.url()).pathname.match(/^\/arbre\/[^/]+/)[0]}/personne/I1/modifier/evenements`);
     const date = page.locator('[data-field="DATE"]').first();
     await expect(date).toHaveValue('about 1890');
