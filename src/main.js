@@ -2812,7 +2812,7 @@ function renderAccount() {
   button.setAttribute('aria-label', button.title);
   renderWelcome();
 }
-const admin = createAdmin({ icon, html, load: readDashboard, loadQuotas: readQuotas });
+const admin = createAdmin({ icon, html, load: readDashboard, loadQuotas: readQuotas, changed: () => navigation.sync() });
 const accountMenu = $('#account-menu');
 const { open: openAccountMenu, close: closeAccountMenu } = createMenu($('#account'), accountMenu, () => {
   const entry = (attrs, symbol, title) => `<button type="button" role="menuitem" ${attrs}><span class="menu-check">${icon(symbol)}</span><span class="menu-text"><strong>${title}</strong></span></button>`;
@@ -3050,8 +3050,8 @@ const screens = {
     open: () => !account ? auth.open('signin') : !account.offline && void auth.openSecurity(), close: () => auth.security.close(),
   },
   admin: {
-    element: admin.dialog, title: () => t`Tableau de bord`, route: () => ({ name: 'admin' }),
-    open: () => !account ? auth.open('signin') : Boolean(account.admin) && void admin.open(), close: () => admin.dialog.close(),
+    element: admin.dialog, title: () => t`Tableau de bord`, route: () => ({ name: 'admin', tab: admin.tab() }),
+    open: item => !account ? auth.open('signin') : Boolean(account.admin) && void admin.open(item.tab), close: () => admin.dialog.close(),
   },
   account: { element: accountMenu, title: () => t`Compte`, route: () => ({ name: 'account' }), open: () => openAccountMenu(), close: () => closeAccountMenu() },
 };

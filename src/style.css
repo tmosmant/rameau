@@ -1127,9 +1127,10 @@ dialog .stat-names { margin: 0; color: var(--ink); }
 .admin-head [data-close] { justify-self: start; }
 .admin-head [data-refresh] { justify-self: end; }
 .admin-head [data-refresh]:disabled { opacity: .55; cursor: progress; }
+.admin-head .editor-tabs { box-sizing: border-box; width: 100%; max-width: 1040px; margin-inline: auto; padding: 0 14px 10px; border: 0; }
 .admin-scroll { flex: 1; min-height: 0; overflow: auto; }
 .admin-page { display: grid; gap: 44px; padding-block: 36px 56px; }
-.admin-page > *, .admin-pair > * { min-width: 0; }
+.admin-page > * { min-width: 0; }
 #admin-dialog :is(h3, p, dl, dd) { margin: 0; }
 #admin-dialog .admin-page h3 { margin-bottom: 12px; font: 600 18px/1.3 var(--display); color: var(--title); }
 #admin-dialog .admin-summary { display: grid; gap: 4px; font-size: 17px; color: var(--soft); }
@@ -1155,17 +1156,17 @@ dialog .stat-names { margin: 0; color: var(--ink); }
 .day-chart li:hover i { background: var(--primary-hover); }
 .day-chart li span { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); font-size: 15px; white-space: nowrap; color: var(--muted); }
 .day-chart li:last-child span { right: 0; left: auto; transform: none; }
-.admin-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 44px 56px; }
 #admin-dialog .stat-bars li { grid-template-columns: minmax(0, 13em) minmax(30px, 1fr) auto; min-height: 32px; font-size: 16px; }
+.admin-facts, #admin-dialog .stat-bars { max-width: 640px; }
 .admin-facts > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; padding: 6px 0; font-size: 16px; }
 .admin-facts > div + div { border-top: 1px solid var(--line); }
 .admin-facts dt { color: var(--soft); }
 .admin-facts dd { font-weight: 600; font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) {
   .admin-head > div, .admin-page { padding-inline: 16px; }
+  .admin-head .editor-tabs { padding-inline: 7px; }
   .admin-page { gap: 36px; padding-block: 24px 40px; }
   .admin-summary strong { font-size: 23px; }
-  .admin-pair { grid-template-columns: minmax(0, 1fr); gap: 36px; }
   .admin-table thead { display: none; }
   .admin-table :is(tbody, tfoot, tr, th, td) { display: block; padding: 0; border: 0; }
   .admin-table tr { padding: 14px 0; border-bottom: 1px solid var(--line); }

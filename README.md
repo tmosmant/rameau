@@ -75,7 +75,7 @@ Rameau est une application web de généalogie qui permet d’explorer et de mod
 | `/arbres`, `/partage`, `/export`, `/import`, `/renommer`, `/impression` | Menu des arbres, partage, export, import, nom et suppression de l’arbre, impression |
 | `/reglages`, `/raccourcis`, `/nouveautes`, `/compte` | Réglages, raccourcis clavier, nouveautés, menu du compte |
 | `/connexion`, `/inscription`, `/securite` | Se connecter, créer un compte, sécurité du compte |
-| `/admin` | Tableau de bord, pour l’administrateur seulement |
+| `/admin`, `/admin/activite`, `/admin/quotas` | Tableau de bord, pour l’administrateur seulement |
 
 `/arbres`, `/reglages`, `/raccourcis`, `/nouveautes`, `/compte` et `/securite` marchent aussi sans `/arbre/…`, sur le dernier arbre ouvert ; `/connexion` et `/inscription`, sur la page d’accueil. Les adresses ne contiennent que des numéros de fiche, jamais de nom : le nom ou le lieu d’une liste est après le `#`, que le navigateur n’envoie pas au serveur. Le format est décrit dans [`src/router.js`](src/router.js), et l’historique du navigateur est tenu par [`src/navigation.js`](src/navigation.js).
 

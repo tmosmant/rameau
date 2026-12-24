@@ -39,25 +39,37 @@ test('the administrator finds the dashboard in the account menu', async ({ page 
   const dialog = page.getByRole('dialog', { name: 'Tableau de bord' });
   await expect(dialog).toContainText('3 comptes');
   await expect(dialog).toContainText('2 personnes ont utilisé');
+  await dialog.getByRole('button', { name: 'Activité' }).click();
+  await expect(page).toHaveURL(/\/admin\/activite$/);
   await expect(dialog.locator('.day-chart li')).toHaveCount(30);
-  await expect(dialog.getByRole('row', { name: /Lignes lues dans la base/ })).toContainText('0,8');
-  await expect(dialog.locator('.is-high')).toHaveText(/85/);
   await dialog.locator('.day-chart li').last().hover();
   await expect(dialog.locator('[data-day-note]')).toContainText('jeudi 24 décembre');
+  await dialog.getByRole('button', { name: 'Quotas' }).click();
+  await expect(page).toHaveURL(/\/admin\/quotas$/);
+  await expect(dialog.getByRole('row', { name: /Lignes lues dans la base/ })).toContainText('0,8');
+  await expect(dialog.locator('.is-high')).toHaveText(/85/);
+  await dialog.getByRole('button', { name: 'Actualiser' }).click();
+  await expect(dialog.locator('.is-high')).toHaveText(/85/);
   await dialog.getByRole('button', { name: 'Retour' }).click();
   await expect(page).toHaveURL(/\/arbre\/exemple$/);
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto('/admin');
   await expect(dialog).toContainText('jean@example.org');
-  expect(await dialog.locator('.admin-scroll').evaluate(body => body.scrollWidth - body.clientWidth)).toBe(0);
+  for (const name of ['Comptes', 'Activité', 'Quotas']) {
+    await dialog.getByRole('button', { name }).click();
+    await expect(dialog.getByRole('button', { name })).toHaveAttribute('aria-current', 'true');
+    expect(await dialog.locator('.admin-scroll').evaluate(body => body.scrollWidth - body.clientWidth)).toBe(0);
+  }
 });
 
 test('the dashboard stays when Cloudflare does not give the quotas', async ({ page }) => {
   await signIn(page, true);
   await page.route('**/api/admin/quotas', route => route.fulfill({ json: { failed: true } }));
-  await page.goto('/admin');
+  await page.goto('/admin/quotas');
   const dialog = page.getByRole('dialog', { name: 'Tableau de bord' });
   await expect(dialog).toContainText('Cloudflare n’a pas donné les quotas');
+  await expect(dialog).toContainText('Place utilisée');
+  await dialog.getByRole('button', { name: 'Comptes' }).click();
   await expect(dialog).toContainText('3 comptes');
 });
 

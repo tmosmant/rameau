@@ -43,7 +43,7 @@ test('every screen has an address that leads back to it', () => {
     '/partage': [{ name: 'share' }], '/export': [{ name: 'export' }], '/acte': [{ name: 'act' }], '/reglages': [{ name: 'settings' }],
     '/raccourcis': [{ name: 'shortcuts' }], '/nouveautes': [{ name: 'news' }], '/arbres': [{ name: 'trees' }], '/compte': [{ name: 'account' }],
     '/connexion': [{ name: 'signin' }], '/inscription': [{ name: 'signup' }], '/securite': [{ name: 'security' }],
-    '/admin': [{ name: 'admin' }],
+    '/admin': [{ name: 'admin', tab: 'accounts' }], '/admin/activite': [{ name: 'admin', tab: 'activity' }], '/admin/quotas': [{ name: 'admin', tab: 'quotas' }],
   };
   for (const [end, stack] of Object.entries(windows)) {
     const address = `/arbre/exemple${end}`;
@@ -69,7 +69,8 @@ test('other addresses: home, old links, shortcuts without a tree, mistakes', () 
   assert.equal(read('/bienvenue').welcome, true);
   assert.deepEqual(read('/#personne=%40I1%40&arbre=cloud%3Ax'), { tree: 'cloud:x', view: null, windows: [person('@I1@')] });
   assert.deepEqual(read('/reglages'), { tree: null, view: null, windows: [{ name: 'settings' }] });
-  for (const address of ['/nimporte', '/partage', '/arbre/exemple/nimporte', '/arbre/exemple/outils/x', '/arbre/exemple/personne/I1/x', '/arbre/exemple/personne/I1/photo/0', '/arbre/exemple/personne/I1/ajouter/x', '/arbre/exemple/personne', '/arbre/%E0%A4%A']) {
+  assert.deepEqual(read('/admin/quotas'), { tree: null, view: null, windows: [{ name: 'admin', tab: 'quotas' }] });
+  for (const address of ['/nimporte', '/admin/x', '/admin/quotas/x', '/reglages/x', '/outils/dates', '/personne/I1', '/partage', '/arbre/exemple/nimporte', '/arbre/exemple/outils/x', '/arbre/exemple/personne/I1/x', '/arbre/exemple/personne/I1/photo/0', '/arbre/exemple/personne/I1/ajouter/x', '/arbre/exemple/personne', '/arbre/%E0%A4%A']) {
     assert.ok(read(address).unknown || address.includes('%E0'), address);
   }
 });

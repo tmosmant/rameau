@@ -1728,4 +1728,6 @@ export default {
   'Dont Rameau': 'Of which Rameau',
   'Quota': 'Quota',
   'Les limites sont communes à tous vos projets Cloudflare. Celles du jour repartent de zéro à {0}. Les chiffres peuvent avoir quelques minutes de retard.': 'The limits are shared by all your Cloudflare projects. The daily ones start again at {0}. The figures may be a few minutes late.',
+  'Activité': 'Activity',
+  'Quotas': 'Quotas',
 };

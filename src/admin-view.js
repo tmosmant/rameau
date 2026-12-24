@@ -49,8 +49,8 @@ export function shareText(used, limit) {
   return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: share < .1 ? 1 : 0 }).format(share);
 }
 
-/** host: { icon(name), html(text), load() → figures, loadQuotas() → quotas of Cloudflare } */
-export function createAdmin({ icon, html, load, loadQuotas }) {
+/** host: { icon(name), html(text), load() → figures, loadQuotas() → quotas of Cloudflare, changed() after another tab } */
+export function createAdmin({ icon, html, load, loadQuotas, changed }) {
   const dialog = document.createElement('dialog');
   dialog.id = 'admin-dialog';
   dialog.tabIndex = -1;
@@ -58,12 +58,18 @@ export function createAdmin({ icon, html, load, loadQuotas }) {
   dialog.innerHTML = `<header class="admin-head"><div>
       <button class="secondary" type="button" data-close>${icon('arrow-left')} ${t`Retour`}</button>
       <h2 id="admin-title">${t`Tableau de bord`}</h2>
-      <button class="secondary" type="button" data-refresh>${icon('rotate-cw')} ${t`Actualiser`}</button></div></header>
+      <button class="secondary" type="button" data-refresh>${icon('rotate-cw')} ${t`Actualiser`}</button></div>
+      <nav class="editor-tabs" aria-label="${t`Tableau de bord`}"></nav></header>
     <div class="admin-scroll"><div class="admin-page" aria-live="polite"></div></div>`;
   document.body.append(dialog);
   const page = dialog.querySelector('.admin-page');
   const refresh = dialog.querySelector('[data-refresh]');
+  const nav = dialog.querySelector('nav');
+  const tabs = { accounts: t`Comptes`, activity: t`Activité`, quotas: t`Quotas` };
+  let tab = 'accounts';
   let days = [];
+  let figures = null;
+  let quotas = null;
 
   const section = (title, content) => `<section><h3>${title}</h3>${content}</section>`;
   const dayText = ({ at, count }) => `${dateText(at, { weekday: 'long', day: 'numeric', month: 'long' })} : ${tn(count, '{n} modification', '{n} modifications')}`;
@@ -145,6 +151,12 @@ export function createAdmin({ icon, html, load, loadQuotas }) {
   dialog.addEventListener('click', event => {
     if (event.target.closest('[data-close]')) dialog.close();
     if (event.target.closest('[data-refresh]')) read();
+    const button = event.target.closest('[data-tab]');
+    if (!button || button.dataset.tab === tab) return;
+    tab = button.dataset.tab;
+    render();
+    page.parentElement.scrollTop = 0;
+    changed();
   });
   // The day under the pointer, or the finger, is told above the bars.
   dialog.addEventListener('pointerover', event => {
@@ -153,33 +165,56 @@ export function createAdmin({ icon, html, load, loadQuotas }) {
     if (note) note.textContent = item ? dayText(days[item.dataset.day]) : chartNote();
   });
 
+  const content = {
+    accounts: () => summary(figures) + section(t`Comptes`, accountsTable(figures)),
+    activity: () => section(t`Modifications par jour`, chart()) + section(t`Ce qui a été fait`, actionsList(figures)),
+    quotas: () => section(t`Place utilisée`, storageList(figures)) + section(t`Quotas Cloudflare`, quotas ? quotasTable(quotas) : `<p class="admin-note">${t`Lecture…`}</p>`),
+  };
+  function render() {
+    for (const button of nav.children) button.setAttribute('aria-current', button.dataset.tab === tab);
+    if (!figures) return;
+    setMarkup(page, content[tab]());
+    if (tab === 'quotas' && !quotas) readQuotas();
+  }
+
+  /** Cloudflare is only asked when its tab is open. */
+  async function readQuotas() {
+    const asked = figures;
+    const answer = await loadQuotas().catch(error => (reportError(error, 'account'), { failed: true }));
+    // Refreshed in the meantime: another answer is coming.
+    if (asked !== figures) return;
+    quotas = answer;
+    if (tab === 'quotas') render();
+  }
+
   async function read() {
     refresh.disabled = true;
-    // Cloudflare may be slow or down: the rest does not wait for it.
-    const quotas = loadQuotas().catch(error => (reportError(error, 'account'), { failed: true }));
     try {
-      const figures = await load();
-      days = changesByDay(figures.activity, figures.now, figures.days);
-      setMarkup(page, `${summary(figures)}
-        ${section(t`Comptes`, accountsTable(figures))}
-        ${section(t`Modifications par jour`, chart())}
-        <div class="admin-pair">${section(t`Ce qui a été fait`, actionsList(figures))}${section(t`Place utilisée`, storageList(figures))}</div>
-        ${section(t`Quotas Cloudflare`, `<div data-quotas><p class="admin-note">${t`Lecture…`}</p></div>`)}`);
-      page.querySelector('[data-quotas]').innerHTML = quotasTable(await quotas);
+      const next = await load();
+      days = changesByDay(next.activity, next.now, next.days);
+      figures = next;
+      quotas = null;
+      render();
     } catch (error) {
       reportError(error, 'account');
+      figures = null;
       page.innerHTML = `<p class="tool-notice is-error" role="alert">${html(error.message)}</p>`;
     } finally {
       refresh.disabled = false;
     }
   }
 
-  function open() {
+  function open(next = 'accounts') {
+    tab = next;
+    if (dialog.open && figures) return render();
+    figures = null;
+    render();
     page.innerHTML = `<p class="admin-note">${t`Lecture…`}</p>`;
     if (!dialog.open) dialog.showModal();
     dialog.focus();
     return read();
   }
 
-  return { dialog, open };
+  nav.innerHTML = Object.entries(tabs).map(([id, label]) => `<button type="button" data-tab="${id}">${label}</button>`).join('');
+  return { dialog, open, tab: () => tab };
 }
