@@ -93,6 +93,7 @@ try {
 
 document.querySelector('#app').innerHTML = `
   <header class="topbar">
+    <div class="snow" aria-hidden="true"></div>
     <a class="brand" href="/bienvenue" title="${t`Accueil`}"><span class="brand-icon">${icon('sprout')}</span><span>Rameau<span class="brand-dot">.</span></span></a>
     <div class="tree-switcher">
       <button id="tree-button" class="tree-button" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="tree-menu" title="${t`Changer d’arbre, partager, importer ou exporter`}">
@@ -116,6 +117,7 @@ document.querySelector('#app').innerHTML = `
   </header>
     <main>
       <div class="tree-header">
+        <div class="snow" aria-hidden="true"></div>
         <div class="active-person">
           <h1><button id="open-active" type="button" title="${t`Ouvrir la fiche`}"><span id="active-name"></span></button></h1>
           <button id="edit-active" class="icon-button" type="button" title="${t`Modifier la fiche`}">${icon('pencil')}</button>

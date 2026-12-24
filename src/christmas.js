@@ -1,4 +1,4 @@
-// A little Christmas in the application: snowflakes behind the top bar and a hat on the logo.
+// A little Christmas in the application: snow falling behind the bars at the top and a hat on the logo.
 // It comes back each year on 1 December and leaves by itself on 7 January, on the clock of the device.
 
 const key = 'rameau-christmas';

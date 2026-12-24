@@ -37,12 +37,22 @@ svg { width: 18px; height: 18px; flex: none; stroke-width: 1.65; vertical-align:
 .brand-icon { width: 30px; height: 30px; background: var(--primary); color: var(--on-primary); border-radius: 8px; }
 .brand-icon svg { width: 18px; height: 18px; }
 .brand-dot { color: var(--leaf); }
-/* At Christmas (src/christmas.js): snowflakes behind the bars at the top, and a hat on the corner of the logo. */
-.christmas :is(.topbar, .tree-header, .home-top) { background-image: var(--snow); }
-.christmas .tree-header { background-position: 110px 0; }
-.christmas .home-top { background-repeat: repeat-x; }
+/* At Christmas (src/christmas.js): snow falls behind the bars at the top, and a hat sits on the corner of the logo. */
+.snow { display: none; }
+.christmas .snow { position: absolute; inset: 0; z-index: -1; display: block; overflow: hidden; pointer-events: none; }
+.christmas :is(.tree-header, .home-top) { position: relative; isolation: isolate; }
+/* Two layers, the smaller flakes farther and slower. Each falls by the height of its pattern, then starts again unseen. */
+.snow::before, .snow::after { content: ""; position: absolute; inset: -60px -10px 0; background: var(--snow); }
+.snow::after { background-size: 143px 39px; opacity: .55; }
+.tree-header .snow::before { background-position-x: 110px; }
+@media (prefers-reduced-motion: no-preference) {
+  .snow::before { animation: snow-fall 9s linear infinite, snow-sway 5s ease-in-out infinite alternate; }
+  .snow::after { --fall: 39px; animation: snow-fall 10s linear infinite, snow-sway 7s ease-in-out infinite alternate-reverse; }
+}
+@keyframes snow-fall { to { transform: translateY(var(--fall, 60px)); } }
+@keyframes snow-sway { from { translate: -6px; } to { translate: 6px; } }
 /* No snowflake behind a name to read. */
-.christmas :is(#open-active, #edit-active):not(:hover), .christmas #active-details { background: var(--surface); }
+.christmas #active-details { background: var(--surface); }
 .christmas .topbar :is(.tree-button, .quiet, #account.is-settings):not(:hover, [aria-expanded="true"]) { background: var(--surface); }
 .christmas .brand-icon { position: relative; }
 .christmas .brand-icon::after { content: ""; position: absolute; top: -28%; left: 42%; width: 80%; aspect-ratio: 4 / 3; background: var(--santa-hat) no-repeat center / contain; transform: rotate(14deg); pointer-events: none; }
@@ -154,12 +164,12 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .tree-header { display: flex; justify-content: space-between; align-items: center; gap: 8px 20px; padding: 8px 16px; background: var(--surface); box-shadow: 0 1px 0 var(--edge); z-index: 1; }
 #file-status:not(:empty) { margin: 8px 16px; }
 #import-notice { margin: 8px 16px; }
-.active-person { display: flex; align-items: center; gap: 4px; min-width: 0; }
-h1 { margin: 0 0 0 -6px; min-width: 0; font: 600 24px/1.1 var(--display); letter-spacing: -.025em; }
-#open-active { display: block; max-width: 100%; padding: 3px 6px; border: 0; border-radius: 6px; background: transparent; font: inherit; letter-spacing: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.active-person { display: flex; align-items: center; gap: 8px; min-width: 0; }
+h1 { margin: 0; min-width: 0; font: 600 24px/1.1 var(--display); letter-spacing: -.025em; }
+#open-active { display: block; max-width: 100%; min-height: 42px; padding: 3px 12px; border: 1px solid var(--field-edge); border-radius: 8px; background: var(--surface); font: inherit; letter-spacing: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #open-active:hover:not(:disabled) { background: var(--hover); color: var(--link); }
-#open-active:disabled { cursor: default; color: inherit; }
-#edit-active { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; background: transparent; color: var(--muted); }
+#open-active:disabled { padding-inline: 0; border-color: transparent; cursor: default; color: inherit; }
+#edit-active { flex: none; display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border: 1px solid var(--field-edge); border-radius: 8px; background: var(--surface); color: var(--soft); }
 #edit-active:hover { background: var(--hover); color: var(--link); }
 #edit-active svg { width: 18px; height: 18px; }
 #active-details { flex: 0 100 auto; min-width: 0; margin: 0 0 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; color: var(--soft); }
