@@ -192,8 +192,8 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
       </div></fieldset>
       ${optional.length ? `<div class="card-more"><span>${t`Préciser`}</span>${optional.map(([key, label]) =>
         `<button type="button" class="chip" data-open-name="${key}">${icon('plus')}${label}</button>`).join('')}</div>` : ''}
-      ${state.canHide ? `<label class="confidential-choice"><input type="checkbox" data-confidential aria-describedby="confidential-hint"${state.form.confidential ? ' checked' : ''}>
-        <span><strong>${t`Fiche confidentielle`}</strong><small id="confidential-hint">${t`Les personnes avec qui tu partages l’arbre ne la voient pas. Elle est aussi retirée de l’export pour partager.`}</small></span></label>` : ''}`;
+      <label class="confidential-choice"><input type="checkbox" data-confidential aria-describedby="confidential-hint"${state.form.confidential ? ' checked' : ''}>
+        <span><strong>${t`Fiche confidentielle`}</strong><small id="confidential-hint">${t`Les personnes en lecture seule ne la voient pas. Elle est aussi retirée de l’export pour partager.`}</small></span></label>`;
   }
 
   function noteRow(note, index, notes) {
@@ -265,7 +265,7 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
 
   /** Every union has the fields of a marriage at hand; left empty, they write nothing. */
   function offerMarriages() {
-    for (const union of state.canLink ? state.form.unions : []) {
+    for (const union of state.form.unions) {
       if (!union.items.some(item => item.tag === 'MARR')) union.items.unshift({ ...newItem('MARR', 'union'), template: true });
     }
   }
@@ -590,10 +590,8 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
       ['identity', t`Identité`, 'user', 1, section('identity', t`Identité`, '', identity(), 'user')],
       ['life', t`Événements`, 'calendar', life.length, section('life', t`Événements de vie`, life.length ? '' : t`Naissance, baptême, décès… Ajoute ce que tu sais, même une simple année.`,
         `<div class="card-list">${sorted(life, lifeOrder).map(item => itemCard(item)).join('')}</div>${picker('person', lifeOrder, lifeKinds, life, t`Ajouter un événement`)}`, 'calendar')],
-      ...(state.canLink ? [
-        ['family', t`Parents`, 'users', relativeCount(overview().origins, 'parents', 'siblings'), section('family', t`Parents et fratrie`, '', originSection(), 'users')],
-        ['unions', t`Unions`, 'heart', overview().unions.length, section('unions', t`Unions et enfants`, '', unionSection(), 'heart')],
-      ] : []),
+      ['family', t`Parents`, 'users', relativeCount(overview().origins, 'parents', 'siblings'), section('family', t`Parents et fratrie`, '', originSection(), 'users')],
+      ['unions', t`Unions`, 'heart', overview().unions.length, section('unions', t`Unions et enfants`, '', unionSection(), 'heart')],
       ['facts', t`Parcours`, 'briefcase', facts.length, section('facts', t`Profession et parcours`, facts.length ? '' : t`Métiers, lieux de vie, études, titres…`,
         `<div class="card-list">${sorted(facts, factOrder).map(item => itemCard(item)).join('')}</div>${picker('facts', factOrder, factKinds, facts, t`Ajouter une information`)}`, 'briefcase')],
     ];
@@ -892,11 +890,11 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
   dialog.addEventListener('close', () => { if (!dialog.open) state = null; });
 
   return {
-    show({ project, id = null, prefill = {}, eyebrow = '', context = '', section = '', existing = false, canHide = true, canLink = true, adding = null, union = '' }) {
-      const { form, initial } = readPersonForm(project, id, prefill);
+    show({ project, id = null, eyebrow = '', context = '', section = '', existing = false, adding = null, union = '' }) {
+      const { form, initial } = readPersonForm(project, id);
       state = {
-        project, canLink, adder: null, drafts: [{ ...(canLink ? startDraft(project, id) : { project, id }), created: [] }],
-        form, initial, snapshot: '', picker: null, armed: null, opened: new Set(), busy: false, confirming: false, section, canHide,
+        project, adder: null, drafts: [{ ...startDraft(project, id), created: [] }],
+        form, initial, snapshot: '', picker: null, armed: null, opened: new Set(), busy: false, confirming: false, section,
       };
       offerMarriages();
       state.snapshot = JSON.stringify(form);
