@@ -200,6 +200,9 @@ export async function unshareTree(id, email) {
   return (await request(`/api/trees/${serverId(id)}/shares`, { method: 'DELETE', body: { email } })).json();
 }
 
+/** Who uses Rameau, for its administrator only. */
+export const readDashboard = async () => (await request('/api/admin')).json();
+
 /** Reads the images of an act (data URLs). onText receives the text as it comes; resolves to the whole text. */
 export async function transcribeAct({ images, names, hint }, onText, signal) {
   const response = await request('/api/acts/text', { method: 'POST', body: { images, names, hint }, signal });

@@ -1117,6 +1117,36 @@ dialog .stat-names { margin: 0; color: var(--ink); }
 .stat-names b { display: inline-block; min-width: 58px; font-weight: 600; color: var(--muted); }
 .stat-names small { color: var(--muted); }
 
+/* Tableau de bord de l'administrateur */
+#admin-dialog { width: min(940px, calc(100% - 24px)); }
+#admin-dialog .stat-tiles { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+#admin-dialog .stat-tile small:empty { display: none; }
+#admin-dialog .stat-grid .stat-bars li { grid-template-columns: minmax(0, 150px) minmax(30px, 1fr) auto; }
+#admin-dialog .stat-track { border-radius: 0 4px 4px 0; background: var(--track); }
+.day-chart { position: relative; margin-top: 8px; padding-left: 34px; }
+.day-most { position: absolute; top: -9px; left: 0; width: 28px; text-align: right; font-size: 15px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.day-chart ul { display: flex; height: 110px; margin: 0; padding: 0; list-style: none; border-block: 1px solid var(--line); border-bottom-color: var(--dash); }
+.day-chart li { display: flex; flex: 1; align-items: flex-end; justify-content: center; min-width: 0; padding-inline: 1px; }
+.day-chart li:hover { background: var(--hover); }
+.day-chart i { width: 100%; max-width: 22px; border-radius: 4px 4px 0 0; background: var(--bar); }
+.day-chart li:hover i { background: var(--primary-hover); }
+dialog .day-axis { display: flex; justify-content: space-between; margin: 4px 0 0; font-size: 15px; color: var(--muted); }
+.admin-table { width: 100%; border-collapse: collapse; font-size: 16px; }
+.admin-table :is(th, td) { padding: 7px 12px 7px 0; border-top: 1px solid var(--line); text-align: left; vertical-align: top; font-variant-numeric: tabular-nums; }
+.admin-table thead th { padding-top: 0; border-top: 0; font-size: 15px; font-weight: 500; color: var(--muted); }
+.admin-table tbody th { font-weight: 600; overflow-wrap: anywhere; }
+.admin-table small { font-size: 15px; font-weight: 400; color: var(--muted); }
+.admin-table th small { display: block; }
+@media (max-width: 760px) {
+  #admin-dialog .stat-tiles { grid-template-columns: 1fr 1fr; }
+  #admin-dialog .stat-grid { grid-template-columns: minmax(0, 1fr); }
+  .admin-table thead { display: none; }
+  .admin-table :is(tbody, tr, th, td) { display: block; padding: 0; border: 0; }
+  .admin-table tr + tr { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .admin-table td { display: flex; justify-content: space-between; gap: 4px 8px; padding-top: 4px; }
+  .admin-table td::before { content: attr(data-label); margin-right: auto; color: var(--muted); }
+}
+
 /* Fenêtre d'impression */
 #print-dialog[open] { display: flex; flex-direction: column; outline: none; }
 #print-dialog { height: min(600px, calc(100dvh - 24px)); }

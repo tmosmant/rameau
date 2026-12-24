@@ -767,3 +767,60 @@ test('the file of deaths is asked for a signed-in account, within a daily limit'
   assert.equal((await ask(cookie)).status, 429);
   assert.equal(asked.length, before);
 });
+
+test('the dashboard opens only for the confirmed address of the administrator', async () => {
+  const { env, call, login } = setup();
+  const pretender = await login('chef@example.org', { verified: false });
+  const other = await login('alice@example.org');
+  const open = cookie => call('/api/admin', { cookie });
+  const adminOf = async cookie => (await (await call('/api/me', { cookie })).json()).user.admin;
+  // Without the secret, nobody is the administrator.
+  await env.DB.prepare("UPDATE users SET email_verified_at = 1 WHERE email = 'chef@example.org'").run();
+  assert.equal((await open(pretender)).status, 404);
+  env.ADMIN_EMAIL = ' Chef@example.org ';
+  assert.equal((await open(pretender)).status, 200);
+  assert.equal(await adminOf(pretender), true);
+  await env.DB.prepare("UPDATE users SET email_verified_at = NULL WHERE email = 'chef@example.org'").run();
+  assert.equal((await open(pretender)).status, 404);
+  assert.equal(await adminOf(pretender), undefined);
+  assert.equal((await open(other)).status, 404);
+  assert.equal(await adminOf(other), undefined);
+  assert.equal((await open()).status, 401);
+});
+
+test('the dashboard counts accounts, trees and changes, without anything from the trees', async () => {
+  const { env, call, login } = setup();
+  env.ADMIN_EMAIL = 'chef@example.org';
+  const cookie = await login('chef@example.org');
+  const alice = await login('alice@example.org');
+  const form = async (action, subject) => {
+    const data = new FormData();
+    data.set('gedcom', new Blob([await gzip(gedcom)]));
+    data.set('entry', JSON.stringify({ action, subject }));
+    data.set('change', new Blob([await gzip('[]')]));
+    return data;
+  };
+  const { id } = await (await call('/api/trees?name=Secret&people=3', { method: 'POST', cookie: alice, raw: await gzip(gedcom) })).json();
+  for (const revision of [1, 2]) {
+    assert.equal((await call(`/api/trees/${id}/gedcom?revision=${revision}&people=4`, { method: 'PUT', cookie: alice, form: await form('edit', 'Louise Martin') })).status, 200);
+  }
+  await call(`/api/trees/${id}/shares`, { method: 'POST', cookie: alice, body: { email: 'paul@example.org' } });
+  const read = async () => {
+    const text = await (await call('/api/admin', { cookie })).text();
+    assert.doesNotMatch(text, /Secret|Louise|paul@/);
+    return JSON.parse(text);
+  };
+  const figures = await read();
+  const account = figures.accounts.find(({ email }) => email === 'alice@example.org');
+  assert.equal(account.trees, 1);
+  assert.equal(account.people, 4);
+  assert.ok(Date.now() - account.seenAt < 60_000 && Date.now() - account.changedAt < 60_000);
+  assert.equal(figures.accounts.find(({ email }) => email === 'chef@example.org').changedAt, null);
+  const edits = ({ activity }) => activity.filter(({ author, action }) => author === 'alice@example.org' && action === 'edit').reduce((sum, { changes }) => sum + changes, 0);
+  assert.equal(edits(figures), 2);
+  assert.deepEqual(figures.shares, { reader: 1 });
+  assert.ok(figures.storage.database > 0);
+  // The history goes with its tree; the count stays.
+  assert.equal((await call(`/api/trees/${id}`, { method: 'DELETE', cookie: alice })).status, 204);
+  assert.equal(edits(await read()), 2);
+});

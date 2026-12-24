@@ -13,7 +13,7 @@ const localPrefix = 'local-';
 const simple = {
   settings: 'reglages', trees: 'arbres', account: 'compte', shortcuts: 'raccourcis', news: 'nouveautes',
   share: 'partage', export: 'export', rename: 'renommer', act: 'acte', import: 'import', new: 'nouvelle-personne', print: 'impression',
-  signin: 'connexion', signup: 'inscription', security: 'securite',
+  signin: 'connexion', signup: 'inscription', security: 'securite', admin: 'administration',
 };
 const toolTabs = { dates: 'dates', kinship: 'parente', checks: 'verification', leads: 'a-chercher', lists: 'listes', stats: 'statistiques', history: 'historique' };
 const listKinds = { names: 'noms', places: 'lieux', jobs: 'metiers' };
@@ -24,9 +24,9 @@ const sections = { identity: 'identite', life: 'evenements', facts: 'parcours', 
 const chartForms = { fan: 'eventail', lives: 'frise' };
 const printKinds = { tree: 'arbre', ancestorTree: 'ancetres', fan: 'eventail', ancestors: 'liste-ancetres', descendants: 'liste-descendants', profile: 'fiche' };
 /** Screens that make sense whatever the tree: /reglages opens over the last tree used. */
-const anywhere = new Set(['settings', 'trees', 'account', 'shortcuts', 'news', 'signin', 'signup', 'security']);
+const anywhere = new Set(['settings', 'trees', 'account', 'shortcuts', 'news', 'signin', 'signup', 'security', 'admin']);
 /** Forms: once left, going back does not return to them. */
-const passing = new Set(['new', 'link', 'act', 'import', 'merge', 'rename', 'export', 'trees', 'account', 'news', 'edit', 'print', 'photo', 'portrait', 'signin', 'signup', 'security']);
+const passing = new Set(['new', 'link', 'act', 'import', 'merge', 'rename', 'export', 'trees', 'account', 'news', 'edit', 'print', 'photo', 'portrait', 'signin', 'signup', 'security', 'admin']);
 
 const keyOf = (words, word) => Object.keys(words).find(key => words[key] === word);
 const pointer = /^@([^@]+)@$/;

@@ -6,12 +6,13 @@ import { exportGedcom } from '../src/person-editor.js';
 import { changeActions, historyLimit } from '../src/history.js';
 import { fileExtension, maxFileBytes, mediaNamePattern, mediaTypes, storedNames } from '../src/media.js';
 import { hasConfidential, shareableCopy } from '../src/share-export.js';
+import { isAdmin, readDashboard } from './admin.js';
 import { authRoute, currentUser, forgetAttempts, requireUser, withSession } from './auth.js';
 import { HttpError, json, logError, normalizeEmail, readJson, secure } from './http.js';
 import { searchDeaths } from './deaths.js';
 import { reportBrowserError } from './errors.js';
 import { backUpTrees } from './backups.js';
-import { maxPreviewFileBytes, maxTotalFileBytes } from './limits.js';
+import { maxDatabaseBytes, maxPreviewFileBytes, maxTotalFileBytes } from './limits.js';
 import { explainFailure, extract, extractionInput, readingInput, transcribe } from './acts.js';
 
 // D1 refuse une valeur de plus de 2 Mo : on garde de la marge.
@@ -21,12 +22,10 @@ const maxAccountFileBytes = 1_000_000_000;
 // Une ligne de tree_files sans type est une place réservée : l'envoi vers R2 n'est pas terminé.
 const uploading = '';
 const uploadTimeout = 5 * 60 * 1000;
-// La base D1 gratuite s'arrête à 500 Mo pour tout le monde : chaque compte a sa part, et les nouveaux
-// arbres sont refusés avant la fin pour que ceux qui existent puissent encore être enregistrés.
+// La base est commune (voir limits.js) : chaque compte a sa part.
 const maxTreesPerAccount = 20;
 const maxAccountTreeBytes = 15_000_000;
 const maxAccountHistoryBytes = 10_000_000;
-const maxDatabaseBytes = 400_000_000;
 // Chaque acte demande deux appels à l'IA (lecture, puis extraction) : de quoi lire une vingtaine d'actes par jour.
 const maxActCalls = 40;
 
@@ -459,7 +458,7 @@ async function route(request, env) {
   if (auth) return auth;
   if (pathname === '/api/me' && method === 'GET') {
     const user = await currentUser(request, env);
-    return json({ user: user ? { email: user.email, verified: user.verified, files: Boolean(env.MEDIA), acts: Boolean(env.AI) } : null });
+    return json({ user: user ? { email: user.email, verified: user.verified, files: Boolean(env.MEDIA), acts: Boolean(env.AI), ...isAdmin(env, user) && { admin: true } } : null });
   }
 
   const user = await requireUser(request, env);
@@ -470,6 +469,7 @@ async function route(request, env) {
   if (method === 'POST' && pathname === '/api/acts/text') return readAct(request, env, user, 'text');
   if (method === 'POST' && pathname === '/api/acts/facts') return readAct(request, env, user, 'facts');
   if (method === 'POST' && pathname === '/api/deaths') return searchDeaths(request, env, user);
+  if (method === 'GET' && pathname === '/api/admin') return readDashboard(env, user);
   const match = pathname.match(/^\/api\/trees\/([0-9a-f-]{36})(\/[a-z]+)?(?:\/([^/]+))?$/);
   if (match) {
     const [, id, section = '', extra] = match;
