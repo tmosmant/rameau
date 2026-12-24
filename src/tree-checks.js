@@ -11,7 +11,7 @@ const years = count => count * daysPerYear;
 const gapYears = days => Math.floor(days / daysPerYear);
 const buried = ['BURI', 'CREM'];
 
-function facts(person) {
+export function facts(person) {
   const events = {};
   for (const node of person.node.children) {
     const value = eventField(node, 'DATE');
@@ -98,14 +98,14 @@ export function findInconsistencies(project, now = new Date()) {
     }
   }
 
-  for (const loop of loops(project)) {
+  for (const loop of findLoops(project)) {
     report('loop', 'error', t`Boucle dans la filiation`, t`${loop.map(name).join(', ')} : quelqu’un serait son propre ancêtre.`, loop, '');
   }
   return issues.sort((a, b) => (a.level === 'warning') - (b.level === 'warning') || a.title.localeCompare(b.title, locale));
 }
 
 // People who are their own ancestor, one list per loop. Iterative, since lines can be long.
-function loops(project) {
+export function findLoops(project) {
   const state = new Map();
   const found = [];
   const parentsOf = id => [...project.people.get(id).families].filter(family => family.children.has(id)).flatMap(family => [...family.parents]);
@@ -128,7 +128,7 @@ function loops(project) {
   return found;
 }
 
-function nearlySame(a, b) {
+export function nearlySame(a, b) {
   if (a === b) return true;
   if (Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1) return false;
   let start = 0;
@@ -140,7 +140,7 @@ function nearlySame(a, b) {
   return Math.max(restA.length, restB.length) <= 1 || restA.length === 2 && restA === [...restB].reverse().join('');
 }
 
-function nameParts(person) {
+export function nameParts(person) {
   const name = person.node.children.find(node => node.tag === 'NAME');
   const [before = '', surname = ''] = (name?.value ?? '').split('/');
   const field = tag => name?.children.find(node => node.tag === tag)?.value;
@@ -149,8 +149,11 @@ function nameParts(person) {
 
 const overlap = (a, b, margin = 0) => a.start <= b.end + margin && b.start <= a.end + margin;
 
-/** Returns [{ key, people: [id, id], reasons, score }], most likely first. */
-export function findDuplicates(project) {
+/**
+ * Returns [{ key, people: [id, id], reasons, score }], most likely first.
+ * worth(idA, idB) leaves a pair out with false, or adds to its score with { score, reason }.
+ */
+export function findDuplicates(project, worth = () => null) {
   const entries = [...project.people.values()].map(person => {
     const { origins, unions } = familyOverview(project, person.id);
     return {
@@ -159,7 +162,8 @@ export function findDuplicates(project) {
       partners: unions.flatMap(item => item.partners), children: unions.flatMap(item => item.children),
     };
   }).filter(entry => entry.given.length && entry.surname);
-  const nameOf = id => nameKey(project.people.get(id).name);
+  const names = new Map([...project.people.values()].map(person => [person.id, nameKey(person.name)]));
+  const nameOf = id => names.get(id);
 
   // Compare people only within small groups: same surname and first name, or same day of birth.
   const groups = new Map();
@@ -172,29 +176,37 @@ export function findDuplicates(project) {
   for (const group of groups.values()) {
     for (let i = 0; i < group.length; i++) for (let j = i + 1; j < group.length; j++) {
       const [a, b] = [group[i], group[j]];
+      const extra = worth(a.person.id, b.person.id);
+      if (extra === false) continue;
       const people = [a.person.id, b.person.id];
       const key = `duplicate ${[...people].sort().join(' ')}`;
       if (found.has(key)) continue;
-      const match = compare(a, b, nameOf);
+      const match = compare(a, b, nameOf, extra);
       if (match) found.set(key, { key, people, ...match });
     }
   }
   return [...found.values()].sort((a, b) => b.score - a.score);
 }
 
-function compare(a, b, nameOf) {
+/** Sex and dates that no single person can have. */
+export function contradicts(a, b) {
+  const [first, second] = [a.person.sex, b.person.sex];
+  if (first && second && first !== second && [first, second].every(sex => 'MF'.includes(sex))) return true;
+  if (a.ownBirth && b.ownBirth && !overlap(a.ownBirth, b.ownBirth, years(1))) return true;
+  if (a.ownDeath && b.ownDeath && !overlap(a.ownDeath, b.ownDeath, years(1))) return true;
+  return Boolean(a.ownBirth && b.ownDeath && b.ownDeath.end < a.ownBirth.start || b.ownBirth && a.ownDeath && a.ownDeath.end < b.ownBirth.start);
+}
+
+function compare(a, b, nameOf, extra) {
   const [{ person: first }, { person: second }] = [a, b];
-  if (first.sex && second.sex && first.sex !== second.sex && [first.sex, second.sex].every(sex => 'MF'.includes(sex))) return null;
+  if (contradicts(a, b)) return null;
   if (!nearlySame(a.surname, b.surname) || !nearlySame(a.given[0], b.given[0])) return null;
   if ([a.parents, a.partners, a.children].some(ids => ids.includes(second.id))) return null;
-  if (a.ownBirth && b.ownBirth && !overlap(a.ownBirth, b.ownBirth, years(1))) return null;
-  if (a.ownDeath && b.ownDeath && !overlap(a.ownDeath, b.ownDeath, years(1))) return null;
-  if (a.ownBirth && b.ownDeath && b.ownDeath.end < a.ownBirth.start || b.ownBirth && a.ownDeath && a.ownDeath.end < b.ownBirth.start) return null;
   // Second given names that disagree point to two different people.
   const [short, long] = a.given.length < b.given.length ? [a.given, b.given] : [b.given, a.given];
   if (short.length > 1 && !short.slice(1).every(part => long.some(other => nearlySame(part, other)))) return null;
   const siblings = a.siblings.includes(second.id);
-  const sameName = nameKey(first.name) === nameKey(second.name);
+  const sameName = nameOf(first.id) === nameOf(second.id);
   const reasons = [sameName ? t`même nom` : t`noms très proches`];
   let score = sameName ? 2 : 1;
   const compareDates = (x, y, exact, sameYear) => {
@@ -220,6 +232,10 @@ function compare(a, b, nameOf) {
       score += siblings && field === 'parents' ? 1 : 2;
       reasons.push(reason);
     }
+  }
+  if (extra) {
+    score += extra.score;
+    reasons.push(extra.reason);
   }
   return score >= 4 ? { reasons, score } : null;
 }

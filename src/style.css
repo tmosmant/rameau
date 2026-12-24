@@ -80,14 +80,25 @@ kbd { border: 1px solid var(--edge); border-radius: 4px; background: var(--sunke
 #file-status { color: var(--danger); font-size: 15px; line-height: 1.5; margin: 0 0 8px; }
 #file-status:empty { margin: 0; }
 #import-notice { margin: 0 0 8px; padding: 6px 12px; border-radius: 8px; background: var(--warn-bg); color: var(--warn); font-size: 16px; }
-#import-notice .notice-row { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; }
+#import-notice.is-done { background: var(--tint); color: var(--link); }
+#import-notice .notice-row { display: flex; align-items: center; gap: 6px 14px; }
 #import-notice p { margin: 0; }
+#import-notice .notice-row p { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 #import-notice .import { min-height: 40px; flex: none; }
-#import-notice summary { cursor: pointer; padding: 4px 0; font-weight: 600; }
-#import-notice details { max-height: 34vh; overflow: auto; }
-#import-notice h3 { margin: 8px 0 2px; font-size: 16px; }
-#import-notice ul { margin: 0; padding-left: 18px; overflow-wrap: anywhere; }
+#import-notice .section-edit { flex: none; margin: 0; }
+#import-notice .icon-button { background: transparent; }
+#import-notice .icon-button:hover { background: var(--hover); }
+.import-issues { font-size: 16px; }
+.import-issues summary { width: fit-content; padding: 4px 0; font-weight: 600; cursor: pointer; }
+.import-issues h3 { margin: 8px 0 2px; font-size: 16px; }
+.import-issues ul { margin: 0; padding-left: 18px; overflow-wrap: anywhere; }
+#import-notice .import-issues { max-height: 34vh; overflow: auto; }
 @media (max-width: 460px) { #import-notice .notice-row span { display: none; } }
+@media (max-width: 640px) {
+  #import-notice.is-done .notice-row { flex-wrap: wrap; }
+  #import-notice.is-done .notice-row p { flex-basis: calc(100% - 60px); }
+  #import-notice.is-done .notice-row .section-edit { order: 1; margin-left: -8px; }
+}
 /* The reading of an act that goes on while its window is put aside. */
 #act-strip { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; padding: 7px 16px; border-bottom: 1px solid var(--tint-strong); background: var(--tint); color: var(--link); font-size: 16px; }
 #act-strip > div { display: flex; align-items: center; gap: 11px; min-width: 0; }
@@ -874,6 +885,63 @@ dialog .timeline-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; margin:
 .source-row { display: flex; align-items: flex-end; gap: 4px; margin-top: 10px; }
 .source-row .field { flex: 1; }
 .source-row .editor-remove { min-height: 42px; }
+
+/* Import d'un fichier */
+@media (min-width: 641px) { #import-dialog { width: min(680px, calc(100% - 24px)); } }
+#import-dialog .form-error { margin: 0 0 8px; }
+.import-body .act-drop + .tool-note { margin: 12px 0 0; }
+.import-body .merge-warning + .act-drop { margin-top: 12px; }
+.import-reading { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 160px; color: var(--link); }
+dialog .import-reading p { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.import-file { display: flex; align-items: center; gap: 12px; }
+.import-file > svg { flex: none; width: 24px; height: 24px; color: var(--link); }
+.import-file > span { display: grid; flex: 1; min-width: 0; }
+.import-file strong { font-size: 17px; overflow-wrap: anywhere; }
+.import-file small { color: var(--muted); font-size: 15px; }
+.import-file .section-edit { flex: none; margin: 0; }
+.import-body .import-issues { margin: 6px 0 0 36px; color: var(--warn); }
+.import-body .import-issues p, .import-body .import-issues ul { font-size: 15px; }
+.import-targets { display: grid; gap: 8px; margin-top: 14px; }
+.import-target { display: flex; align-items: flex-start; gap: 12px; padding: 11px 14px; border: 1px solid var(--edge); border-radius: 10px; background: var(--card); cursor: pointer; }
+.import-target:hover { background: var(--hover); }
+.import-target:has(input:checked) { border-color: var(--focus); background: var(--tint); }
+.import-target:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.import-target input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; outline: none; accent-color: var(--primary); }
+.import-target span { display: grid; gap: 2px; min-width: 0; }
+.import-target strong { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.import-target small { color: var(--soft); font-size: 15px; line-height: 1.4; }
+.import-body .sheet-section { margin-top: 16px; }
+.import-targets + .sheet-section { padding-top: 0; border-top: 0; }
+.import-body .sheet-section h3 { margin: 0; }
+.import-body summary { width: fit-content; min-height: 32px; padding: 4px 0; font-size: 16px; font-weight: 600; cursor: pointer; }
+.import-body .sheet-section summary { color: var(--link); }
+.import-body details > ul { margin-top: 8px; }
+.import-body .check-list + .add-button { margin-top: 8px; }
+.import-outcome { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 17px; }
+.import-outcome li, .import-same { display: flex; align-items: flex-start; gap: 10px; }
+.import-outcome svg, .import-same svg { flex: none; width: 20px; height: 20px; margin-top: 2px; color: var(--link); }
+dialog .import-same { margin: 0; color: var(--ink); font-size: 17px; }
+.import-body .merge-warning { margin: 10px 0 0; }
+.import-body > .merge-warning { margin: 0; }
+.import-body .twin { padding: 0; border: 0; background: transparent; }
+.import-body .twins { gap: 16px; }
+.import-body .twin strong { color: var(--ink); overflow-wrap: anywhere; }
+.import-body .twin .twin-side { color: var(--muted); }
+.import-body .check-card .choice { margin: 8px -4px -4px; }
+.import-differences { margin: 0; padding: 0; list-style: none; border: 1px solid var(--edge); border-radius: 12px; background: var(--card); overflow: hidden; }
+.import-differences li { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; padding: 8px 12px; font-size: 16px; overflow-wrap: anywhere; }
+.import-differences li + li { border-top: 1px solid var(--line); }
+.import-differences li > strong + span { color: var(--soft); }
+.import-differences small { color: var(--muted); font-size: 15px; }
+.import-differences b { font-weight: inherit; }
+.import-differences .is-kept { font-weight: 600; }
+.import-differences .is-left { color: var(--muted); }
+.import-differences .is-left b { text-decoration: line-through; }
+.import-twins { margin-top: 10px; padding: 6px 14px 8px; border: 1px solid var(--edge); border-radius: 10px; background: var(--sunken); }
+.import-twins details { margin-left: 23px; }
+.import-twins summary { color: var(--link); }
+.import-twins ul { display: grid; gap: 6px; margin: 4px 0; padding: 0; list-style: none; font-size: 16px; overflow-wrap: anywhere; }
+.import-twins li small { display: block; color: var(--muted); font-size: 15px; }
 
 /* Fusion de deux fiches */
 #merge-dialog[open] { display: flex; flex-direction: column; }

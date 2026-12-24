@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { maxGedcomBytes, readGedcom } from './gedcom.js';
-import { adoptFiles, fileExtension, maxFileBytes, mediaTypes, missingPaths } from './media.js';
+import { adoptFiles, fileExtension, maxFileBytes, mediaTypes, missingPaths, storedName } from './media.js';
 import { isZip, readZip } from './zip.js';
 
 const maxArchiveBytes = 256 * 1024 * 1024;
@@ -42,10 +42,14 @@ export async function readImport(file) {
     if (extension) supplied.set(entry.path, { extension, bytes });
     else unsupportedFiles.push(entry.path);
   }
+  // The names Rameau had given to the files of its own archives, to recognise those a tree already has.
+  const earlierNames = new Map();
   for (const [path, name] of adoptFiles(project, supplied)) {
+    const earlier = storedName(path);
+    if (earlier) earlierNames.set(name, earlier);
     const { bytes, extension } = supplied.get(path);
     files.set(name, new Blob([bytes], { type: mediaTypes[extension] }));
   }
   const missingFiles = missingPaths(project, entries.map(entry => entry.path));
-  return { project, files, skippedFiles, unsupportedFiles, missingFiles };
+  return { project, files, earlierNames, skippedFiles, unsupportedFiles, missingFiles };
 }

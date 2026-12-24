@@ -1,6 +1,8 @@
 import { listText, t } from './i18n.js';
 import { buildProject, clearDisproven, formatGedcomDate, formatPlace, gedcomFieldLabel, isDisproven, nameKey } from './gedcom.js';
 import { editableCopy, familyOverview, lineage } from './kinship.js';
+import { readDate } from './dates.js';
+import { standardDate } from './standard-date.js';
 
 // Merging two records of the same person. Everything both records say is kept once; where they
 // disagree on something that can only have one value, a choice is needed between the two.
@@ -17,7 +19,7 @@ const sexNames = { M: t`Homme`, F: t`Femme`, X: t`Autre` };
 
 const first = (record, tag) => record?.children.find(child => child.tag === tag);
 const clean = text => text.replace(/[/_]/g, ' ').replace(/\s+/g, ' ').trim();
-const dateKey = text => text.toUpperCase().replace(/\b0+(\d)/g, '$1').replace(/\s+/g, ' ').trim();
+const dateKey = text => standardDate(text).toUpperCase().replace(/\b0+(\d)/g, '$1').replace(/\s+/g, ' ').trim();
 const sameText = (tag, a, b) => tag === 'DATE' ? dateKey(a) === dateKey(b) : clean(a) === clean(b);
 const signature = node => JSON.stringify([node.tag, node.value.trim(), node.children.map(signature)]);
 const said = node => node.value.trim() && node.value.trim() !== 'Y' ? node.value.trim() : '';
@@ -34,7 +36,7 @@ function comparison(a, b) {
   const pairs = b.children.filter(child => singleTags.has(child.tag) && child.value.trim())
     .map(child => [first(a, child.tag), child]).filter(([own]) => own?.value.trim());
   if (said(a) && said(b)) pairs.push([a, b]);
-  const alike = pairs.filter(([own, other]) => sameText(own.tag, own.value, other.value)).length;
+  const alike = pairs.filter(([own, other]) => sameText(own.tag, own.value, other.value) || finerValue(own.tag, own.value, other.value) !== null).length;
   return { alike, compatible: alike === pairs.length };
 }
 
@@ -44,8 +46,28 @@ function agree(a, b) {
   return signature(a) === signature(b) || compatible && alike > 0;
 }
 
-/** Adds what `other` says to `kept`. ask(tag, keptNode, otherNode) returns true to take the other value. */
-function absorb(kept, other, ask = () => false) {
+/**
+ * Which of two different values says the same thing with more detail: 0 for the first, 1 for the second,
+ * null when they contradict each other. "1890" and "12 MAR 1890" agree, "1890" and "1891" do not.
+ */
+export function finerValue(tag, a, b) {
+  if (tag === 'DATE') {
+    const [first, second] = [readDate(a), readDate(b)];
+    const gap = precision(tag, b) - precision(tag, a);
+    return first && second && gap && first.start <= second.end && second.start <= first.end ? Number(gap > 0) : null;
+  }
+  const [mine, theirs] = [a, b].map(text => new Set(nameKey(text.replaceAll(',', ' ')).split(' ')));
+  const inside = (some, all) => [...some].every(word => all.has(word));
+  if (inside(theirs, mine) && inside(mine, theirs)) return 0;
+  // A longer place is often another way to write it, not a better one.
+  if (tag !== 'NAME') return null;
+  return inside(theirs, mine) ? 0 : inside(mine, theirs) ? 1 : null;
+}
+
+/** Adds what `other` says to `kept`. ask(tag, keptNode, otherNode) returns true to take the other value:
+    by default, when it says the same with more detail. */
+function absorb(kept, other, ask = (tag, own, theirs) => finerValue(tag, own.value, theirs.value) === 1) {
+  const bare = !kept.children.length;
   if (!said(kept) && said(other)) kept.value = other.value;
   for (const child of other.children) {
     const own = singleTags.has(child.tag) ? first(kept, child.tag) : null;
@@ -56,7 +78,23 @@ function absorb(kept, other, ask = () => false) {
       } else if (sameText(child.tag, own.value, child.value)) absorb(own, child);
     } else if (!own && !kept.children.some(item => signature(item) === signature(child))) kept.children.push(child);
   }
-  if (kept.value.trim() === 'Y' && kept.children.length) kept.value = '';
+  if (bare && kept.value.trim() === 'Y' && kept.children.length) kept.value = '';
+}
+
+/** Some sites repeat the birth or the death for each source: the ones that agree become one, sources included. */
+export function joinRepeatedEvents(record) {
+  let joined = false;
+  for (const tag of singleEvents.flat()) {
+    const events = record.children.filter(child => child.tag === tag);
+    for (const [index, event] of events.entries()) {
+      const twin = events.slice(0, index).find(item => record.children.includes(item) && agree(item, event));
+      if (!twin) continue;
+      absorb(twin, event);
+      record.children.splice(record.children.indexOf(event), 1);
+      joined = true;
+    }
+  }
+  return joined;
 }
 
 function insert(record, child) {
@@ -71,13 +109,14 @@ function absorbChild(record, child) {
   else insert(record, child);
 }
 
-/** Points every link to `from` at `to`, then drops the links that became double. */
-function redirect(roots, from, to) {
+/** Points every link at its new record, given as a Map from → to, then drops the links that became double. */
+export function redirect(roots, moved) {
+  const targets = new Set(moved.values());
   const visit = node => {
     let touched = false;
     for (const child of node.children) {
-      if (child.value === from) {
-        child.value = to;
+      if (moved.has(child.value)) {
+        child.value = moved.get(child.value);
         touched = true;
       }
       touched = visit(child) || touched;
@@ -85,10 +124,10 @@ function redirect(roots, from, to) {
     return touched;
   };
   for (const record of roots) {
-    if (!visit(record) && record.id !== to) continue;
+    if (!visit(record) && !targets.has(record.id)) continue;
     const seen = new Map();
     record.children = record.children.filter(child => {
-      if (!linkTags.has(child.tag)) return !(record.id === to && ['ASSO', 'ALIA'].includes(child.tag) && child.value === to);
+      if (!linkTags.has(child.tag)) return !(targets.has(record.id) && ['ASSO', 'ALIA'].includes(child.tag) && child.value === record.id);
       const key = `${child.tag} ${child.value}`;
       if (!seen.has(key)) return seen.set(key, child);
       const twin = seen.get(key);
@@ -100,16 +139,9 @@ function redirect(roots, from, to) {
   }
 }
 
-function mergeFamilies(project, keptId, otherId) {
-  const { roots, records, addParent, addChild } = editableCopy(project);
-  const kept = records.get(keptId);
-  const other = records.get(otherId);
-  // Older files may name members only on their own record: write them on the family first.
-  for (const id of [keptId, otherId].flatMap(family => [...project.families.get(family).parents])) addParent(kept, id);
-  for (const id of project.families.get(otherId).children) addChild(kept, id);
-  roots.splice(roots.indexOf(other), 1);
-  redirect(roots, otherId, keptId);
-  const facts = other.children.filter(child => !memberTags.has(child.tag));
+/** Adds the events, notes and sources of a couple to those of the other record of the same couple. */
+export function mergeCouple(kept, other) {
+  const facts = other.children.filter(child => !memberTags.has(child.tag) && !(['CHAN', 'RIN'].includes(child.tag) && first(kept, child.tag)));
   for (const tag of new Set(facts.map(child => child.tag))) {
     const mine = kept.children.filter(child => child.tag === tag);
     const theirs = facts.filter(child => child.tag === tag);
@@ -118,13 +150,25 @@ function mergeFamilies(project, keptId, otherId) {
       mine.forEach((child, index) => absorb(child, theirs[index]));
     } else for (const child of theirs) absorbChild(kept, child);
   }
+}
+
+function mergeFamilies(project, keptId, otherId) {
+  const { roots, records, addParent, addChild } = editableCopy(project);
+  const kept = records.get(keptId);
+  const other = records.get(otherId);
+  // Older files may name members only on their own record: write them on the family first.
+  for (const id of [keptId, otherId].flatMap(family => [...project.families.get(family).parents])) addParent(kept, id);
+  for (const id of project.families.get(otherId).children) addChild(kept, id);
+  roots.splice(roots.indexOf(other), 1);
+  redirect(roots, new Map([[otherId, keptId]]));
+  mergeCouple(kept, other);
   return buildProject(roots);
 }
 
 const within = (a, b) => [...a].every(id => b.has(id));
 
 // Families of the two records that turn out to be one: same couple, or an incomplete version of it.
-function sameFamily(project, id, familyA, familyB) {
+export function sameFamily(project, id, familyA, familyB) {
   const [a, b] = [project.families.get(familyA), project.families.get(familyB)];
   if (!a || !b || a === b) return false;
   const nested = within(a.parents, b.parents) || within(b.parents, a.parents);
@@ -148,27 +192,22 @@ export function mergeError(project, keepId, dropId) {
 }
 
 /**
- * Merges the record dropId into keepId. choices: { [row key]: 0 (kept record) | 1 (other record) }.
- * Returns { project, id, rows, warnings }, rows being what the two records say, side by side:
- * [{ key, label, values: [text, text], conflict, suggested }].
+ * Adds the record of a person to another one, in place. choose(row) returns 1 to take the other value of a row in conflict.
+ * Returns what the two records say, side by side: [{ key, tag, label, values: [text, text], raw, conflict, suggested }].
  */
-export function mergePeople(project, keepId, dropId, choices = {}) {
-  const error = mergeError(project, keepId, dropId);
-  if (error) throw new Error(error);
-  const { roots, records } = editableCopy(project);
-  const kept = records.get(keepId);
-  const other = records.get(dropId);
+export function mergeRecords(kept, other, { placesReversed, choose = row => row.suggested }) {
   const rows = [];
 
   const show = (tag, node) => !node ? '' : tag === 'DATE' ? formatGedcomDate(node.value.trim())
-    : tag === 'PLAC' ? formatPlace(node.value, project.placesReversed) : tag === 'SEX' ? sexNames[node.value.trim()] ?? node.value.trim() : clean(node.value);
+    : tag === 'PLAC' ? formatPlace(node.value, placesReversed) : tag === 'SEX' ? sexNames[node.value.trim()] ?? node.value.trim() : clean(node.value);
   function row(key, label, tag, own, theirs) {
     const values = [show(tag, own), show(tag, theirs)];
     if (!values[0] && !values[1]) return false;
     const conflict = Boolean(values[0] && values[1]) && !sameText(tag, own.value, theirs.value);
     const suggested = !values[0] || conflict && precision(tag, theirs.value) > precision(tag, own.value) ? 1 : 0;
-    rows.push({ key, label, values, conflict, suggested });
-    return (conflict ? choices[key] ?? suggested : suggested) === 1;
+    const item = { key, tag, label, values, raw: [own, theirs].map(node => node?.value.trim() ?? ''), conflict, suggested };
+    rows.push(item);
+    return (conflict ? choose(item) : suggested) === 1;
   }
 
   // Name and sex.
@@ -209,9 +248,21 @@ export function mergePeople(project, keepId, dropId, choices = {}) {
     if (child.tag === 'FAMC' || child.tag === 'FAMS') kept.children.push(child);
     else absorbChild(kept, child);
   }
+  return rows;
+}
 
+/**
+ * Merges the record dropId into keepId. choices: { [row key]: 0 (kept record) | 1 (other record) }.
+ * Returns { project, id, rows, warnings }, with the rows of mergeRecords.
+ */
+export function mergePeople(project, keepId, dropId, choices = {}) {
+  const error = mergeError(project, keepId, dropId);
+  if (error) throw new Error(error);
+  const { roots, records } = editableCopy(project);
+  const other = records.get(dropId);
+  const rows = mergeRecords(records.get(keepId), other, { placesReversed: project.placesReversed, choose: row => choices[row.key] ?? row.suggested });
   roots.splice(roots.indexOf(other), 1);
-  redirect(roots, dropId, keepId);
+  redirect(roots, new Map([[dropId, keepId]]));
   let merged = buildProject(roots);
   for (const own of project.people.get(keepId).families) {
     for (const theirs of project.people.get(dropId).families) {

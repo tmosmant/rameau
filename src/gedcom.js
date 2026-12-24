@@ -1,5 +1,6 @@
 import { dateWords, linkDate } from './date-words.js';
 import { formatCount, t } from './i18n.js';
+import { standardDate } from './standard-date.js';
 import { describeCalendars, gregorianYears } from './calendars.js';
 
 export const fieldLabels = {
@@ -44,7 +45,7 @@ const gedcomMonths = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'S
 const dateTerms = { ...Object.fromEntries(gedcomMonths.map((code, index) => [code, dateWords.months[index]])), ...dateWords.terms };
 
 export function formatGedcomDate(value) {
-  return linkDate(describeCalendars(value).replace(/\([^)]*\)|@[^@]+@|\b[A-Z]{2,4}\b|\b0(\d)(?= [A-Z]{3}\b)/g,
+  return linkDate(describeCalendars(standardDate(value)).replace(/\([^)]*\)|@[^@]+@|\b[A-Z]{2,4}\b|\b0(\d)(?= [A-Z]{3}\b)/g,
     (term, day) => day ?? dateTerms[term] ?? term));
 }
 
