@@ -43,7 +43,7 @@ test('every screen has an address that leads back to it', () => {
     '/partage': [{ name: 'share' }], '/export': [{ name: 'export' }], '/acte': [{ name: 'act' }], '/reglages': [{ name: 'settings' }],
     '/raccourcis': [{ name: 'shortcuts' }], '/nouveautes': [{ name: 'news' }], '/arbres': [{ name: 'trees' }], '/compte': [{ name: 'account' }],
     '/connexion': [{ name: 'signin' }], '/inscription': [{ name: 'signup' }], '/securite': [{ name: 'security' }],
-    '/administration': [{ name: 'admin' }],
+    '/admin': [{ name: 'admin' }],
   };
   for (const [end, stack] of Object.entries(windows)) {
     const address = `/arbre/exemple${end}`;

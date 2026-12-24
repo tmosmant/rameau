@@ -13,7 +13,7 @@ const localPrefix = 'local-';
 const simple = {
   settings: 'reglages', trees: 'arbres', account: 'compte', shortcuts: 'raccourcis', news: 'nouveautes',
   share: 'partage', export: 'export', rename: 'renommer', act: 'acte', import: 'import', new: 'nouvelle-personne', print: 'impression',
-  signin: 'connexion', signup: 'inscription', security: 'securite', admin: 'administration',
+  signin: 'connexion', signup: 'inscription', security: 'securite', admin: 'admin',
 };
 const toolTabs = { dates: 'dates', kinship: 'parente', checks: 'verification', leads: 'a-chercher', lists: 'listes', stats: 'statistiques', history: 'historique' };
 const listKinds = { names: 'noms', places: 'lieux', jobs: 'metiers' };

@@ -27,24 +27,24 @@ test('the administrator finds the dashboard in the account menu', async ({ page 
   await page.goto('/arbre/exemple');
   await page.locator('#account').click();
   await page.getByRole('menuitem', { name: 'Tableau de bord' }).click();
-  await expect(page).toHaveURL(/\/administration$/);
+  await expect(page).toHaveURL(/\/admin$/);
   const dialog = page.getByRole('dialog', { name: 'Tableau de bord' });
   await expect(dialog).toContainText('3 comptes');
-  await expect(dialog).toContainText('2 actifs');
+  await expect(dialog).toContainText('2 personnes ont utilisé');
   await expect(dialog.locator('.day-chart li')).toHaveCount(30);
   await dialog.locator('.day-chart li').last().hover();
   await expect(dialog.locator('[data-day-note]')).toContainText('jeudi 24 décembre');
-  await dialog.getByRole('button', { name: 'Fermer' }).click();
+  await dialog.getByRole('button', { name: 'Retour' }).click();
   await expect(page).toHaveURL(/\/arbre\/exemple$/);
   await page.setViewportSize({ width: 390, height: 800 });
-  await page.goto('/administration');
+  await page.goto('/admin');
   await expect(dialog).toContainText('jean@example.org');
-  expect(await dialog.locator('.sheet-body').evaluate(body => body.scrollWidth - body.clientWidth)).toBe(0);
+  expect(await dialog.locator('.admin-scroll').evaluate(body => body.scrollWidth - body.clientWidth)).toBe(0);
 });
 
 test('nobody else sees the dashboard', async ({ page }) => {
   await signIn(page, false);
-  await page.goto('/administration');
+  await page.goto('/admin');
   await expect(page.locator('#file-status')).toHaveText('Cet écran n’est pas disponible.');
   await expect(page.locator('#admin-dialog')).toBeHidden();
   await page.locator('#account').click();
