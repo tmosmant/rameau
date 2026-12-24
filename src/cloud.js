@@ -191,8 +191,9 @@ export async function listShares(id) {
   return (await request(`/api/trees/${serverId(id)}/shares`)).json();
 }
 
-export async function shareTree(id, email) {
-  return (await request(`/api/trees/${serverId(id)}/shares`, { method: 'POST', body: { email } })).json();
+/** Shares a tree with an address, or changes what it may do: role is 'reader' or 'editor'. */
+export async function shareTree(id, email, role) {
+  return (await request(`/api/trees/${serverId(id)}/shares`, { method: 'POST', body: { email, role } })).json();
 }
 
 export async function unshareTree(id, email) {

@@ -193,7 +193,7 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
       ${optional.length ? `<div class="card-more"><span>${t`Préciser`}</span>${optional.map(([key, label]) =>
         `<button type="button" class="chip" data-open-name="${key}">${icon('plus')}${label}</button>`).join('')}</div>` : ''}
       <label class="confidential-choice"><input type="checkbox" data-confidential aria-describedby="confidential-hint"${state.form.confidential ? ' checked' : ''}>
-        <span><strong>${t`Fiche confidentielle`}</strong><small id="confidential-hint">${t`Les personnes avec qui tu partages l’arbre ne la voient pas. Elle est aussi retirée de l’export pour partager.`}</small></span></label>`;
+        <span><strong>${t`Fiche confidentielle`}</strong><small id="confidential-hint">${t`Les personnes en lecture seule ne la voient pas. Elle est aussi retirée de l’export pour partager.`}</small></span></label>`;
   }
 
   function noteRow(note, index, notes) {

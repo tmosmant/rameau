@@ -1,5 +1,5 @@
 // API de Rameau : comptes (email et mot de passe, voir auth.js), arbres enregistrés dans D1,
-// partage en lecture seule, photos et documents dans R2.
+// partage (lecture seule ou total), photos et documents dans R2.
 // Les ressources statiques (dist/) sont servies par Cloudflare ; seul /api/* passe par ce Worker.
 import { buildProject, parseGedcom } from '../src/gedcom.js';
 import { exportGedcom } from '../src/person-editor.js';
@@ -40,28 +40,30 @@ async function treeAccess(env, user, id) {
   if (!tree) return null;
   const { owner_id: ownerId, people, ...meta } = tree;
   if (ownerId === user.id) return { ...meta, people, role: 'owner' };
-  // Un invité ne reçoit pas le nombre de fiches : il compterait celles qui lui sont cachées.
   // Les partages se font par adresse : il faut l'avoir prouvée (code reçu par email) pour en profiter.
   if (!user.verified) return null;
-  const share = await env.DB.prepare('SELECT 1 AS found FROM tree_shares WHERE tree_id = ? AND email = ?').bind(id, user.email).first();
+  const share = await env.DB.prepare('SELECT role FROM tree_shares WHERE tree_id = ? AND email = ?').bind(id, user.email).first();
   if (!share) return null;
   // nodes : lu par les pages ouvertes avant la fin des droits sur une seule fiche, qui plantent sans lui.
-  return { ...meta, role: 'reader', nodes: [] };
+  // En lecture seule, le nombre de fiches n'est pas donné : il compterait celles qui sont cachées.
+  return { ...meta, ...share.role === 'editor' && { people }, role: share.role, nodes: [] };
 }
 
-async function requireTree(env, user, id, owner = false) {
+/** needed : le droit qu'il faut au moins, 'reader' (voir), 'editor' (partage total) ou 'owner' (partager, renommer, supprimer). */
+async function requireTree(env, user, id, needed = 'reader') {
   const tree = await treeAccess(env, user, id);
   // Un arbre auquel on n'a pas accès est présenté comme inexistant.
-  if (!tree || (owner && tree.role !== 'owner')) throw new HttpError(404, 'Cet arbre est introuvable.');
+  if (!tree || (needed === 'owner' && tree.role !== 'owner')) throw new HttpError(404, 'Cet arbre est introuvable.');
+  if (needed === 'editor' && tree.role === 'reader') throw new HttpError(403, 'Cet arbre est partagé avec toi en lecture seule.');
   return tree;
 }
 
 async function listTrees(env, user) {
   const [owned, shared] = await Promise.all([
     env.DB.prepare(`SELECT ${treeColumns} FROM trees t WHERE t.owner_id = ? ORDER BY t.updated_at DESC`).bind(user.id).all(),
-    env.DB.prepare(`SELECT t.id, t.name, t.revision, t.updated_at AS updatedAt, u.email AS owner
-      FROM trees t JOIN users u ON u.id = t.owner_id
-      WHERE t.owner_id <> ?2 AND t.id IN (SELECT tree_id FROM tree_shares WHERE email = ?1)
+    env.DB.prepare(`SELECT t.id, t.name, t.revision, t.updated_at AS updatedAt, u.email AS owner, s.role
+      FROM tree_shares s JOIN trees t ON t.id = s.tree_id JOIN users u ON u.id = t.owner_id
+      WHERE s.email = ?1 AND t.owner_id <> ?2
       ORDER BY t.updated_at DESC`).bind(user.email, user.id).all(),
   ]);
   // Sans adresse prouvée, on dit seulement combien d'arbres attendent la confirmation.
@@ -145,7 +147,7 @@ async function readTreeGedcom(env, user, id) {
   const tree = await requireTree(env, user, id);
   let gedcom;
   let revision;
-  if (tree.role === 'owner') {
+  if (tree.role !== 'reader') {
     const row = await env.DB.prepare('SELECT gedcom, revision FROM trees WHERE id = ?').bind(id).first();
     [gedcom, revision] = [new Uint8Array(row.gedcom), row.revision];
   } else {
@@ -158,7 +160,7 @@ async function readTreeGedcom(env, user, id) {
 
 // --- Données confidentielles ---------------------------------------------------
 
-// Ce que le fichier marque confidentiel (RESN) ne quitte jamais le serveur pour un invité.
+// Ce que le fichier marque confidentiel (RESN) ne quitte jamais le serveur pour un invité en lecture seule.
 // Préparer sa copie coûte du calcul : les dernières restent en mémoire.
 const guestCopies = new Map();
 const keptGuestCopies = 4;
@@ -225,41 +227,41 @@ async function writeTree(env, user, id, revision, gedcom, people, entry) {
   return false;
 }
 
-// L'historique contient des valeurs effacées et les adresses des participants : seul le propriétaire le voit.
+// L'historique contient des valeurs effacées et les adresses des participants : il faut pouvoir modifier l'arbre pour le voir.
 async function listChanges(env, user, id) {
-  await requireTree(env, user, id, true);
+  await requireTree(env, user, id, 'editor');
   const { results } = await env.DB.prepare(`SELECT revision, author, action, subject, undoes, created_at AS at
     FROM tree_changes WHERE tree_id = ? ORDER BY revision DESC`).bind(id).all();
   return json({ changes: results });
 }
 
 async function readChange(env, user, id, revision) {
-  await requireTree(env, user, id, true);
+  await requireTree(env, user, id, 'editor');
   const row = await env.DB.prepare('SELECT change FROM tree_changes WHERE tree_id = ? AND revision = ?').bind(id, Number(revision)).first();
   if (!row) throw new HttpError(404, 'Cette modification n’est plus dans l’historique.');
   return new Response(new Uint8Array(row.change), { headers: { 'Content-Type': 'application/gzip' } });
 }
 
 async function replaceTreeGedcom(request, env, user, id) {
-  await requireTree(env, user, id, true);
+  await requireTree(env, user, id, 'editor');
   const url = new URL(request.url);
   const revision = Number.parseInt(url.searchParams.get('revision'), 10);
   const { gedcom, entry } = await readTreeBody(request);
   if (!await writeTree(env, user, id, revision, gedcom, peopleCount(url.searchParams.get('people')), entry)) {
-    throw new HttpError(409, 'Cet arbre a été modifié entre-temps, sur un autre appareil ou dans un autre onglet. Recharge-le avant de continuer.');
+    throw new HttpError(409, 'Cet arbre a été modifié entre-temps, par toi ailleurs ou par une autre personne. Recharge-le avant de continuer.');
   }
   return json(await requireTree(env, user, id));
 }
 
 async function renameTree(request, env, user, id) {
-  await requireTree(env, user, id, true);
+  await requireTree(env, user, id, 'owner');
   const name = treeName((await readJson(request)).name);
   await env.DB.prepare('UPDATE trees SET name = ? WHERE id = ?').bind(name, id).run();
   return json(await requireTree(env, user, id));
 }
 
 async function deleteTree(env, user, id) {
-  await requireTree(env, user, id, true);
+  await requireTree(env, user, id, 'owner');
   await deleteAllFiles(env, id);
   // Tant qu'un fichier est compté, l'arbre reste : sinon ce fichier resterait dans R2 sans être compté.
   // Partages et historique partent avec l'arbre (ON DELETE CASCADE).
@@ -296,7 +298,7 @@ async function eraseFiles(env, id, rows) {
 
 async function putFile(request, env, user, id, name) {
   requireFiles(env, name);
-  await requireTree(env, user, id, true);
+  const tree = await requireTree(env, user, id, 'editor');
   const tooBig = () => new HttpError(413, 'Ce fichier est trop volumineux (10 Mo maximum).');
   if (Number(request.headers.get('Content-Length')) > maxFileBytes) throw tooBig();
   const bytes = new Uint8Array(await request.arrayBuffer());
@@ -307,14 +309,17 @@ async function putFile(request, env, user, id, name) {
   // La place est réservée en une seule écriture : des envois simultanés ne dépassent pas les limites.
   const now = Date.now();
   const reserved = await env.DB.prepare(`INSERT INTO tree_files (tree_id, name, type, size, created_at)
-    SELECT ?1, ?2, ?3, ?4, ?5 FROM (SELECT coalesce(sum(f.size), 0) AS total, coalesce(sum(CASE WHEN t.owner_id = ?6 THEN f.size END), 0) AS account
+    SELECT ?1, ?2, ?3, ?4, ?5 FROM (SELECT coalesce(sum(f.size), 0) AS total, coalesce(sum(CASE WHEN t.owner_id = (SELECT owner_id FROM trees WHERE id = ?1) THEN f.size END), 0) AS account
       FROM tree_files f JOIN trees t ON t.id = f.tree_id)
-    WHERE account + ?4 <= ?7 AND total + ?4 <= ?8 ON CONFLICT DO NOTHING`)
-    .bind(id, name, uploading, bytes.length, now, user.id, maxAccountFileBytes, env.PREVIEW ? maxPreviewFileBytes : maxTotalFileBytes).run();
+    WHERE account + ?4 <= ?6 AND total + ?4 <= ?7 ON CONFLICT DO NOTHING`)
+    .bind(id, name, uploading, bytes.length, now, maxAccountFileBytes, env.PREVIEW ? maxPreviewFileBytes : maxTotalFileBytes).run();
   if (!reserved.meta.changes) {
     if (await fileRow(env, id, name)) throw new HttpError(400, 'Ce fichier existe déjà.');
-    const account = await env.DB.prepare('SELECT coalesce(sum(f.size), 0) AS size FROM tree_files f JOIN trees t ON t.id = f.tree_id WHERE t.owner_id = ?').bind(user.id).first();
-    if (account.size + bytes.length > maxAccountFileBytes) throw new HttpError(413, 'Ton compte a atteint 1 Go de photos et documents. Supprimes-en avant d’en ajouter.');
+    const account = await env.DB.prepare('SELECT coalesce(sum(f.size), 0) AS size FROM tree_files f JOIN trees t ON t.id = f.tree_id WHERE t.owner_id = (SELECT owner_id FROM trees WHERE id = ?)').bind(id).first();
+    if (account.size + bytes.length > maxAccountFileBytes) {
+      throw new HttpError(413, tree.role === 'owner' ? 'Ton compte a atteint 1 Go de photos et documents. Supprimes-en avant d’en ajouter.'
+        : 'Le compte de la personne qui partage cet arbre a atteint 1 Go de photos et documents.');
+    }
     throw new HttpError(507, 'L’espace de stockage des photos de Rameau est plein.');
   }
   try {
@@ -335,7 +340,7 @@ async function putFile(request, env, user, id, name) {
 async function readFile(env, user, id, name) {
   requireFiles(env, name);
   const tree = await requireTree(env, user, id);
-  if (tree.role !== 'owner') {
+  if (tree.role === 'reader') {
     const { files } = await guestCopy(env, id);
     if (files && !files.has(name)) throw new HttpError(404, 'Ce fichier est introuvable.');
   }
@@ -349,7 +354,7 @@ async function readFile(env, user, id, name) {
 
 async function deleteFile(env, user, id, name) {
   requireFiles(env, name);
-  await requireTree(env, user, id, true);
+  await requireTree(env, user, id, 'editor');
   const row = await fileRow(env, id, name);
   if (row && isUploading(row)) throw uploadInProgress();
   if (row) await eraseFiles(env, id, [row]);
@@ -365,25 +370,26 @@ async function deleteAllFiles(env, id) {
 // --- Partage -----------------------------------------------------------------
 
 async function listShares(env, id) {
-  const { results } = await env.DB.prepare('SELECT email FROM tree_shares WHERE tree_id = ? ORDER BY created_at').bind(id).all();
-  return json({ readers: results.map(row => row.email) });
+  const { results } = await env.DB.prepare('SELECT email, role FROM tree_shares WHERE tree_id = ? ORDER BY created_at').bind(id).all();
+  return json({ people: results });
 }
 
-async function addReader(request, env, user, id) {
-  await requireTree(env, user, id, true);
-  const email = normalizeEmail((await readJson(request)).email);
+/** Partage l'arbre avec une adresse, ou change son droit : 'reader' (lecture seule) ou 'editor' (partage total). */
+async function share(request, env, user, id) {
+  await requireTree(env, user, id, 'owner');
+  const { email: address, role = 'reader' } = await readJson(request);
+  const email = normalizeEmail(address);
+  if (!['reader', 'editor'].includes(role)) throw new HttpError(400, 'Requête illisible.');
   if (email === user.email) throw new HttpError(400, 'Tu as déjà accès à tes propres arbres.');
-  const existing = await env.DB.prepare('SELECT 1 AS found FROM tree_shares WHERE tree_id = ? AND email = ?').bind(id, email).first();
-  if (!existing) {
-    const { total } = await env.DB.prepare('SELECT count(*) AS total FROM tree_shares WHERE tree_id = ?').bind(id).first();
-    if (total >= maxSharesPerTree) throw new HttpError(400, 'Cet arbre est déjà partagé avec trop de personnes.');
-    await env.DB.prepare('INSERT INTO tree_shares (tree_id, email, created_at) VALUES (?, ?, ?)').bind(id, email, Date.now()).run();
-  }
+  const { others } = await env.DB.prepare('SELECT count(*) AS others FROM tree_shares WHERE tree_id = ? AND email <> ?').bind(id, email).first();
+  if (others >= maxSharesPerTree) throw new HttpError(400, 'Cet arbre est déjà partagé avec trop de personnes.');
+  await env.DB.prepare(`INSERT INTO tree_shares (tree_id, email, role, created_at) VALUES (?, ?, ?, ?)
+    ON CONFLICT (tree_id, email) DO UPDATE SET role = excluded.role`).bind(id, email, role, Date.now()).run();
   return listShares(env, id);
 }
 
-async function removeReader(env, user, id, email) {
-  await requireTree(env, user, id, true);
+async function unshare(env, user, id, email) {
+  await requireTree(env, user, id, 'owner');
   await env.DB.prepare('DELETE FROM tree_shares WHERE tree_id = ? AND email = ?').bind(id, normalizeEmail(email)).run();
   return listShares(env, id);
 }
@@ -477,10 +483,10 @@ async function route(request, env) {
       if (method === 'PUT') return replaceTreeGedcom(request, env, user, id);
     }
     if (section === '/shares') {
-      if (!extra && method === 'GET') return (await requireTree(env, user, id, true), listShares(env, id));
-      if (!extra && method === 'POST') return addReader(request, env, user, id);
+      if (!extra && method === 'GET') return (await requireTree(env, user, id, 'owner'), listShares(env, id));
+      if (!extra && method === 'POST') return share(request, env, user, id);
       // L'adresse vient dans le corps : une URL se retrouve dans les logs et les alertes.
-      if (!extra && method === 'DELETE') return removeReader(env, user, id, (await readJson(request)).email);
+      if (!extra && method === 'DELETE') return unshare(env, user, id, (await readJson(request)).email);
     }
     if (section === '/changes' && method === 'GET') {
       if (!extra) return listChanges(env, user, id);

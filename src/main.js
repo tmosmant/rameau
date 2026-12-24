@@ -58,6 +58,7 @@ const icon = name => icons[`/node_modules/lucide-static/icons/${name}.svg`] || '
 const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 const normalize = text => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('fr');
+const shareRoles = { reader: t`Lecture seule`, editor: t`Partage total` };
 const peopleCount = count => tn(count, '{n} personne', '{n} personnes');
 
 const fields = {
@@ -186,7 +187,7 @@ document.querySelector('#app').innerHTML = `
       <div class="editor-heading">
         <h2 id="profile-title"></h2>
         <p id="profile-meta" class="sheet-meta"></p>
-        <p id="profile-confidential" class="confidential-mark" title="${t`Cachée aux personnes avec qui tu partages l’arbre`}" hidden>${icon('eye-off')} ${t`Confidentielle`}</p>
+        <p id="profile-confidential" class="confidential-mark" title="${t`Cachée aux personnes en lecture seule`}" hidden>${icon('eye-off')} ${t`Confidentielle`}</p>
       </div>
       <button id="profile-center" class="secondary" type="button" aria-label="${t`Centrer l’arbre sur cette personne`}" title="${t`Centrer l’arbre sur cette personne`}">${icon('network')} <span>${t`Centrer l’arbre`}</span></button>
       <button id="profile-kinship" class="secondary" type="button" aria-label="${t`Chercher un lien de parenté avec cette personne`}" title="${t`Chercher un lien de parenté avec cette personne`}">${icon('waypoints')} <span>${t`Parenté`}</span></button>
@@ -311,19 +312,21 @@ document.querySelector('#app').innerHTML = `
       <button id="close-share" class="icon-button" type="button" aria-label="${t`Fermer`}">${icon('x')}</button>
     </header>
     <div class="sheet-body">
-      <p>${t`Les personnes que tu ajoutes voient tout l’arbre et peuvent l’exporter, sans le modifier.`} <span id="share-confidential" hidden>${t`Les données marquées confidentielles leur restent cachées.`}</span></p>
       <form id="share-form">
         <label for="share-email">${t`Adresse email de la personne`}</label>
-        <div class="share-form">
-          <input id="share-email" name="email" type="email" autocomplete="off" placeholder="${t`adresse@exemple.fr`}" aria-describedby="share-error" required>
-          <button class="import" type="submit">${t`Partager`}</button>
-        </div>
+        <input id="share-email" name="email" type="email" autocomplete="off" placeholder="${t`adresse@exemple.fr`}" aria-describedby="share-error" required>
+        <fieldset>
+          <legend>${t`Ce qu’elle peut faire`}</legend>
+          <label class="choice"><input type="radio" name="role" value="reader" checked><span><strong>${shareRoles.reader}</strong><small>${t`Voir l’arbre et l’exporter, sans le modifier. Les données confidentielles lui sont cachées.`}</small></span></label>
+          <label class="choice"><input type="radio" name="role" value="editor"><span><strong>${shareRoles.editor}</strong><small>${t`Tout voir, même les données confidentielles, et modifier les fiches et les photos.`}</small></span></label>
+        </fieldset>
+        <button class="import" type="submit">${t`Partager`}</button>
       </form>
       <p id="share-error" class="form-error" role="alert"></p>
       <p id="share-status" role="status"></p>
       <section id="share-people" class="sheet-section">
-        <h3>${t`Qui voit cet arbre`}</h3>
-        <ul id="share-readers" class="share-list"></ul>
+        <h3>${t`Partagé avec`}</h3>
+        <ul id="share-list" class="share-list"></ul>
         <div id="share-link" hidden>
           <p>${t`Rameau n’envoie pas d’email : donne-leur le lien de l’arbre. Il s’ouvre en se connectant avec l’adresse indiquée ici.`}</p>
           <button type="button" class="secondary" data-copy-link></button>
@@ -417,16 +420,17 @@ let demoActive = true;
 let storingImport = false;
 let account = null;
 
-// A shared tree is read-only: only its owner changes it.
+// A tree is shared to be read, or to be changed too. Sharing, renaming and deleting stay with its owner.
 // Offline, online trees are read from the copy kept on this device.
-const canEdit = () => !activeTree?.cloud || (activeTree.role === 'owner' && !activeTree.offline);
+const canEdit = () => !activeTree?.cloud || (activeTree.role !== 'reader' && !activeTree.offline);
+const canShare = () => Boolean(activeTree?.cloud) && activeTree.role === 'owner' && !activeTree.offline;
 
 function treeStatus() {
   if (!activeTree) return demoActive ? t`Exemple` : t`Pas encore enregistré`;
   if (!activeTree.cloud) return t`Enregistré sur cet appareil`;
   if (activeTree.offline) return t`Copie hors ligne · lecture seule`;
   if (activeTree.role === 'owner') return t`Enregistré dans ton compte`;
-  return t`Partagé par ${activeTree.owner} · lecture seule`;
+  return activeTree.role === 'editor' ? t`Partagé par ${activeTree.owner} · tu peux le modifier` : t`Partagé par ${activeTree.owner} · lecture seule`;
 }
 
 function renderPermissions() {
@@ -1862,7 +1866,7 @@ async function fillTreeMenu() {
   const cloudRows = cloud.owned.map(tree => treeItem(tree, !cloud.offline));
   const sharedRows = cloud.shared.map(tree => item({
     attrs: `data-tree="${html(tree.id)}"`, checked: tree.id === activeTree?.id, title: tree.name,
-    detail: t`de ${tree.owner} · lecture seule`,
+    detail: tree.role === 'editor' ? t`de ${tree.owner} · tu peux le modifier` : t`de ${tree.owner} · lecture seule`,
   }));
   const rows = trees.map(tree => treeItem(tree, true));
   if (!activeTree && !demoActive) {
@@ -1881,7 +1885,7 @@ async function fillTreeMenu() {
   const actions = [
     canEdit() && entry('data-act', 'scan-text', t`Compléter avec un acte…`),
     activeTree && !activeTree.cloud && account && !account.offline && entry('data-upload', 'cloud', t`Copier dans mon compte`, t`Pour le retrouver partout et le partager.`),
-    activeTree?.cloud && canEdit() && entry('data-share', 'share-2', t`Partager…`),
+    canShare() && entry('data-share', 'share-2', t`Partager…`),
     entry('data-export', 'download', t`Exporter…`),
   ].filter(Boolean);
   // The example is not one of the trees shared by someone.
@@ -1914,7 +1918,7 @@ treeMenu.addEventListener('click', event => {
   if (choice.hasAttribute('data-upload')) uploadActiveTree();
 });
 // The example cannot be renamed, nor can a tree shared by someone else.
-const canRename = () => !demoActive && !storingImport && canEdit();
+const canRename = () => !demoActive && !storingImport && (!activeTree?.cloud || canShare());
 const renameDialog = $('#rename-dialog');
 const renameInput = $('#rename-name');
 let renaming = false;
@@ -2560,19 +2564,24 @@ $('#new-person').onclick = () => openEditor();
 $('#open-active').onclick = () => openPerson(activePersonId(), true, false);
 $('#edit-active').onclick = () => openEditor(activePersonId());
 const shareDialog = $('#share-dialog');
-// The addresses that see the tree, or null until they are known.
-let readers = null;
+// Who sees the tree: [{ email, role }], or null until it is known.
+let shares = null;
 let changingShares = false;
 
 function renderShares() {
   $('#share-tree-name').textContent = `« ${activeTree.name} »`;
-  $('#share-people').hidden = !readers;
-  $('#share-readers').innerHTML = readers?.map(email => `<li><span>${html(email)}</span>
-    <button type="button" class="secondary" data-unshare="${html(email)}" aria-label="${html(t`Retirer ${email}`)}">${t`Retirer`}</button></li>`).join('')
-    || `<li class="share-empty">${t`Toi seulement.`}</li>`;
-  $('#share-link').hidden = !readers?.length;
+  $('#share-people').hidden = !shares;
+  $('#share-list').innerHTML = shares?.map(({ email, role }) => `<li><span>${html(email)}</span>
+      <div><select data-share-role="${html(email)}" aria-label="${html(t`Droit de ${email}`)}">${Object.entries(shareRoles).map(([value, label]) =>
+        `<option value="${value}"${value === role ? ' selected' : ''}>${label}</option>`).join('')}</select>
+      <button type="button" class="secondary" data-unshare="${html(email)}" aria-label="${html(t`Retirer ${email}`)}">${t`Retirer`}</button></div></li>`).join('')
+    || `<li class="share-empty">${t`Personne pour l’instant.`}</li>`;
+  $('#share-link').hidden = !shares?.length;
   $('[data-copy-link]').innerHTML = `${icon('copy')} ${t`Copier le lien`}`;
 }
+
+/** What someone may do now, in one sentence. */
+const shareResult = (email, role) => html(role === 'editor' ? t`${email} peut maintenant voir et modifier tout l’arbre.` : t`${email} peut maintenant voir l’arbre, sans le modifier.`);
 
 /** Runs a change of the sharing, then says what became of it. */
 async function updateShares(action, status = '') {
@@ -2580,12 +2589,13 @@ async function updateShares(action, status = '') {
   changingShares = true;
   $('#share-error').textContent = '';
   try {
-    ({ readers } = await action());
+    shares = (await action()).people;
     renderShares();
     $('#share-status').innerHTML = status;
     return true;
   } catch (error) {
     reportError(error, 'share');
+    renderShares();
     $('#share-status').textContent = '';
     $('#share-error').textContent = error.message || t`Impossible de modifier le partage.`;
     return false;
@@ -2595,9 +2605,7 @@ async function updateShares(action, status = '') {
 }
 
 async function openShares() {
-  if (!activeTree?.cloud || !canEdit()) return;
-  readers = null;
-  $('#share-confidential').hidden = !hasConfidential(data);
+  shares = null;
   $('#share-form').reset();
   renderShares();
   shareDialog.showModal();
@@ -2606,18 +2614,24 @@ async function openShares() {
 $('#close-share').onclick = () => shareDialog.close();
 $('#share-form').addEventListener('submit', async event => {
   event.preventDefault();
-  const input = $('#share-email');
-  const email = input.value.trim();
-  if (await updateShares(() => shareTree(activeTree.id, email), html(t`${email} peut maintenant voir l’arbre.`))) input.value = '';
+  const form = event.currentTarget;
+  const email = form.elements.email.value.trim();
+  const role = form.elements.role.value;
+  if (await updateShares(() => shareTree(activeTree.id, email, role), shareResult(email, role))) form.reset();
+});
+$('#share-list').addEventListener('change', async event => {
+  const { value: role, dataset: { shareRole: email } } = event.target;
+  await updateShares(() => shareTree(activeTree.id, email, role), shareResult(email, role));
+  $(`[data-share-role="${CSS.escape(email)}"]`)?.focus();
 });
 shareDialog.addEventListener('click', async event => {
-  const { unshare, reshare } = event.target.closest('[data-unshare], [data-reshare]')?.dataset ?? {};
+  const { unshare, reshare, role } = event.target.closest('[data-unshare], [data-reshare]')?.dataset ?? {};
   if (unshare) {
-    const undo = `<button type="button" class="link-button" data-reshare="${html(unshare)}">${t`Annuler`}</button>`;
+    const undo = `<button type="button" class="link-button" data-reshare="${html(unshare)}" data-role="${shares.find(({ email }) => email === unshare).role}">${t`Annuler`}</button>`;
     // The button pressed is gone: the way back takes the focus.
     if (await updateShares(() => unshareTree(activeTree.id, unshare), `${html(t`${unshare} ne voit plus l’arbre.`)} ${undo}`)) $('[data-reshare]').focus();
   }
-  if (reshare && await updateShares(() => shareTree(activeTree.id, reshare), html(t`${reshare} peut maintenant voir l’arbre.`))) $('#share-email').focus();
+  if (reshare && await updateShares(() => shareTree(activeTree.id, reshare, role), shareResult(reshare, role))) $('#share-email').focus();
   const copy = event.target.closest('[data-copy-link]');
   if (copy) {
     const link = location.origin + formatRoute({ tree: activeTree.id, view: null, windows: [] });
@@ -2897,7 +2911,7 @@ const screens = {
     close: () => renameDialog.close(),
   },
   export: { element: exportDialog, title: () => t`Exporter`, route: () => ({ name: 'export' }), open: () => openExport(), close: () => exportDialog.close() },
-  share: { element: shareDialog, title: () => t`Partager l’arbre`, route: () => ({ name: 'share' }), open: () => Boolean(activeTree?.cloud && canEdit()) && void openShares(), close: () => shareDialog.close() },
+  share: { element: shareDialog, title: () => t`Partager l’arbre`, route: () => ({ name: 'share' }), open: () => canShare() && void openShares(), close: () => shareDialog.close() },
   settings: { element: dialog, title: () => t`Réglages`, route: () => ({ name: 'settings' }), open: () => openSettings(), close: () => dialog.close() },
   news: { element: newsDialog, title: () => t`Nouveautés`, route: () => ({ name: 'news' }), open: () => openPlain(newsDialog), close: () => newsDialog.close() },
   trees: { element: treeMenu, title: () => t`Mes arbres`, route: () => ({ name: 'trees' }), open: () => openTreeMenu(), close: () => closeTreeMenu() },
