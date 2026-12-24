@@ -11,7 +11,7 @@ import { HttpError, cookieValue, json, normalizeEmail, readJson, safeReturn } fr
 const sessionCookie = 'rameau_session';
 const mfaCookie = 'rameau_mfa';
 const day = 24 * 60 * 60 * 1000;
-const sessionLifetime = 30 * day;
+export const sessionLifetime = 30 * day;
 const challengeLifetime = 5 * 60 * 1000;
 // Après un code reçu par email, on peut choisir un nouveau mot de passe sans l'ancien pendant ce délai.
 const resetWindow = 30 * 60 * 1000;

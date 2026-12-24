@@ -15,9 +15,10 @@ import { profileSections } from './profile-sections.js';
 import { familyOverview } from './kinship.js';
 import { saveEditedPerson } from './family-draft.js';
 import { deleteLocalTree, listLocalTrees, loadLocalTree, renameLocalTree, saveLocalTree } from './local-trees.js';
-import { ConflictError, createCloudTree, currentAccount, deleteCloudTree, downloadFile, extractAct, forgetAccount, isCloudId, listCloudChanges, listCloudTrees, listShares, loadCloudChange, loadCloudTree, removeFile, renameCloudTree, saveCloudTree, searchDeaths, shareTree, signInUrl, transcribeAct, unshareTree, uploadFile } from './cloud.js';
+import { ConflictError, createCloudTree, currentAccount, deleteCloudTree, downloadFile, extractAct, forgetAccount, isCloudId, listCloudChanges, listCloudTrees, listShares, loadCloudChange, loadCloudTree, readDashboard, removeFile, renameCloudTree, saveCloudTree, searchDeaths, shareTree, signInUrl, transcribeAct, unshareTree, uploadFile } from './cloud.js';
 import { createActReader } from './act-view.js';
 import { createAuth } from './auth-view.js';
+import { createAdmin } from './admin-view.js';
 import { emailCodeUrl, signOutAccount } from './account.js';
 import { addMedia, mediaFolder, mediaItems, portraitChoices, portraitOf, storedName, storedNames } from './media.js';
 import { deleteFile, forgetTree, readFile, writeFile } from './media-store.js';
@@ -2811,6 +2812,7 @@ function renderAccount() {
   button.setAttribute('aria-label', button.title);
   renderWelcome();
 }
+const admin = createAdmin({ icon, html, load: readDashboard });
 const accountMenu = $('#account-menu');
 const { open: openAccountMenu, close: closeAccountMenu } = createMenu($('#account'), accountMenu, () => {
   const entry = (attrs, symbol, title) => `<button type="button" role="menuitem" ${attrs}><span class="menu-check">${icon(symbol)}</span><span class="menu-text"><strong>${title}</strong></span></button>`;
@@ -2818,6 +2820,7 @@ const { open: openAccountMenu, close: closeAccountMenu } = createMenu($('#accoun
       ${account.offline ? t`Hors ligne : tes arbres en ligne sont en lecture seule.` : t`Tes arbres en ligne te suivent sur tous tes appareils.`}</p><hr>`
     : `<a role="menuitem" class="menu-link" href="/api/auth/login"><span class="menu-check">${icon('log-in')}</span><span class="menu-text"><strong>${t`Se connecter`}</strong></span></a>`}
     ${account && !account.offline ? entry('data-security', 'shield-check', t`Sécurité du compte`) : ''}
+    ${account?.admin ? entry('data-admin', 'chart-no-axes-column', t`Tableau de bord`) : ''}
     ${entry('data-settings', 'settings-2', t`Réglages`)}
     ${entry('data-news', 'sparkles', t`Nouveautés`)}
     ${entry('data-shortcuts', 'keyboard', t`Raccourcis clavier`)}
@@ -2831,6 +2834,7 @@ accountMenu.addEventListener('click', event => {
   if (choice.hasAttribute('data-news')) openPlain(newsDialog);
   if (choice.hasAttribute('data-shortcuts')) openPlain(shortcutsDialog);
   if (choice.hasAttribute('data-security')) auth.openSecurity();
+  if (choice.hasAttribute('data-admin')) admin.open();
   if (choice.hasAttribute('data-logout')) signOut();
 });
 async function signOut() {
@@ -3045,6 +3049,10 @@ const screens = {
     element: auth.security, title: () => t`Sécurité du compte`, route: () => ({ name: 'security' }),
     open: () => !account ? auth.open('signin') : !account.offline && void auth.openSecurity(), close: () => auth.security.close(),
   },
+  admin: {
+    element: admin.dialog, title: () => t`Tableau de bord`, route: () => ({ name: 'admin' }),
+    open: () => !account ? auth.open('signin') : Boolean(account.admin) && void admin.open(), close: () => admin.dialog.close(),
+  },
   account: { element: accountMenu, title: () => t`Compte`, route: () => ({ name: 'account' }), open: () => openAccountMenu(), close: () => closeAccountMenu() },
 };
 screens.signup = { ...screens.signin, open: () => account ? undefined : auth.open('signup') };
@@ -3091,14 +3099,14 @@ function backAddress() {
   if (waitingRoute) return formatRoute(waitingRoute);
   const route = currentRoute();
   if (route.welcome) return '/';
-  return formatRoute({ ...route, windows: route.windows.filter(item => !isDoor(item) && !['security', 'account', 'trees'].includes(item.name)) });
+  return formatRoute({ ...route, windows: route.windows.filter(item => !isDoor(item) && !['security', 'admin', 'account', 'trees'].includes(item.name)) });
 }
 
 function openDoors(windows) {
   for (const item of windows) {
     if (isDoor(item)) screens[item.name].open(item);
     // The account has nothing to show before signing in.
-    else if (item.name === 'security') auth.open('signin');
+    else if (item.name === 'security' || item.name === 'admin') auth.open('signin');
   }
 }
 
@@ -3223,7 +3231,7 @@ async function start() {
   // Hide the example tree for the instant it takes to know whether to welcome the visitor.
   if (undecided && (!tree || isCloudId(tree))) document.body.classList.add('starting');
   // What is on this device opens at once; the rest once the account is known.
-  const local = !isCloudId(tree) && (tree || !undecided) && !asked.windows.some(item => isDoor(item) || item.name === 'security');
+  const local = !isCloudId(tree) && (tree || !undecided) && !asked.windows.some(item => isDoor(item) || item.name === 'security' || item.name === 'admin');
   if (local) await (asked.welcome ? tree && openSavedTree(tree) : navigation.start(route));
   const [user, hasLocalTree] = await Promise.all([currentAccount(), listLocalTrees().then(trees => trees.length > 0, () => false)]);
   account = user;
