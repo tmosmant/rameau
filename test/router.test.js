@@ -28,7 +28,6 @@ test('every screen has an address that leads back to it', () => {
     '/personne/I1/photo/2': [person('@I1@'), { name: 'photo', id: '@I1@', index: 1 }],
     '/personne/I1/photo-de-profil': [person('@I1@'), { name: 'portrait', id: '@I1@' }],
     '/personne/I1/ajouter/enfant?famille=F3': [person('@I1@'), { name: 'link', id: '@I1@', role: 'child', familyId: '@F3@' }],
-    '/personne/I1/ajouter/parent/nouveau': [person('@I1@'), { name: 'relative', id: '@I1@', role: 'parent', familyId: '' }],
     '/nouvelle-personne': [{ name: 'new' }],
     '/outils/dates?afficher=memoire': [{ name: 'tools', tab: 'dates', filter: 'memory' }],
     '/outils/parente?qui=I2&pour=I1': [{ name: 'tools', tab: 'kinship', a: '@I1@', b: '@I2@' }],
@@ -92,6 +91,10 @@ test('history: filters and form sections replace the entry, forms do not come ba
   assert.equal(historyMove(dates('all'), at({ name: 'tools', tab: 'checks' }), []).type, 'push');
   assert.equal(historyMove(at({ name: 'new' }), at(person('@I9@')), ['/arbre/exemple']).type, 'replace');
   assert.equal(historyMove(at({ name: 'account' }), at({ name: 'settings' }), ['/arbre/exemple']).type, 'replace');
+});
+
+test('an older link to a new relative opens the form that adds them now', () => {
+  assert.deepEqual(read('/arbre/exemple/personne/I1/ajouter/parent/nouveau').windows.at(-1), { name: 'link', id: '@I1@', role: 'parent', familyId: '' });
 });
 
 test('signing in opens over the home page, or over a tree', () => {

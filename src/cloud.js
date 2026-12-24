@@ -110,7 +110,7 @@ export async function listCloudTrees() {
     return {
       offline: true,
       owned: trees.filter(tree => tree.role === 'owner'),
-      shared: trees.filter(tree => tree.role !== 'owner').map(tree => ({ ...tree, nodes: tree.nodes.length })),
+      shared: trees.filter(tree => tree.role !== 'owner'),
     };
   }
 }
@@ -187,12 +187,6 @@ export async function deleteCloudTree(id) {
   await forgetTree(id).catch(() => {});
 }
 
-export async function addCloudRelative(id, { anchorId, role, familyId }, fields) {
-  const response = await request(`/api/trees/${serverId(id)}/relatives`, { method: 'POST', body: { anchorId, role, familyId, fields } });
-  const result = await response.json();
-  return { person: result.person, tree: clientTree(result.tree) };
-}
-
 export async function listShares(id) {
   return (await request(`/api/trees/${serverId(id)}/shares`)).json();
 }
@@ -203,14 +197,6 @@ export async function shareTree(id, email) {
 
 export async function unshareTree(id, email) {
   return (await request(`/api/trees/${serverId(id)}/shares`, { method: 'DELETE', body: { email } })).json();
-}
-
-export async function grantPerson(id, email, person) {
-  return (await request(`/api/trees/${serverId(id)}/grants`, { method: 'POST', body: { email, person } })).json();
-}
-
-export async function revokePerson(id, email, person) {
-  return (await request(`/api/trees/${serverId(id)}/grants`, { method: 'DELETE', body: { email, person } })).json();
 }
 
 /** Reads the images of an act (data URLs). onText receives the text as it comes; resolves to the whole text. */

@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
 import { readZip, writeZip } from '../src/zip.js';
 
@@ -603,4 +604,58 @@ test('a profile shows the years of relatives, and a source on one line', async (
   const profile = page.locator('#person-profile');
   await expect(profile.getByRole('button', { name: 'Père Joseph Rivet' })).toContainText('1890 – 1961');
   await expect(profile.locator('.life-event .datum')).toHaveText(/^\s*Source\s*Registre de 1921\s*$/);
+});
+
+test('a tree is shared whole with an address, and unshared', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const tree = { id: '11111111-1111-4111-8111-111111111111', name: 'Rivet', role: 'owner', revision: 1, people: 5 };
+  let readers = [];
+  await page.route('**/api/me', route => route.fulfill({ json: { user: { email: 'luc@example.org', verified: true, files: false, acts: false } } }));
+  await page.route('**/api/trees', route => route.fulfill({ json: { owned: [tree], shared: [] } }));
+  await page.route('**/api/trees/*/gedcom', route => route.fulfill({ body: gzipSync(gedcom), headers: { 'X-Tree': encodeURIComponent(JSON.stringify(tree)) } }));
+  await page.route('**/api/trees/*/shares', route => {
+    const request = route.request();
+    if (request.method() !== 'GET') {
+      const { email } = request.postDataJSON();
+      if (email === 'luc@example.org') return route.fulfill({ status: 400, json: { error: 'Tu as déjà accès à tes propres arbres.' } });
+      readers = request.method() === 'POST' ? [...readers, email] : readers.filter(reader => reader !== email);
+    }
+    return route.fulfill({ json: { readers } });
+  });
+  await page.goto(`/arbre/${tree.id}/partage`);
+  const dialog = page.getByRole('dialog', { name: 'Partager l’arbre' });
+  await expect(dialog.getByText('Toi seulement.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Copier le lien' })).toBeHidden();
+  const field = dialog.getByLabel('Adresse email de la personne');
+  await field.fill('luc@example.org');
+  await field.press('Enter');
+  await expect(dialog.getByRole('alert')).toHaveText('Tu as déjà accès à tes propres arbres.');
+  await field.fill('anne@example.org');
+  await field.press('Enter');
+  await expect(dialog.getByRole('status')).toHaveText('anne@example.org peut maintenant voir l’arbre.');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await expect(field).toHaveValue('');
+  await dialog.getByRole('button', { name: 'Copier le lien' }).click();
+  await expect(dialog.getByRole('button', { name: 'Lien copié' })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${new URL(page.url()).origin}/arbre/${tree.id}`);
+  await dialog.getByRole('button', { name: 'Retirer anne@example.org' }).click();
+  await expect(dialog.getByRole('status')).toContainText('anne@example.org ne voit plus l’arbre.');
+  await expect(dialog.getByText('Toi seulement.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Annuler' }).click();
+  await expect(dialog.getByRole('listitem')).toContainText('anne@example.org');
+});
+
+test('a shared tree can be read but not changed', async ({ page }) => {
+  const tree = { id: '11111111-1111-4111-8111-111111111111', name: 'Rivet', role: 'reader', owner: 'luc@example.org', revision: 1, nodes: [] };
+  await page.route('**/api/me', route => route.fulfill({ json: { user: { email: 'anne@example.org', verified: true, files: false, acts: false } } }));
+  await page.route('**/api/trees', route => route.fulfill({ json: { owned: [], shared: [tree] } }));
+  await page.route('**/api/trees/*/gedcom', route => route.fulfill({ body: gzipSync(gedcom), headers: { 'X-Tree': encodeURIComponent(JSON.stringify(tree)) } }));
+  await page.goto(`/arbre/${tree.id}/personne/I3`);
+  await expect(page.locator('#tree-status')).toHaveText('Partagé par luc@example.org · lecture seule');
+  const profile = page.locator('#person-profile');
+  await expect(profile.getByText('Parents et fratrie')).toBeVisible();
+  await expect(profile.getByRole('button', { name: /Modifier|Ajouter/ })).toHaveCount(0);
+  await page.goto(`/arbre/${tree.id}/personne/I3/ajouter/enfant/nouveau`);
+  await expect(page.locator('#file-status')).toContainText('Ce lien ne peut pas être ajouté ici.');
+  await expect(page.locator('#person-editor')).toBeHidden();
 });
