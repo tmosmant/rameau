@@ -126,6 +126,8 @@ test('a confirmed profile shows a check in the tree and keeps it in the file', a
   await expect(page.locator('.person-card[data-person="@I3@"] .confirmed-badge')).toBeVisible();
   const text = await exported(page, /Tout l’arbre/);
   expect(text).toContain('1 _CONFIRMED Y');
+  // Closing the export goes back in the history, which would cancel a page load started meanwhile.
+  await page.waitForURL(url => !url.pathname.endsWith('/export'));
   await importTree(page, text);
   await expect(page.locator('.person-card[data-person="@I3@"] .confirmed-badge')).toBeVisible();
 });
