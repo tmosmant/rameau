@@ -157,6 +157,30 @@ test('testing which addresses have an account is slowed down', async () => {
   assert.deepEqual(statuses, [200, ...Array(9).fill(409), 429, 429]);
 });
 
+test('asking to sign in with a passkey is limited per network, and writes nothing past the limit', async () => {
+  const { call, env } = setup();
+  const ask = address => call('/api/auth/passkey/options', { method: 'POST', headers: { 'CF-Connecting-IP': address } });
+  const statuses = [];
+  for (let index = 0; index < 62; index += 1) statuses.push((await ask('192.0.2.7')).status);
+  assert.deepEqual(statuses, [...Array(60).fill(200), 429, 429]);
+  assert.equal(env.DB.raw.prepare('SELECT count(*) AS total FROM auth_challenges').get().total, 60);
+  assert.equal((await ask('192.0.2.8')).status, 200);
+  await env.DB.prepare('UPDATE auth_attempts SET window_start = 0').run();
+  assert.equal((await ask('192.0.2.7')).status, 200);
+});
+
+test('the API serves nothing over plain HTTP, except on this machine', async () => {
+  const { env } = setup();
+  const fetch = (url, init) => worker.fetch(new Request(url, init), env);
+  const read = await fetch('http://rameau.test/api/me?a=1');
+  assert.deepEqual([read.status, read.headers.get('Location')], [301, 'https://rameau.test/api/me?a=1']);
+  const body = JSON.stringify({ email: 'a@example.org', password: passwordKey });
+  const write = await fetch('http://rameau.test/api/auth/signup', { method: 'POST', body, headers: { Origin: 'http://rameau.test' } });
+  assert.equal(write.status, 403);
+  assert.equal(env.DB.raw.prepare('SELECT count(*) AS total FROM users').get().total, 0);
+  assert.equal((await fetch('http://localhost:8787/api/me')).status, 200);
+});
+
 test('an IPv6 connection counts as one network', () => {
   const of = address => network(new Request(origin, { headers: { 'CF-Connecting-IP': address } }));
   assert.equal(of('192.0.2.7'), '192.0.2.7');
@@ -467,9 +491,14 @@ test('the owner alone sees who changed what in an online tree', async () => {
 
   // Old changes are forgotten, and deleting the tree erases its history.
   const insert = env.DB.raw.prepare("INSERT INTO tree_changes SELECT tree_id, ?, author, action, subject, undoes, change, created_at FROM tree_changes WHERE revision = 2");
-  for (let revision = 4; revision < 210; revision++) insert.run(revision);
-  env.DB.raw.exec('UPDATE trees SET revision = 209');
+  for (let revision = 4; revision < 209; revision++) insert.run(revision);
+  env.DB.raw.exec('UPDATE trees SET revision = 208');
+  const stored = () => env.DB.raw.prepare('SELECT count(*) AS total FROM tree_changes').get().total;
+  assert.equal((await put(208, { action: 'edit', subject: 'Louise' })).status, 200);
+  // The cleaning waits for a tenth revision, but the list never shows more than its limit.
+  assert.deepEqual([stored(), (await list(owner)).length], [208, 200]);
   assert.equal((await put(209, { action: 'edit', subject: 'Louise' })).status, 200);
+  assert.equal(stored(), 200);
   const kept = await list(owner);
   assert.deepEqual([kept.length, kept[0].revision, kept.at(-1).revision], [200, 210, 11]);
   await call(path, { method: 'DELETE', cookie: owner });
@@ -625,7 +654,9 @@ test('an account has a limited share of the database', async () => {
   // Past its share of history, the account forgets its oldest changes first, never the latest one.
   const insert = env.DB.raw.prepare("INSERT INTO tree_changes VALUES (?, ?, 'a', 'edit', '', NULL, ?, ?)");
   for (let revision = 100; revision < 106; revision++) insert.run(trees[1].id, revision, heavy(1_800_000), revision);
-  const form = await treeForm(gedcom, { action: 'edit', subject: 'Louise' }, []);
+  // A heavy change is cleaned up at once, whatever its revision.
+  const noise = Buffer.from(crypto.getRandomValues(new Uint8Array(30_000))).toString('base64');
+  const form = await treeForm(gedcom, { action: 'edit', subject: 'Louise' }, [noise]);
   assert.equal((await call(`/api/trees/${trees[0].id}/gedcom?revision=2`, { method: 'PUT', cookie: owner, form })).status, 200);
   assert.deepEqual(env.DB.raw.prepare('SELECT revision FROM tree_changes ORDER BY created_at').all().map(row => row.revision), [101, 102, 103, 104, 105, 3]);
 

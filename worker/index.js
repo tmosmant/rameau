@@ -27,6 +27,10 @@ const uploadTimeout = 5 * 60 * 1000;
 const maxTreesPerAccount = 20;
 const maxAccountTreeBytes = 15_000_000;
 const maxAccountHistoryBytes = 10_000_000;
+// Le ménage de l'historique relit toutes les modifications du compte. Il ne passe donc qu'une révision sur dix, ou dès
+// qu'une modification est lourde : entre deux ménages, un arbre ne dépasse sa part que de peu.
+const trimEvery = 10;
+const heavyChangeBytes = 20_000;
 // Chaque acte demande deux appels à l'IA (lecture, puis extraction) : de quoi lire une vingtaine d'actes par jour.
 const maxActCalls = 40;
 
@@ -209,11 +213,15 @@ const fitsAccount = `(length(trees.gedcom) >= ? OR
 async function writeTree(env, user, id, revision, gedcom, people, entry) {
   const now = Date.now();
   const size = [gedcom.length, gedcom.length, maxAccountTreeBytes];
+  // Même pour un enregistrement sans modification notée : sinon il suffirait d'en glisser un pour éviter le ménage.
+  const trim = (revision + 1) % trimEvery === 0 || entry?.change.length > heavyChangeBytes;
   const results = await env.DB.batch([
     ...entry ? [
       env.DB.prepare(`INSERT INTO tree_changes (tree_id, revision, author, action, subject, undoes, change, created_at)
         SELECT id, revision + 1, ?, ?, ?, ?, ?, ? FROM trees WHERE id = ? AND revision = ? AND ${fitsAccount}`)
         .bind(user.email, entry.action, entry.subject, entry.undoes, entry.change, now, id, revision, ...size),
+    ] : [],
+    ...trim ? [
       env.DB.prepare(`DELETE FROM tree_changes WHERE tree_id = ?1 AND revision NOT IN
         (SELECT revision FROM tree_changes WHERE tree_id = ?1 ORDER BY revision DESC LIMIT ?2)`).bind(id, historyLimit),
       trimHistory(env, id),
@@ -231,7 +239,7 @@ async function writeTree(env, user, id, revision, gedcom, people, entry) {
 async function listChanges(env, user, id) {
   await requireTree(env, user, id, 'editor');
   const { results } = await env.DB.prepare(`SELECT revision, author, action, subject, undoes, created_at AS at
-    FROM tree_changes WHERE tree_id = ? ORDER BY revision DESC`).bind(id).all();
+    FROM tree_changes WHERE tree_id = ? ORDER BY revision DESC LIMIT ?`).bind(id, historyLimit).all();
   return json({ changes: results });
 }
 
@@ -450,6 +458,12 @@ async function route(request, env) {
   const url = new URL(request.url);
   const { pathname } = url;
   const method = request.method;
+  // rameau.mosmant.fr répond aussi en HTTP, où tout circule en clair : l'API n'y sert rien.
+  if (url.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(url.hostname)) {
+    if (!['GET', 'HEAD'].includes(method)) throw new HttpError(403, 'Requête refusée.');
+    url.protocol = 'https:';
+    return new Response(null, { status: 301, headers: { Location: url.href } });
+  }
   // Protection CSRF : toute écriture doit venir d'une page de Rameau.
   if (!['GET', 'HEAD'].includes(method) && request.headers.get('Origin') !== url.origin) {
     throw new HttpError(403, 'Requête refusée.');

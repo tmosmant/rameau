@@ -46,8 +46,14 @@ export async function settleAddress(icon) {
   }
   // Offline, the new address may not open: stay on what this device has.
   if (location.hostname !== new URL(oldAddress).hostname || !navigator.onLine) return;
-  const target = newAddress + location.pathname + location.search + location.hash;
+  const path = location.pathname + location.search + location.hash;
+  const target = newAddress + path;
   document.body.classList.add('starting');
+  // The trees kept over HTTPS cannot be seen from HTTP: look for them there first.
+  if (location.protocol === 'http:') {
+    location.replace(oldAddress + path);
+    return forever;
+  }
   let trees;
   try {
     trees = leftBehind(await listLocalTrees(), Number(localStorage.getItem(movedKey)));

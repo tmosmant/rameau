@@ -24,6 +24,8 @@ const maxLoginFailures = 10;
 const maxNetworkFailures = 50;
 const failureWindow = 15 * 60 * 1000;
 const maxSignupsPerNetwork = 10;
+// Chaque demande de connexion par passkey écrit dans la base, sans compte : sans limite, un robot épuiserait le quota du jour.
+const maxPasskeyRequests = 60;
 const maxMfaAttempts = 5;
 // Un code à six chiffres finit par se deviner : sans limite par jour, un quart d'heure d'attente ne suffit pas.
 const maxDailyMfaAttempts = 20;
@@ -402,7 +404,8 @@ async function emailProof(request, env, url) {
 
 const relyingParty = url => ({ rpID: url.hostname, origin: url.origin });
 
-async function passkeyLoginOptions(env, url) {
+async function passkeyLoginOptions(request, env, url) {
+  if (!await takeAttempt(env, `passkey:${network(request)}`, failureWindow, maxPasskeyRequests)) throw tooManyAttempts();
   const options = await generateAuthenticationOptions({ rpID: relyingParty(url).rpID, userVerification: 'preferred' });
   const id = await newChallenge(env, 'passkey-login', null, options.challenge);
   return json({ id, options });
@@ -587,7 +590,7 @@ export async function authRoute(request, env, url) {
     if (action === 'login') return login(request, env);
     if (action === 'code') return secondFactor(request, env);
     if (action === 'logout') return logout(request, env);
-    if (action === 'passkey/options') return passkeyLoginOptions(env, url);
+    if (action === 'passkey/options') return passkeyLoginOptions(request, env, url);
     if (action === 'passkey') return passkeyLogin(request, env, url);
     return null;
   }

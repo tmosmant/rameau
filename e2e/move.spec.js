@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { writeZip } from '../src/zip.js';
 
 const oldAddress = 'https://rameau.mosmant.fr';
+const plainAddress = 'http://rameau.mosmant.fr';
 const newAddress = 'https://rameau.org';
 
 // Both addresses show the local build, with the header that decides whether their windows may talk to each other.
@@ -13,7 +14,7 @@ function openerPolicy(url) {
 }
 
 test.beforeEach(async ({ context, baseURL }) => {
-  await context.route(url => [oldAddress, newAddress].includes(url.origin), async route => {
+  await context.route(url => [oldAddress, plainAddress, newAddress].includes(url.origin), async route => {
     const url = new URL(route.request().url());
     if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { user: null } });
     const response = await route.fetch({ url: baseURL + url.pathname });
@@ -28,7 +29,7 @@ async function importAtOldAddress(page) {
   ]);
   // Offline, the old address still opens: a tree can be made there.
   await page.addInitScript(() => {
-    if (sessionStorage.getItem('test-online') === null) Object.defineProperty(navigator, 'onLine', { get: () => false });
+    if (location.protocol === 'https:' && sessionStorage.getItem('test-online') === null) Object.defineProperty(navigator, 'onLine', { get: () => false });
   });
   await page.goto(`${oldAddress}/arbre/exemple`);
   await page.locator('#file').setInputFiles({ name: 'Rivet.zip', mimeType: 'application/zip', buffer: Buffer.from(await archive.arrayBuffer()) });
@@ -70,6 +71,13 @@ test('the trees kept at the old address are handed over to the new one, once', a
   }))).toEqual(['%PDF-1.7']);
   await page.goto(`${oldAddress}/arbre/exemple`);
   await page.waitForURL(`${newAddress}/arbre/exemple`);
+});
+
+test('over plain HTTP, the old address still offers the trees kept over HTTPS', async ({ page }) => {
+  await importAtOldAddress(page);
+  await page.goto(`${plainAddress}/arbre/exemple`);
+  await expect(page.getByRole('heading', { name: 'Rameau a déménagé sur rameau.org' })).toBeVisible();
+  expect(page.url()).toBe(`${oldAddress}/arbre/exemple`);
 });
 
 test('one can stay at the old address for this visit', async ({ page }) => {
