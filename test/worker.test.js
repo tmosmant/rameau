@@ -860,3 +860,21 @@ test('the quotas of Cloudflare are read for the administrator only, and Rameau i
   assert.equal(warn.mock.callCount(), 3);
   assert.equal(error.mock.callCount(), 0);
 });
+
+test('the dashboard tells the last visit to within an hour, even without a change', async () => {
+  const { env, call, login } = setup({ ADMIN_EMAIL: 'chef@example.org' });
+  const cookie = await login('chef@example.org');
+  const alice = await login('alice@example.org');
+  const hour = 60 * 60 * 1000;
+  const seen = async () => (await (await call('/api/admin', { cookie })).json()).accounts.find(({ email }) => email === 'alice@example.org').seenAt;
+  await env.DB.prepare("UPDATE users SET created_at = 1 WHERE email = 'alice@example.org'").run();
+  const visitedAgo = async time => {
+    await env.DB.prepare("UPDATE sessions SET expires_at = ? WHERE user_id = (SELECT id FROM users WHERE email = 'alice@example.org')").bind(Date.now() - time + 30 * 24 * hour).run();
+    return call('/api/me', { cookie: alice });
+  };
+  assert.equal((await visitedAgo(2 * hour)).headers.has('Set-Cookie'), true);
+  assert.ok(Date.now() - await seen() < 60_000);
+  // Not written again at each request.
+  assert.equal((await visitedAgo(hour / 2)).headers.has('Set-Cookie'), false);
+  assert.ok(Math.abs(Date.now() - hour / 2 - await seen()) < 60_000);
+});
