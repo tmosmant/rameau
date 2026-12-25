@@ -193,7 +193,9 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
       ${optional.length ? `<div class="card-more"><span>${t`Préciser`}</span>${optional.map(([key, label]) =>
         `<button type="button" class="chip" data-open-name="${key}">${icon('plus')}${label}</button>`).join('')}</div>` : ''}
       <label class="confidential-choice"><input type="checkbox" data-confidential aria-describedby="confidential-hint"${state.form.confidential ? ' checked' : ''}>
-        <span><strong>${t`Fiche confidentielle`}</strong><small id="confidential-hint">${t`Les personnes en lecture seule ne la voient pas. Elle est aussi retirée de l’export pour partager.`}</small></span></label>`;
+        <span><strong>${t`Fiche confidentielle`}</strong><small id="confidential-hint">${t`Les personnes en lecture seule ne la voient pas. Elle est aussi retirée de l’export pour partager.`}</small></span></label>
+      <label class="confidential-choice"><input type="checkbox" data-confirmed aria-describedby="confirmed-hint"${state.form.confirmed ? ' checked' : ''}>
+        <span><strong>${t`Fiche confirmée`}</strong><small id="confirmed-hint">${t`Une coche s’affiche sur la personne dans l’arbre.`}</small></span></label>`;
   }
 
   function noteRow(note, index, notes) {
@@ -745,6 +747,7 @@ export function createPersonEditor(dialog, { icon, html, onSave, onClose, onSect
       state.adder.fields[target.dataset.kin] = target.value;
       if (target.dataset.suggest === 'date') showDateHint(target);
     } else if (target.hasAttribute('data-confidential')) state.form.confidential = target.checked;
+    else if (target.hasAttribute('data-confirmed')) state.form.confirmed = target.checked;
     else if (target.hasAttribute('data-sex')) state.form.sex = target.value;
     else if (target.dataset.note) findNote(target.dataset.note).text = target.value;
     else if (target.dataset.source) findSource(target.dataset.source).text = target.value;

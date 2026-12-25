@@ -5,6 +5,15 @@ import { t } from './i18n.js';
 
 export const news = [
   {
+    id: '2026-12-25-fiche-confirmee', date: '2026-12-25', title: t`Fiche confirmée`,
+    text: t`Tu peux marquer une fiche comme confirmée, une fois que tu l’as vérifiée.`,
+    points: [
+      [t`Visible dans l’arbre`, t`Une coche s’affiche sur la personne.`],
+      [t`Gardée dans le GEDCOM`, t`Elle est exportée avec l’arbre et relue à l’import.`],
+    ],
+    more: t`Pour confirmer une fiche : ouvre-la, clique sur « Modifier », puis coche « Fiche confirmée ».`,
+  },
+  {
     id: '2026-12-24-import', date: '2026-12-24', title: t`Compléter ton arbre avec un fichier`,
     text: t`Un fichier GEDCOM, celui d’un cousin par exemple, peut maintenant s’ajouter à l’arbre ouvert.`,
     points: [
