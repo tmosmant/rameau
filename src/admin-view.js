@@ -90,11 +90,11 @@ export function createAdmin({ icon, html, load, loadQuotas, changed }) {
     return `<table class="admin-table"><thead><tr><th scope="col">${t`Compte`}</th>${Object.entries(labels).map(([key, label]) =>
       `<th scope="col"${['seen', 'changed'].includes(key) ? '' : ' class="is-number"'}>${label}</th>`).join('')}</tr></thead>
       <tbody>${accounts.map(account => `<tr><th scope="row">${html(account.email)}<small>${t`Inscrit le ${dateText(account.createdAt)}`}${account.verified ? '' : `, ${t`adresse non confirmée`}`}</small></th>
-        ${cell('seen', when(account.seenAt, now))}${cell('changed', account.changedAt ? when(account.changedAt, now, true) : t`Jamais`)}
+        ${cell('seen', when(account.seenAt, now, true))}${cell('changed', account.changedAt ? when(account.changedAt, now, true) : t`Jamais`)}
         ${cell('changes', formatCount(changes.get(account.email) ?? 0))}${cell('trees', formatCount(account.trees))}${cell('people', formatCount(account.people))}</tr>`).join('')}</tbody>
       <tfoot><tr><th scope="row" colspan="3">${tn(accounts.length, '{n} compte', '{n} comptes')}<small>${tn(shared, '{n} partage', '{n} partages')}</small></th>
         ${cell('changes', formatCount([...changes.values()].reduce((total, count) => total + count, 0)))}${cell('trees', formatCount(sum('trees')))}${cell('people', formatCount(sum('people')))}</tr></tfoot></table>
-      <p class="admin-note">${t`La dernière visite est connue à un jour près. Les arbres gardés sur un appareil, sans compte, ne sont pas comptés.`}</p>`;
+      <p class="admin-note">${t`La dernière visite est connue à une heure près. Les arbres gardés sur un appareil, sans compte, ne sont pas comptés.`}</p>`;
   }
 
   const chartNote = () => {

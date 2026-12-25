@@ -1705,7 +1705,7 @@ export default {
   'Modifications en {0} jours': 'Cambios en {0} días',
   'Fiches': 'Fichas',
   'Jamais': 'Nunca',
-  'La dernière visite est connue à un jour près. Les arbres gardés sur un appareil, sans compte, ne sont pas comptés.': 'La última visita se conoce con un día de margen. Los árboles guardados en un dispositivo, sin cuenta, no se cuentan.',
+  'La dernière visite est connue à une heure près. Les arbres gardés sur un appareil, sans compte, ne sont pas comptés.': 'La última visita se conoce con una hora de margen. Los árboles guardados en un dispositivo, sin cuenta, no se cuentan.',
   'Dernière sauvegarde': 'Última copia de seguridad',
   'Aucune, la prochaine est dimanche': 'Ninguna, la próxima es el domingo',
   'Quotas Cloudflare': 'Cuotas de Cloudflare',

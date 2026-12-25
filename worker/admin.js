@@ -22,7 +22,7 @@ export async function readDashboard(env, user, now = Date.now()) {
   const since = Math.floor(now / hour) - (activityDays + 1) * 24;
   const all = async (sql, ...values) => (await env.DB.prepare(sql).bind(...values).all()).results;
   const [accounts, activity, shares, [files], [backups], { meta }] = await Promise.all([
-    // Une session se prolonge à l'usage, une fois par jour : sa fin donne la dernière visite, à un jour près.
+    // Une session se prolonge à l'usage, une fois par heure au plus : sa fin donne la dernière visite, à une heure près.
     // Un arbre importé n'a pas toujours de modification dans l'historique : sa création compte aussi.
     all(`SELECT u.email, u.created_at AS createdAt, u.email_verified_at IS NOT NULL AS verified,
         coalesce(t.trees, 0) AS trees, coalesce(t.people, 0) AS people,

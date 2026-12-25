@@ -12,6 +12,8 @@ const sessionCookie = 'rameau_session';
 const mfaCookie = 'rameau_mfa';
 const day = 24 * 60 * 60 * 1000;
 export const sessionLifetime = 30 * day;
+// Le tableau de bord en tire la dernière visite : elle est connue à ce délai près.
+const sessionRenewal = 60 * 60 * 1000;
 const challengeLifetime = 5 * 60 * 1000;
 // Après un code reçu par email, on peut choisir un nouveau mot de passe sans l'ancien pendant ce délai.
 const resetWindow = 30 * 60 * 1000;
@@ -135,7 +137,7 @@ async function findUser(env, email) {
   return env.DB.prepare(`SELECT ${userColumns} FROM users u WHERE u.email = ?`).bind(email).first();
 }
 
-/** The signed-in account, or null. Renews the session cookie once a day. */
+/** The signed-in account, or null. Renews the session cookie once an hour at most. */
 export async function currentUser(request, env) {
   if (requestState.has(request)) return requestState.get(request).user;
   const state = { user: null, cookies: [] };
@@ -147,7 +149,7 @@ export async function currentUser(request, env) {
     FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`).bind(tokenHash).first();
   const now = Date.now();
   if (!row || row.expiresAt < now) return null;
-  if (row.expiresAt - now < sessionLifetime - day) {
+  if (row.expiresAt - now < sessionLifetime - sessionRenewal) {
     await env.DB.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?').bind(now + sessionLifetime, tokenHash).run();
     state.cookies.push(cookie(sessionCookie, token, sessionLifetime / 1000));
   }

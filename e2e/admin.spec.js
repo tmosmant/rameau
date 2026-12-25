@@ -39,6 +39,7 @@ test('the administrator finds the dashboard in the account menu', async ({ page 
   const dialog = page.getByRole('dialog', { name: 'Tableau de bord' });
   await expect(dialog).toContainText('3 comptes');
   await expect(dialog).toContainText('2 personnes ont utilisé');
+  await expect(dialog.getByRole('row', { name: /une.adresse/ })).toContainText('15 déc. 2026, 16:12');
   await dialog.getByRole('button', { name: 'Activité' }).click();
   await expect(page).toHaveURL(/\/admin\/activite$/);
   await expect(dialog.locator('.day-chart li')).toHaveCount(30);

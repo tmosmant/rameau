@@ -1705,7 +1705,7 @@ export default {
   'Modifications en {0} jours': 'Changes in {0} days',
   'Fiches': 'Profiles',
   'Jamais': 'Never',
-  'La dernière visite est connue à un jour près. Les arbres gardés sur un appareil, sans compte, ne sont pas comptés.': 'The last visit is known to within a day. Trees kept on a device, without an account, are not counted.',
+  'La dernière visite est connue à une heure près. Les arbres gardés sur un appareil, sans compte, ne sont pas comptés.': 'The last visit is known to within an hour. Trees kept on a device, without an account, are not counted.',
   'Dernière sauvegarde': 'Last backup',
   'Aucune, la prochaine est dimanche': 'None yet, the next one is on Sunday',
   'Quotas Cloudflare': 'Cloudflare quotas',
