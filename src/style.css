@@ -203,6 +203,8 @@ h1 { margin: 0; min-width: 0; font: 600 24px/1.1 var(--display); letter-spacing:
 .avatar.rose { color: var(--rose-ink); background: var(--rose); }
 .avatar.neutral { color: var(--sand-ink); background: var(--sand); }
 .card-toggle .avatar { width: 38px; height: 38px; }
+.confirmed-badge { position: absolute; left: 35px; top: calc(var(--card-height) / 2 + 3px); display: grid; place-items: center; width: 18px; height: 18px; border: 2px solid var(--card); border-radius: 50%; background: var(--primary); color: var(--on-primary); }
+.confirmed-badge svg { width: 11px; height: 11px; stroke-width: 3.5; }
 .card-text { display: grid; gap: 3px; min-width: 0; flex: 1; }
 .card-text strong, .card-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-text strong { color: var(--ink); font-size: 16px; line-height: 1.25; font-weight: 700; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }

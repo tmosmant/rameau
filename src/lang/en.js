@@ -1730,4 +1730,12 @@ export default {
   'Les limites sont communes à tous vos projets Cloudflare. Celles du jour repartent de zéro à {0}. Les chiffres peuvent avoir quelques minutes de retard.': 'The limits are shared by all your Cloudflare projects. The daily ones start again at {0}. The figures may be a few minutes late.',
   'Activité': 'Activity',
   'Quotas': 'Quotas',
+  'Fiche confirmée': 'Confirmed profile',
+  'Une coche s’affiche sur la personne dans l’arbre.': 'A check mark shows on the person in the tree.',
+  'Tu peux marquer une fiche comme confirmée, une fois que tu l’as vérifiée.': 'You can mark a profile as confirmed once you have checked it.',
+  'Visible dans l’arbre': 'Visible in the tree',
+  'Une coche s’affiche sur la personne.': 'A check mark shows on the person.',
+  'Gardée dans le GEDCOM': 'Kept in the GEDCOM',
+  'Elle est exportée avec l’arbre et relue à l’import.': 'It is exported with the tree and read back on import.',
+  'Pour confirmer une fiche : ouvre-la, clique sur « Modifier », puis coche « Fiche confirmée ».': 'To confirm a profile: open it, click “Edit”, then tick “Confirmed profile”.',
 };

@@ -1,5 +1,5 @@
 import { listText, t } from './i18n.js';
-import { buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel, readableCode } from './gedcom.js';
+import { buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel, isConfirmation, readableCode } from './gedcom.js';
 
 // The history of a tree is a list of changes. A change holds the records it touched, before and
 // after, so that it can be shown and undone without keeping a copy of the whole tree each time.
@@ -145,6 +145,7 @@ export function describeChange(project, records) {
   const text = node => pointer.test(node.value) ? nameOf(node.value) : node.tag === 'DATE' ? formatGedcomDate(node.value)
     : node.tag === 'PLAC' ? formatPlace(node.value, project.placesReversed)
       : node.tag === 'RESN' ? readableCode(node)
+      : isConfirmation(node) ? t`Oui`
       : node.tag === 'SEX' ? ({ M: t`Homme`, F: t`Femme`, X: t`Autre`, U: t`Inconnu` })[node.value.trim()] ?? node.value.trim()
       : node.tag === 'NAME' ? node.value.replace(/[/_]/g, ' ').replace(/\s+/g, ' ').trim() : node.value.trim();
   const hidden = (record, node) => record.tag === 'INDI' && ['FAMC', 'FAMS'].includes(node.tag);

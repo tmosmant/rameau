@@ -2,7 +2,7 @@ import { language, languages, listText, locale, t, tn } from './i18n.js';
 import { browserLanguage, saveLanguage, savedLanguage } from './language.js';
 import { demo } from './demo.js';
 import { branchNeighbors, initialBranch, visibleBranch } from './branch.js';
-import { associationRole, buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel, isClockTime, isDisproven, nameKey, namedRoles, parseGedcom, readableCode } from './gedcom.js';
+import { associationRole, buildProject, formatGedcomDate, formatPlace, gedcomFieldLabel, isClockTime, isConfirmed, isDisproven, namedRoles, nameKey, parseGedcom, readableCode } from './gedcom.js';
 import { exportCsv } from './csv-export.js';
 import { hasConfidential, shareableCopy } from './share-export.js';
 import { ancestorLives } from './ancestor-lives.js';
@@ -194,6 +194,7 @@ document.querySelector('#app').innerHTML = `
         <h2 id="profile-title"></h2>
         <p id="profile-meta" class="sheet-meta"></p>
         <p id="profile-confidential" class="confidential-mark" title="${t`Cachée aux personnes en lecture seule`}" hidden>${icon('eye-off')} ${t`Confidentielle`}</p>
+        <p id="profile-confirmed" class="confidential-mark" hidden>${icon('badge-check')} ${t`Fiche confirmée`}</p>
       </div>
       <button id="profile-center" class="secondary" type="button" aria-label="${t`Centrer l’arbre sur cette personne`}" title="${t`Centrer l’arbre sur cette personne`}">${icon('network')} <span>${t`Centrer l’arbre`}</span></button>
       <button id="profile-kinship" class="secondary" type="button" aria-label="${t`Chercher un lien de parenté avec cette personne`}" title="${t`Chercher un lien de parenté avec cette personne`}">${icon('waypoints')} <span>${t`Parenté`}</span></button>
@@ -1084,6 +1085,7 @@ function syncProfile() {
   $('#profile-title').textContent = person.name;
   $('#profile-meta').textContent = personMeta(person, sections);
   $('#profile-confidential').hidden = !sections.confidential;
+  $('#profile-confirmed').hidden = !sections.confirmed;
   $('#profile-avatar').textContent = person.initials;
   $('#profile-avatar').className = `avatar ${avatarTone(person)}`;
   $('#profile-status').textContent = '';
@@ -1120,13 +1122,14 @@ const avatarTone = person => person.sex === 'F' ? 'rose' : person.sex === 'M' ? 
 function cardMarkup(person) {
   const meta = preferences.map(field => fields[field][1](person)).filter(Boolean);
   const sosa = sosaText(person.id);
+  const confirmed = isConfirmed(person.node);
   const controls = mode === 'branch' ? Object.entries(branchDirections).map(([direction, [label, action]]) => {
     const hidden = [...branchNeighbors(data, person.id, direction)].filter(id => !visible.has(id)).length;
     return hidden ? `<button type="button" class="branch-expand ${direction}" data-extend="${direction}"
       aria-label="${html(`${action} ${person.name}`)}" title="${html(`${action} ${person.name}`)}">${icon('plus')} ${label} <span>${hidden}</span></button>` : '';
   }).join('') : '';
-  return `<button class="card-toggle" type="button" aria-haspopup="dialog" aria-label="${html(t`Ouvrir la fiche de ${person.name}`)}">
-      <span class="avatar ${avatarTone(person)}">${html(person.initials)}</span>
+  return `<button class="card-toggle" type="button" aria-haspopup="dialog" aria-label="${html(t`Ouvrir la fiche de ${person.name}`)}${confirmed ? ` · ${t`Fiche confirmée`}` : ''}">
+      <span class="avatar ${avatarTone(person)}">${html(person.initials)}</span>${confirmed ? `<span class="confirmed-badge" title="${t`Fiche confirmée`}">${icon('check')}</span>` : ''}
       <span class="card-text"><strong>${html(person.name)}</strong>${meta.map(text => `<small>${html(text)}</small>`).join('')}</span>
       <span class="chevron">${icon('chevron-right')}</span>
     </button>${sosa ? `<span class="sosa-badge" title="${html(sosa)}">${html(formatNumber(treeNumbers().get(person.id)[0]))}</span>` : ''}${controls}`;

@@ -111,6 +111,25 @@ test('a profile marked confidential says so and leaves the export for sharing', 
   expect(await exported(page, /Tout l’arbre/)).toContain('Luc /Rivet/');
 });
 
+test('a confirmed profile shows a check in the tree and keeps it in the file', async ({ page }) => {
+  await importTree(page);
+  await page.locator('#search').fill('Luc');
+  await page.keyboard.press('Enter');
+  if (!await page.locator('#person-profile').isVisible()) await page.locator('#open-active').click();
+  await expect(page.locator('#profile-confirmed')).toBeHidden();
+  await page.locator('#profile-edit').click();
+  await page.getByRole('checkbox', { name: 'Fiche confirmée' }).check();
+  await page.locator('#save-person').click();
+  await expect(page.locator('#profile-confirmed')).toBeVisible();
+  await page.locator('#close-profile').click();
+  await expect(page.locator('.confirmed-badge')).toHaveCount(1);
+  await expect(page.locator('.person-card[data-person="@I3@"] .confirmed-badge')).toBeVisible();
+  const text = await exported(page, /Tout l’arbre/);
+  expect(text).toContain('1 _CONFIRMED Y');
+  await importTree(page, text);
+  await expect(page.locator('.person-card[data-person="@I3@"] .confirmed-badge')).toBeVisible();
+});
+
 test('the list of people is exported for a spreadsheet', async ({ page }) => {
   await importTree(page);
   const list = await exported(page, /CSV/);

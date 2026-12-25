@@ -152,3 +152,23 @@ test('a profile becomes confidential and back, other restrictions stay', async (
   assert.deepEqual(mark(['1 RESN LOCKED, CONFIDENTIAL'], false), ['LOCKED']);
   assert.deepEqual(mark(['1 RESN privacy', '1 RESN confidential'], false), []);
 });
+
+test('a profile is confirmed and back, through an export and an import', async () => {
+  const { isConfirmed } = await import('../src/gedcom.js');
+  const { describeChange, diffRecords } = await import('../src/history.js');
+  const project = parseGedcom('0 HEAD\n0 @I1@ INDI\n1 NAME Paul /Rivet/\n0 TRLR');
+  const mark = (from, confirmed) => {
+    const { form, initial } = readPersonForm(from, '@I1@');
+    assert.equal(form.confirmed, !confirmed);
+    assert.deepEqual(form.extras, []);
+    form.confirmed = confirmed;
+    return savePersonForm(from, form, initial).project;
+  };
+  const confirmed = mark(project, true);
+  assert.deepEqual(describeChange(confirmed, diffRecords(project.roots, confirmed.roots))[0].lines, [{ label: 'Fiche confirmée', before: '', after: 'Oui' }]);
+  const text = exportGedcom(confirmed);
+  assert.match(text, /1 _CONFIRMED Y\r\n/);
+  const back = parseGedcom(text);
+  assert.equal(isConfirmed(back.people.get('@I1@').node), true);
+  assert.doesNotMatch(exportGedcom(mark(back, false)), /_CONFIRMED/);
+});

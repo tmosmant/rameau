@@ -36,7 +36,7 @@ export const fieldLabels = {
   STAT: t`Statut`, QUAY: t`Qualité de la source`, REPO: t`Dépôt d’archives`,
   CHIL: t`Enfant`, PEDI: t`Lien de filiation`, CHAN: t`Modification`, TIME: t`Heure`,
   NO: t`N’a pas eu lieu`, SDATE: t`Date de tri`, TRAN: t`Autre version`, EXID: t`Identifiant externe`, CREA: t`Création`,
-  CHRA: t`Baptême adulte`, FAX: t`Télécopie`, CROP: t`Cadrage`, _CROP: t`Cadrage`, _PRIM: t`Photo de profil`, TOP: t`Haut`, LEFT: t`Gauche`, HEIGHT: t`Hauteur`, WIDTH: t`Largeur`,
+  CHRA: t`Baptême adulte`, FAX: t`Télécopie`, CROP: t`Cadrage`, _CROP: t`Cadrage`, _PRIM: t`Photo de profil`, _CONFIRMED: t`Fiche confirmée`, TOP: t`Haut`, LEFT: t`Gauche`, HEIGHT: t`Hauteur`, WIDTH: t`Largeur`,
   BAPL: t`Baptême mormon`, CONL: t`Confirmation mormone`, INIL: t`Initiation mormone`, ENDL: t`Dotation mormone`,
   SLGC: t`Scellement aux parents`, SLGS: t`Scellement des époux`, TEMP: t`Temple`,
 };
@@ -123,6 +123,16 @@ export function setConfidential(record, confidential, gedcom7) {
   for (const child of record.children) {
     if (child.tag === 'RESN') child.value = restrictions(child.value).filter(word => !confidentialWord.test(word)).join(', ');
   }
+}
+
+/** GEDCOM has no field for a profile someone checked, so this one is Rameau's own. */
+export const isConfirmation = node => node.tag === '_CONFIRMED' && !node.children.length && node.value.trim().toUpperCase() === 'Y';
+export const isConfirmed = record => record.children.some(isConfirmation);
+
+export function setConfirmed(record, confirmed) {
+  if (confirmed === isConfirmed(record)) return;
+  if (confirmed) record.children.push({ tag: '_CONFIRMED', value: 'Y', children: [] });
+  else record.children = record.children.filter(child => !isConfirmation(child));
 }
 
 /** The value of a field in words when it is a code of the standard, or the value itself. */

@@ -2,7 +2,7 @@ import { dateWords, linkDate, monthNumbers } from './date-words.js';
 import { standardDate } from './standard-date.js';
 import { t } from './i18n.js';
 import { eventChildren, familyEventLabel, hasContent, visibleEvents } from './events.js';
-import { buildProject, formatGedcomDate, formatPlace, freeId, gedcomFieldLabel, isConfidential, onlyConfidential, readableCode, setConfidential, surnameOf } from './gedcom.js';
+import { buildProject, formatGedcomDate, formatPlace, freeId, gedcomFieldLabel, isConfidential, isConfirmation, isConfirmed, onlyConfidential, readableCode, setConfidential, setConfirmed, surnameOf } from './gedcom.js';
 import { linkPeople } from './kinship.js';
 
 // The editor works on a plain "form" read from a person's GEDCOM record and the
@@ -231,6 +231,7 @@ function classify(record, scope) {
     if (scope === 'person' && child.tag === 'NAME' && once('NAME')) return 'name';
     if (scope === 'person' && child.tag === 'SEX' && once('SEX')) return 'sex';
     if (scope === 'person' && onlyConfidential(child)) return 'confidential';
+    if (scope === 'person' && isConfirmation(child)) return 'confirmed';
     if (scope === 'person' && ['FAMC', 'FAMS'].includes(child.tag)) return 'keep';
     if (scope === 'union' && memberTags.has(child.tag)) return 'keep';
     if (repeated.has(child)) return 'extra';
@@ -374,6 +375,7 @@ export function readPersonForm(project, id = null, prefill = {}) {
     name,
     sex: first(record, 'SEX')?.value.trim() || '',
     confidential: Boolean(record) && isConfidential(record),
+    confirmed: Boolean(record) && isConfirmed(record),
     ...person,
     unions,
     // What was changed in the family, in order: see family-draft.js.
@@ -654,6 +656,7 @@ export function savePersonForm(project, form, initial, relationship) {
   if (form.sex !== initial.sex) updateValue(person, first(person, 'SEX'), 'SEX', form.sex);
   writeRecord(person, form, initial, 'person', context);
   if (form.confidential !== initial.confidential) setConfidential(person, form.confidential, context.gedcom7);
+  if (form.confirmed !== initial.confirmed) setConfirmed(person, form.confirmed);
   const initialUnions = new Map(initial.unions.map(union => [union.familyId, union]));
   for (const union of form.unions) {
     const family = records.get(union.familyId);

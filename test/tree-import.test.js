@@ -24,6 +24,13 @@ test('the same file again changes nothing', () => {
   assert.equal(exportGedcom(again.project), exportGedcom(base));
 });
 
+test('a profile confirmed in the file is confirmed in the tree, once', () => {
+  const confirmed = parseGedcom(exportGedcom(base).replace('1 NAME Luc /Roy/', '1 NAME Luc /Roy/\r\n1 _CONFIRMED Y'));
+  assert.equal(exportGedcom(add(base, confirmed).project).match(/_CONFIRMED Y/g)?.length, 1);
+  assert.equal(add(confirmed, confirmed).changed, 0);
+  assert.equal(add(confirmed, base).changed, 0);
+});
+
 test('people known on both sides are completed, the others join their family', () => {
   // The same couple under other numbers, with a more precise date, one more child and the grandparents.
   const incoming = tree({

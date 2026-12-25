@@ -1730,4 +1730,12 @@ export default {
   'Les limites sont communes à tous vos projets Cloudflare. Celles du jour repartent de zéro à {0}. Les chiffres peuvent avoir quelques minutes de retard.': 'Los límites son comunes a todos sus proyectos de Cloudflare. Los diarios vuelven a cero a las {0}. Las cifras pueden llevar unos minutos de retraso.',
   'Activité': 'Actividad',
   'Quotas': 'Cuotas',
+  'Fiche confirmée': 'Ficha confirmada',
+  'Une coche s’affiche sur la personne dans l’arbre.': 'Aparece una marca en la persona dentro del árbol.',
+  'Tu peux marquer une fiche comme confirmée, une fois que tu l’as vérifiée.': 'Puedes marcar una ficha como confirmada cuando la hayas comprobado.',
+  'Visible dans l’arbre': 'Visible en el árbol',
+  'Une coche s’affiche sur la personne.': 'Aparece una marca en la persona.',
+  'Gardée dans le GEDCOM': 'Se guarda en el GEDCOM',
+  'Elle est exportée avec l’arbre et relue à l’import.': 'Se exporta con el árbol y se lee al importarlo.',
+  'Pour confirmer une fiche : ouvre-la, clique sur « Modifier », puis coche « Fiche confirmée ».': 'Para confirmar una ficha: ábrela, haz clic en «Editar» y marca «Ficha confirmada».',
 };
