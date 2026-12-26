@@ -63,3 +63,16 @@ for (const path of ['/calculer-lien-de-parente', '/en/', '/es/convertir-fecha-ca
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   });
 }
+
+test('a browser too old for the application is told so', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(() => { delete Object.hasOwn; });
+  for (const path of ['/', '/arbre/exemple']) {
+    await page.goto(path);
+    await expect(page.getByRole('status')).toHaveText(/^Ton navigateur est trop ancien/);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Créer mon arbre' })).toBeHidden();
+  }
+  expect(errors).toEqual([]);
+});

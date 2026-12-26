@@ -2,6 +2,13 @@
 body.starting #app > :not(.home) { visibility: hidden; }
 /* The text of index.html (.is-written) only shows on a first visit, until the application takes over. See public/start.js. */
 .app .is-written { visibility: hidden; }
+/* What needs the application, in a browser too old for it. */
+.outdated .home-actions, .outdated .home-doors { display: none; }
+/* Such a browser may not know the rules for small screens: one column fits them all. */
+.outdated .home { width: 100%; height: 100%; }
+.outdated .home-words { display: block; max-width: 760px; padding: 24px 20px 0; }
+.outdated .home-top { padding: 14px 20px; }
+.outdated .home h1 { margin-bottom: 16px; font-size: 38px; }
 @media (prefers-reduced-motion: no-preference) { .fresh .home-map g[clip-path] { opacity: 0; } }
 body.welcoming { overflow: hidden; }
 .home {
