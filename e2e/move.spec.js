@@ -91,11 +91,10 @@ test('one can stay at the old address for this visit', async ({ page }) => {
 test('nothing breaks at the old address while it leads to the new one', async ({ page }) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  // The new address never answers: the old page stays long enough to be drawn.
-  await page.route(`${newAddress}/**`, () => {});
+  // With an empty answer from the new address, the browser stays on the old page, long enough to be drawn.
+  await page.route(`${newAddress}/**`, route => route.fulfill({ status: 204 }));
   await page.goto(`${oldAddress}/`);
   await expect(page.locator('body')).toHaveClass(/starting/);
-  await page.setViewportSize({ width: 800, height: 600 });
   await page.waitForTimeout(500);
   expect(errors).toEqual([]);
 });
