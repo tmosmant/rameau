@@ -3288,7 +3288,8 @@ new ResizeObserver(() => {
   const ratio = window.devicePixelRatio || 1;
   canvas.width = Math.round(clientWidth * ratio);
   canvas.height = Math.round(clientHeight * ratio);
-  draw();
+  // At the old address, no tree is loaded while the page leads to the new one (src/move.js).
+  if (data) draw();
 }).observe(viewport);
 
 // Sign-in links open the sign-in window; it then comes back to the same tree and profile.

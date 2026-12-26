@@ -60,6 +60,8 @@ export function reportError(error, place) {
 
 /** Reports what nothing caught in this page. */
 export function watchErrors() {
+  // A browser too old for Rameau is not a fault of the code.
+  if (!Object.hasOwn) return;
   const unhandled = error => {
     try { send(describeError(error, { place: placeOf(location.pathname), handled: false, origin: location.origin })); } catch { /* Never one more error. */ }
   };
